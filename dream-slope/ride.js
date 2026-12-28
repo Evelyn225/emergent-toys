@@ -1,7 +1,7 @@
 // How the board rides. Plain numbers in, plain numbers out, so it can be tested without a screen.
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and hitting something glances off or stops you, depending on how square it was.
-import { height, centre, heading, halfWidth, kicker, base, rail, railTop, powder, CELL } from './path.js';
+import { height, centre, heading, halfWidth, kicker, base, rail, railTop, powder, CELL, nave, indoors, WALL, SPLAY } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 
 const PI = Math.PI, near = (a, q) => a - Math.round(a / q) * q; // how far a is from a whole number of q
@@ -42,14 +42,14 @@ export class Ride {
     S.hit = damp(S.hit, 0, 5, dt); if (!S.air) S.spun = damp(S.spun, S.face, 7, dt); S.flipped = damp(S.flipped, 0, 9, dt); S.shake = damp(S.shake, 0, 6, dt);
     S.crouch = damp(S.crouch, clamp(.25 + (input.jump && !S.air ? .32 + S.load * .4 : 0) + S.hit + (S.air ? .2 + S.grab * .5 : 0) + (input.u ? .3 : 0) + S.skid * .28 + S.duck * .75), input.jump && !S.air ? 20 : S.air && S.air < .2 ? 18 : 11, dt); // down the moment you press, and up off it when you let go
      { let low = 0; for (const o of arches) if (o.kind === 'post') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = o.x - S.x, dt_ = o.t - S.t, d = dt_ * c - dx * n, on = Math.cos(S.dir) * c - Math.sin(S.dir) * n, a = d > 0 && on > .2 ? d / on * (Math.sin(S.dir) * c + Math.cos(S.dir) * n) - dx * c - dt_ * n : 0; /* where this line crosses it */ if (d > -1.2 && Math.abs(dx * c + dt_ * n) < 8 && d < 2 + S.v * .32 && Math.abs(a) < 1.15 && Math.min(S.y - o.y, S.y - height(S.x, S.t)) < .6) low = 1; } S.duck = damp(S.duck, low, low ? 13 : 7, dt); }
-    if (!auto && !S.grind) { for (const o of hits) if (Math.abs(o.t - S.t) < 9) { const q = touching(o, S.x, S.t, S.y); if (q) this.strike(q.nx, q.nt, q.depth, o.kind); } if (!S.dream) { this.streets(solids, ox, ot, oy); if (!S.dream) this.held_(dt, input.d); } }
+    if (!auto && !S.grind) { for (const o of hits) if (Math.abs(o.t - S.t) < 9) { const q = touching(o, S.x, S.t, S.y); if (q) this.strike(q.nx, q.nt, q.depth, o.kind); } if (!S.dream) { this.walls(); this.streets(solids, ox, ot, oy); if (!S.dream) this.held_(dt, input.d); } }
     for (const o of arches) if (o.kind === 'door') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = S.x - o.x, dt_ = S.t - o.t, d = dt_ * c - dx * n, was = d - S.v * dt * (Math.cos(S.dir) * c - Math.sin(S.dir) * n); if (d >= 0 !== was >= 0 && Math.abs(dx * c + dt_ * n) < .75 * o.s && S.y - o.y < 1.6 * o.s && !auto && !S.dream) { S.dream = .001; S.door = o; S.on('door'); } } else if (o.kind === 'post') { if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 1.1 && S.y - o.y < .8 && !auto) { this.earn(150); S.on('under'); } } else if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 5.5) { if (!auto) { S.boost = Math.min(1, S.boost + .10); S.v = Math.min(TOP, S.v + 1); } S.on('arch'); }
     if (!S.dream && (S.y < base(S.t) - 75 || Math.abs(S.x - centre(S.t)) > 260)) { S.dream = .001; S.on('fall'); }
     if (S.dream) { S.dream += dt * (S.door || S.lost ? 5 : 2.2); S.white = smooth(0, 1, S.dream); if (S.dream > 1.1) S.lost ? this.free(hits, solids) : this.exit(); } else S.white = damp(S.white, 0, 2.4, dt);
   }
   // off the side: the towns repeat downwards, so you come out of a cloud above the next stretch of mountain and land on it, still riding.
   // through a door: out of another one, somewhere else, still moving
-  exit() { const S = this; if (!S.door) { let t = S.t + CELL * 4; const q = (t + 170) % CELL; t += q < 250 ? 250 - q : q > 600 ? CELL + 250 - q : 0; S.x = centre(t) + clamp(S.x - centre(S.t), -14, 14); S.t = t; S.y = height(S.x, t) + 34; S.v = clamp(S.v, 14, 24); S.vy = -9; S.air = .3; S.th = S.dir = heading(t); S.spin = S.spinV = S.flip = S.flipV = S.flipped = S.grind = S.grab = S.held = S.dream = S.skid = S.skidV = 0; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.on('exit', 'cloud'); return; } const o = S.other?.() || { x: centre(S.t + 3000), t: S.t + 3000 }; S.t = o.t + 2.5; S.x = o.x; S.th = S.dir = 0; S.y = height(S.x, S.t); S.vy = S.air = S.spin = S.spinV = S.flip = S.flipV = S.flipped = S.dream = S.grind = S.grab = S.load = 0; S.door = null; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.safe = 1; S.on('exit'); }
+  exit() { const S = this; if (!S.door) { let t = S.t + CELL * 4; const q = (t + 170) % CELL; t += q < 250 ? 250 - q : q > 600 ? CELL + 250 - q : 0; { const n = nave(t); if (n && t > n.from - 90 && t < n.to + 60) t = n.to + 60; } /* not on to a roof */ S.x = centre(t) + clamp(S.x - centre(S.t), -14, 14); S.t = t; S.y = height(S.x, t) + 34; S.v = clamp(S.v, 14, 24); S.vy = -9; S.air = .3; S.th = S.dir = heading(t); S.spin = S.spinV = S.flip = S.flipV = S.flipped = S.grind = S.grab = S.held = S.dream = S.skid = S.skidV = 0; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.on('exit', 'cloud'); return; } const o = S.other?.() || { x: centre(S.t + 3000), t: S.t + 3000 }; S.t = o.t + 2.5; S.x = o.x; S.th = S.dir = 0; S.y = height(S.x, S.t); S.vy = S.air = S.spin = S.spinV = S.flip = S.flipV = S.flipped = S.dream = S.grind = S.grab = S.load = 0; S.door = null; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.safe = 1; S.on('exit'); }
   wake() { const S = this; S.t = Math.max(60, S.t - 10); S.x = centre(S.t); S.th = S.dir = heading(S.t); S.y = height(S.x, S.t); S.v = 18; S.vy = S.air = S.spin = S.spinV = S.flip = S.flipV = S.spun = S.flipped = S.lean = S.dream = S.face = S.skid = S.skidV = S.grind = S.grab = S.load = 0; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.safe = 1.2; S.on('wake'); }
   // n points out of the thing. A glance slides you along it, square on stops you and throws you off to the side
   strike(nx, nt, depth, kind = 'wall') {
@@ -72,6 +72,12 @@ export class Ride {
       else if (ny > .3) { S.dream = .001; S.on('fall'); return; } else if (S.air) { S.y = oy; S.vy = Math.min(S.vy, 0); } else within = true;
     }
     S.within = within ? S.within + 1 : 0;
+  }
+  // a cathedral: smooth from end to end inside, a doorway that narrows down to it, and the same from outside, if you go round
+  walls() {
+    const S = this, n = nave(S.t); if (!n) return; const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
+    const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), hit = (x, t, deep) => { this.strike(x * c + t * s, -x * s + t * c, deep, 'wall'); if (!S.air) S.y = height(S.x, S.t); };
+    if (e < 0) { const lim = WALL - e * .8 - BODY - .2; if (a > lim && a < 27) hit(-sg * .78, -.62, (a - lim) * .8); } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
   }
   // held in one place, in a pocket of rocks or inside a wall, or not getting anywhere for being hit: a blink, and you are on clear snow just past it
   held_(dt, brake) {
@@ -123,6 +129,7 @@ const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left <
       if (S.boosting > .1) S.v += Math.max(0, TOP - S.v) * .5 * S.boosting * dt;
     }
     const q = (S.t + 170) % CELL, over = S.y - Math.max(base(S.t) + 17, h0 + 5); if (q < 240 && over > 0) S.vy -= Math.min(30, over * 5) * dt; // keep your head under the roofs
+    if (indoors(S.t)) { const up_ = S.y - base(S.t) - 5 - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
     if (!auto && this.rail(false)) return;
     if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }

@@ -1,6 +1,6 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
-import { height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE } from './path.js';
+import { nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -130,7 +130,7 @@ function signTexture() { const c = document.createElement('canvas'); c.width = 1
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
-  return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t)));
+  return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t))) * (indoors(t) && Math.abs(x - centre(t)) < 14 ? 0 : 1);
 }
 
 // the neon beside the run: a dark board on a post, a line of tube round it and a word down the middle, dark by day
@@ -180,6 +180,7 @@ export class Terrain {
       else if (w() < .22 && k > 2) { const sg = w() < .5 ? -1 : 1, t = t0 + w() * LEN, x = centre(t) + sg * w.range(95, 200), s = w.range(2.5, 6); l.push({ kind: 'cubes', x, y: base(t) + w.range(-20, 70), t, s, ry: w() * 6.28, rad: 0, lean: 0, sy: s, far: 1 }); } // blocks that have come loose from something
     }
     for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }
+    if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
   }
   // every door leads to some other door

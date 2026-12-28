@@ -349,3 +349,37 @@ test('a train goes over now and then, high above the roofs, and a rainbow comes 
 test('no shader squares something that may be negative with pow, which is undefined on a real card', () => {
   for (const f of ['shaders.js', 'sky.js', 'post.js', 'snow.js', 'textures.js']) { const s = fs.readFileSync(path.join(DIR, f), 'utf8'); assert.doesNotMatch(s, /[^.\w]pow\(\([^()]* - [^()]*\)[^(),]*, (?:vec3\()?2\./, f); }
 });
+
+test('every few minutes the run goes through a cathedral: level, clear, and out over a jump into the next place', async () => {
+  const P = await load('path.js'), { Terrain } = await load('terrain.js');
+  try {
+    for (const s of [0, 1, 2, 9]) { P.reseed(s); const at = []; for (let n = 1; n < 40; n++) { const q = P.nave(n * P.ZONE); if (q) at.push(q.n); assert.equal(P.nave(n * P.ZONE + 100), q); } assert.ok(at[0] <= 2); for (let i = 1; i < at.length; i++) assert.ok([2, 3].includes(at[i] - at[i - 1]), 'rare, but not too rare'); }
+    P.reseed(0); const n = P.nave(P.ZONE); assert.equal(n.to - n.from, P.LONG); assert.ok(P.kicker(n.to - .5) > 2.5, 'a jump at the end'); assert.equal(P.kicker(n.from - 2), 0, 'and none in the doorway');
+    for (let t = n.from; t < n.to - 22; t += 3) for (const d of [-8, -5, 0, 5, 8]) assert.ok(Math.abs(P.height(P.centre(t) + d, t) - P.base(t)) < .95, `level at ${t | 0}, ${d}`);
+    for (let t = n.from - 70; t < n.to + 60; t += .5) assert.ok(Math.abs(P.base(t + .5) - P.base(t)) < .45, 'no step in the ground');
+    const things = Terrain.prototype.things; for (let k = Math.floor((n.from - 40) / 48); k <= Math.ceil(n.to / 48); k++) for (const o of things.call({}, k)) if (o.t > n.from - 20 && o.t < n.to + 10 && o.kind !== 'rail') assert.ok(Math.abs(o.x - P.centre(o.t)) > 27, `a ${o.kind} in the aisle`);
+  } finally { P.reseed(0); }
+});
+
+test('you slide along its walls, however you ride at them, and never go through or get stuck', async () => {
+  const { Ride } = await load('ride.js'), { nave, centre, height, base, heading, ZONE } = await load('path.js'), n = nave(ZONE), none = () => ({ l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, pitch: 0, boost: 0 });
+  for (const [name, start, drive] of [['leaning on the left', 0, i => { i.l = 1; }], ['leaning on the right', 0, i => { i.r = 1; }], ['weaving', 0, (i, c) => { i.axis = Math.sin(c * 1.7); }], ['jumping all the way', 0, (i, c) => { i.jump = c % 1 < .6 ? 1 : 0; if (c % 1 >= .6 && c % 1 < .612) i.pop = 1; i.axis = Math.sin(c); i.boost = 1; }], ['coming in wide', 13, () => {}], ['coming in wide on the other side', -12, () => {}]]) {
+    const S = new Ride(n.from - 40); S.x += start; S.y = height(S.x, S.t); S.white = 0; S.v = 24; const said = []; S.on = w => said.push(w); let c = 0, slow = 0, wide = 0; for (; S.t < n.to + 5 && c < 70; c += 1 / 90) { const i = none(); if (S.t > n.from + 4) drive(i, c); const was = S.t; S.step(1 / 90, i, { clock: c }); assert.ok(Number.isFinite(S.x + S.y + S.v)); if (S.t > n.from + 1 && S.t < n.to) { wide = Math.max(wide, Math.abs(S.x - centre(S.t))); assert.ok(S.y - base(S.t) < 16, `${name}: under the vault`); if (S.t - was < .02) slow += 1 / 90; } }
+    assert.ok(S.t >= n.to + 5, `${name}: out the other end, not ${S.t - n.from | 0} m in`); assert.ok(wide < 8.17, `${name}: ${wide}`); assert.ok(slow < 1.5, `${name}: hung up for ${slow} s`); assert.ok(c < 60, `${name}: ${c} s`); assert.ok(!said.includes('fall') && !said.includes('free'), `${name}: ${said}`);
+  }
+  // hands off, at speed, over the jump
+  const S = new Ride(n.to - 90); S.white = 0; S.v = 30; let air = 0; for (let c = 0; c < 8; c += 1 / 90) { S.step(1 / 90, none(), { clock: c }); air = Math.max(air, S.air); } assert.ok(air > 1.3, `${air} s in the air`);
+  // round the outside: the wall is there from that side too
+  const O = new Ride(n.from + 60); O.x = centre(O.t) + 40; O.y = height(O.x, O.t); O.white = 0; O.v = 15; O.th = O.dir = heading(O.t) - .8; for (let c = 0; c < 4; c += 1 / 90) { O.step(1 / 90, none(), { clock: c }); if (O.t < n.to) assert.ok(O.x - centre(O.t) > 22, 'not in through the side'); }
+});
+
+test('the cathedral is made of sound geometry, and no more of it than it needs', async () => {
+  const { bay, shell, front, figure } = await load('nave.js'), people = [0, 1, 2, 3].map(i => [.036, .066, .13].map(s => figure(i, s))), ok = (g, most, name) => {
+    const p = g.attributes.position, tris = g.index.count / 3; assert.ok(tris > 500 && tris < most, `${name}: ${tris}`);
+    for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), `${name}: ${k}`); assert.ok(g.index.array.every(i => i < p.count), name);
+  };
+  for (let k = 0; k < 6; k++) [140e3, 50e3, 9e3].forEach((most, l) => ok(bay(k, l, people), most, `bay ${k}, ${l}`));
+  [12e3, 2e3].forEach((most, l) => ok(shell(l), most, `shell ${l}`)); [300e3, 120e3].forEach((most, l) => ok(front(l, people), most, `front ${l}`));
+  // nothing of the bays stands where you ride
+  for (let k = 0; k < 6; k++) { const p = bay(k, 0, people).attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > .5 && p.getY(i) < 6) assert.ok(Math.abs(p.getX(i)) > 8.17, `bay ${k}: something at ${p.getX(i)}, ${p.getY(i)}`); }
+});

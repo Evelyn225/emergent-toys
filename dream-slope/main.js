@@ -1,6 +1,6 @@
 import * as THREE from './three.module.min.js';
 import { clamp, lerp, smooth, damp, noise, hash2 } from './util.js';
-import { CELL, ZONE, centre, heading, height, base, halfWidth, normal, rail, railTop, reseed, zoneOf, becoming } from './path.js';
+import { CELL, ZONE, nave, centre, heading, height, base, halfWidth, normal, rail, railTop, reseed, zoneOf, becoming } from './path.js';
 import { buildFacades, buildNoise } from './textures.js';
 import { Tilt } from './tilt.js';
 import { U, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMaterial, depthMaterial } from './shaders.js';
@@ -8,6 +8,7 @@ import { MOODS, DAY, DUSK, NIGHT, DAYLONG, sky, Skies, backdrop } from './sky.js
 import { Lattice } from './lattice.js';
 import { bareness, Terrain } from './terrain.js';
 import { Snow } from './snow.js';
+import { Nave } from './nave.js';
 import * as HILL from './path.js';
 import { viewmodel } from './people.js';
 import { Glide, Beat, even, spring } from './glide.js';
@@ -56,12 +57,13 @@ async function start() {
   const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), tmp = new THREE.Vector3(), rgt = new THREE.Vector3(), up = new THREE.Vector3();
   // The big ones are drawn into a spare in two goes, buildings one frame and ground the next, and swapped in when finished
   function shadows(eye) {
-    cast(0, eye, 3); if (half) { const i = half; half = null; cast(i, eye, 2); flip(i); return; }
+    if (hall.inside < 1 || Math.min(S.t - hall.now.from, hall.now.to - S.t) < 45) cast(0, eye, 3); /* further in than that there is no sun to block */ if (half) { const i = half; half = null; cast(i, eye, 2); flip(i); return; }
     let busy = false; for (const i of [1, 2]) { const s = casc[i], cold = s.at.x > 1e8, f = tmp.copy(eye); f.z -= s.r * .55; if (cold) { cast(i, eye, 3); flip(i); } else if (!busy && (s.at.distanceTo(f) >= s.step || s.sun.distanceTo(U.uSun.value) >= .012 * i)) { busy = true; cast(i, eye, 1); half = i; } }
   }
   function flip(i) { const s = casc[i], t = s.t; s.t = spare; spare = t; s.u.value = s.t.depthTexture; s.m.copy(s.next); }
   cast.sun = new THREE.Vector3();
-  function cast(i, eye, part) { // part 1: aim, and the buildings. part 2: everything else
+  function cast(i, eye, part) { hall.shade(true); cast_(i, eye, part); hall.shade(false); }
+  function cast_(i, eye, part) { // part 1: aim, and the buildings. part 2: everything else
     const s = casc[i];
     if (part & 1) {
       const f = tmp.copy(eye); f.z -= s.r * .55; s.at.copy(f); if (cast.sun.distanceTo(U.uSun.value) > .006) cast.sun.copy(U.uSun.value); /* in small steps, or the edges would crawl */ s.sun.copy(U.uSun.value); s.c.position.copy(f).addScaledVector(cast.sun, s.r + 1300); s.c.lookAt(f); s.c.updateMatrixWorld();
@@ -111,15 +113,16 @@ async function start() {
       const left = Math.max(0, s.life[i]), u = 1 - left / s.max[i]; s.D[q] = Math.min(1, u * 16) * (kind === 1 ? Math.min(1, left * 9) : kind ? (1 - u) * (1 - u) * .34 : (1 - u) * .80) * s.a[i]; s.D[q + 1] = s.D[q + 3] * (1 + [1.9, 0, 4.2][kind] * Math.sqrt(u));
     }
     s.g.attributes.position.needsUpdate = s.g.attributes.dat.needsUpdate = true;
-    const f = flakes, B = 26, w = x => ((x % B) + B) % B; for (let i = 0; i < f.n; i++) { const a = hash2(i, 1) * B, b = hash2(i, 2) * B, c = hash2(i, 3) * B, h = hash2(i, 4), T = U.uTime.value; f.P[i * 3] = eye.x - B / 2 + w(a + T * .7 + Math.sin(T * .8 + i) * .4 - eye.x); f.P[i * 3 + 1] = eye.y - B / 2 + w(b - T * (.8 + h * .7) - eye.y); f.P[i * 3 + 2] = eye.z - B * .8 + w(c + T * .3 - eye.z); f.D[i * 4] = .35 + .6 * h; f.D[i * 4 + 1] = .018 + .028 * h; f.D[i * 4 + 2] = 1; } f.g.attributes.position.needsUpdate = f.g.attributes.dat.needsUpdate = true;
+    const f = flakes, B = 26, dust = 1 - .55 * hall.inside /* no snow falls indoors, only dust */, w = x => ((x % B) + B) % B; for (let i = 0; i < f.n; i++) { const a = hash2(i, 1) * B, b = hash2(i, 2) * B, c = hash2(i, 3) * B, h = hash2(i, 4), T = U.uTime.value; f.P[i * 3] = eye.x - B / 2 + w(a + T * .7 + Math.sin(T * .8 + i) * .4 - eye.x); f.P[i * 3 + 1] = eye.y - B / 2 + w(b - T * (.8 + h * .7) - eye.y); f.P[i * 3 + 2] = eye.z - B * .8 + w(c + T * .3 - eye.z); f.D[i * 4] = (.35 + .6 * h) * dust; f.D[i * 4 + 1] = (.018 + .028 * h) * (.4 + .6 * dust); f.D[i * 4 + 2] = 1; } f.g.attributes.position.needsUpdate = f.g.attributes.dat.needsUpdate = true;
   }
 
+  const hall = new Nave(scene); await hall.build(tick);
   const dream = new Dream(scene, (what, p) => { if (what === 'met') { S.white = calm ? .3 : .8; S.shake = .5; } else if (what === 'shift') { words.note('ゆめがえ', p[1], 3); sound.shift(true); rumble(.5, .3, 400); } else if (what === 'train') sound.whistle(-p); else { sound.shift(false); } });
-  { const now = (Q.get('show') || '').split(','); if (now.includes('train')) dream.train.next = 1; if (now.includes('rainbow')) dream.nextBow = 1; } // ?show=train,rainbow, for anyone who doesn't want to wait
 
   // ---- riding. x is across, t along, th the angle off straight down
   const t0 = Math.max(60, +Q.get('t') || 96), S = new Ride(t0); Object.assign(S, { roll: 0, pitch: -.1, yaw: heading(t0), zone: -1 });
   const R = { t: t0 + 15, x: centre(t0 + 15), lean: 0, y: 0, vy: 0, crouch: .5, th: 0 }; R.y = height(R.x, R.t);
+  { const now = (Q.get('show') || '').split(','); if (now.includes('train')) dream.train.next = 1; if (now.includes('rainbow')) dream.nextBow = 1; if (now.includes('cathedral')) { let n; for (let t = 100; !(n = nave(t)); t += 500); S.t = n.from - 190; S.x = centre(S.t); S.y = height(S.x, S.t); S.th = S.dir = S.yaw = heading(S.t); R.t = S.t + 15; R.x = centre(R.t); R.y = height(R.x, R.t); } } // ?show=train,rainbow, for anyone who doesn't want to wait
   const input = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, pitch: 0, boost: 0, at: -99 }; let clock = 0, started = false, chase = false, arch = 0;
 
   let opening = false; S.other = () => terrain.door(S.t);
@@ -239,8 +242,8 @@ async function start() {
   const LOOK = 'dream-slope-look', LOOKS = ['film', 'clean', 'blocks'], setLook = k => { post.look = LOOKS.includes(k) ? k : 'film'; $('look').lastElementChild.textContent = post.look; }; { let k = Q.get('look'); try { k ||= localStorage.getItem(LOOK); } catch { /* film, then */ } setLook(k); } $('look').onclick = () => { setLook(LOOKS[(LOOKS.indexOf(post.look) + 1) % 3]); try { localStorage.setItem(LOOK, post.look); } catch { /* until the page closes */ } };
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }
   function draw() {
-    const exposure = mood(); dream.tint(); U.uTime.value = clock % 3600; shadows(eye);
-    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vp).invert(); fr.setFromProjectionMatrix(vp); const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov); lattice.ahead(eye, off, L_.reach);
+    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); hall.update(S, off, eye, vp); { const k = S.t < 0 ? 0 : hall.inside; hall.eye = fresh ? k : damp(hall.eye ?? k, k, k > (hall.eye ?? k) ? 1.1 : 3.2, draw.dt ?? 1 / 60); } const exposure = mood() * lerp(1, lerp(2.3, 1.7, U.uNight.value), hall.eye); /* your eyes take a moment to get used to it, both ways */ dream.tint(); U.uTime.value = clock % 3600; shadows(eye);
+    inv.copy(vp).invert(); { const w = hall.outside(vp, off); fr.setFromProjectionMatrix(w || vp); if (!w) fr.planes[0].constant = -1e9; } const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov); lattice.ahead(eye, off, L_.reach);
     bd.sky.material.uniforms.uInv.value.copy(inv); { const e = new THREE.Matrix4().extractRotation(cam.matrixWorld).multiply(cam.projectionMatrixInverse); bd.sky.material.uniforms.uInv.value.copy(e); }
     bd.land.position.set(eye.x, eye.y - 1350, eye.z); bd.land.material.uniforms.uLand.value.set(off.x, ((off.z % 36e4) + 36e4) % 36e4);
     const j = post.frame = (post.frame + 1) % 16, hal = (i, b) => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }, jx = hal(j, 2) * 2 / post.w, jy = hal(j, 3) * 2 / post.h; cam.projectionMatrix.elements[8] += jx; cam.projectionMatrix.elements[9] += jy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
@@ -303,7 +306,7 @@ async function start() {
   keep(); setShadows(); resize(); addEventListener('resize', resize);
   const n = terrain.update(S.t, off, 0, 1700); for (let i = n; i > 0; i -= 3) { terrain.update(S.t, off, 3, 1700); say('waiting for snow', .8 + .2 * (1 - i / n)); await tick(); }
 
-  function step(dt) { tip_(dt); terrain.eyeX = S.x; terrain.eyeY = S.y; terrain.fade(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.update(dt, S, off, clock - input.at < 9 && !opening); }
+  function step(dt) { draw.dt = dt; tip_(dt); terrain.eyeX = S.x; terrain.eyeY = S.y; terrain.fade(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.update(dt, S, off, clock - input.at < 9 && !opening); }
   const bar = $('boost-bar'), lag = $('boost-lag'), box = $('boost'), pts = $('score'), chain = $('chain'); let shown = 0, trail = 0, combo = 0;
   function hud(dt = 1 / 60) {
     trail = S.boost > trail ? S.boost : damp(trail, S.boost, 2.2, dt); bar.style.transform = `scaleX(${S.boost.toFixed(3)})`; lag.style.transform = `scaleX(${trail.toFixed(3)})`; box.classList.toggle('on', S.boosting > .3); box.classList.toggle('full', S.boost > .995);
@@ -315,16 +318,16 @@ async function start() {
   const meter = document.createElement('output'); meter.id = 'meter'; let worst = 0, seen = 0, seenN = 0;
   let last = 0, acc = 0, cnt = 0, bad = 0, good = 0, manual = false;
   function frame(now) {
-    if (manual) return; requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 1 / 60, dt = beat.next(raw); last = now; if (menu.open) { pad(); if (settle > 0 || fresh) { settle--; draw(); } return; } draw.shutter = clamp(.5 / 60 / dt * .9, .1, .55); pad(); renderer.info.reset(); step(dt); gpu.start(); draw(); gpu.end(); hud(dt); sound.tick({ grind: S.grind, boost: S.boosting, speed: S.v, lean: S.lean, slip: Math.abs(S.th - S.dir), skid: S.skid, air: S.air, zone: S.zone });
+    if (manual) return; requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 1 / 60, dt = beat.next(raw); last = now; if (menu.open) { pad(); if (settle > 0 || fresh) { settle--; draw(); } return; } draw.shutter = clamp(.5 / 60 / dt * .9, .1, .55); pad(); renderer.info.reset(); step(dt); gpu.start(); draw(); gpu.end(); hud(dt); sound.tick({ grind: S.grind, boost: S.boosting, speed: S.v, lean: S.lean, slip: Math.abs(S.th - S.dir), skid: S.skid, air: S.air, zone: S.zone, hall: hall.inside });
     worst = Math.max(worst, raw); seen += raw; if (++seenN && seen > 1) { if (meter.isConnected) meter.textContent = `${Math.round(seenN / seen)} fps, longest frame ${Math.round(worst * 1000)} ms, graphics ${gpu.ms === null ? 'unknown' : gpu.ms.toFixed(1) + ' ms'}, ${['low', 'medium', 'high', 'highest'][level]}`; worst = seen = seenN = 0; }
     // detail drops when it can't keep up, and only rises when the graphics card is measured to have plenty to spare
     if (auto && raw < .5) { acc += raw; if (++cnt === 50) { const f = cnt / acc; cnt = acc = 0; bad = f < 50 ? bad + 1 : 0; good = f > 57 && gpu.ms !== null && gpu.ms < 5 ? good + 1 : 0; const top = frame.cap ?? 3, go = d => { level += d; bad = good = 0; gpu.ms = null; setShadows(); resize(); label(); }; if (bad >= 2 && level > 0) { frame.cap = level - 1; go(-1); } else if (good >= 5 && level < top && (level < 2 || devicePixelRatio > 1)) go(1); } }
   }
   // draw one of everything now, so nothing has to be compiled or sent to the graphics card halfway down
-  say('warming up', .98); await tick(); step(1 / 60); held.warm(true); lattice.warm(true); for (const a of terrain.all) { a.count = Math.max(1, a.count); a.visible = true; } lattice.shadow.group.visible = dream.train.group.visible = true; renderer.setRenderTarget(post.scene); renderer.render(scene, cam); dream.train.group.visible = false; scene.overrideMaterial = depth; renderer.setRenderTarget(spare); renderer.render(scene, casc[2].c); scene.overrideMaterial = null; held.warm(false); lattice.warm(false); lattice.shadow.group.visible = false; terrain.lay(S.t, off); await tick();
+  say('warming up', .98); await tick(); step(1 / 60); held.warm(true); lattice.warm(true); hall.warm(true); for (const a of terrain.all) { a.count = Math.max(1, a.count); a.visible = true; } lattice.shadow.group.visible = dream.train.group.visible = true; renderer.setRenderTarget(post.scene); renderer.render(scene, cam); dream.train.group.visible = false; scene.overrideMaterial = depth; renderer.setRenderTarget(spare); renderer.render(scene, casc[2].c); scene.overrideMaterial = null; held.warm(false); lattice.warm(false); hall.warm(false); lattice.shadow.group.visible = false; terrain.lay(S.t, off); await tick();
   step(1 / 60); draw(); document.body.classList.add('ready');
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { hall, dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 start();

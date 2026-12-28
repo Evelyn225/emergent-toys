@@ -6,7 +6,7 @@ export const U = { // shared by every material
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
-  uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
+  uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
@@ -49,8 +49,31 @@ vec3 bow(vec3 v) { // red outside, and a second one, fainter, the other way roun
   return (one + two * .26 + .10 * smoothstep(.62, .50, a)) * uBow.w * smoothstep(-.10, .10, v.y);
 }
 vec3 bowed(vec3 c, vec3 b) { return c * (1. - .42 * max(b.r, max(b.g, b.b))) + b * (.16 + .42 * dot(c, vec3(.33))); } // against a bright sky it has to take some light away too, or there is no colour in it
+// Inside the cathedral (see nave.js) there is no sun: only what comes through the coloured glass, the two doorways, and the candles.
+// uHall: where the way in is, how long it is, which side the sun is on, whether there is one at all. The rest is how the run bends through it
+uniform vec4 uHall, uHallP; uniform vec2 uHallQ; uniform float uHallX, uIn; uniform sampler2DArray uPane;
+vec3 inHall(vec3 P) { float a = uHall.x - P.z; return vec3(P.x - uHallX - 48. * sin(uHallP.x + a * .0045) - 20. * sin(uHallP.y + a * .0127) - 5. * sin(uHallP.z + a * .031), P.y - uHallP.w + .25 * a - 5. * sin(uHallQ.x + a * .017) - 2.5 * sin(uHallQ.y + a * .043), a); }
+float within(vec3 q) { return uHall.w * smoothstep(-5., 3., q.z) * (1. - smoothstep(uHall.y - 3., uHall.y + 5., q.z)) * (1. - smoothstep(14.6, 14.9, abs(q.x))) * (1. - smoothstep(27., 28., q.y)); }
+vec3 pane(float a, float v, float blur) { // the high windows, by how far along and how far up
+  float b = floor(a / 8.), s = a - b * 8., y = max(v - 18., 0.), w = sqrt(max(18.42 - y * y, 0.)) - 1.79, e = .04 + blur * .05; if (a < 0. || a > uHall.y) return vec3(0.);
+  float m = smoothstep(e, -e, abs(s - 4.) - w) * smoothstep(-e, e, v - 13.4) * smoothstep(e, -e, v - 21.9), bar = abs(fract((s - 1.5) / 1.25 + .5) - .5) * 1.25; if (m <= 0.) return vec3(0.); vec3 c = textureLod(uPane, vec3((s - 1.5) / 5., (v - 13.4) / 8.5, mod(b, 4.)), blur).rgb; c *= c; c = max(mix(vec3(dot(c, vec3(.33))), c, 1.35), 0.); return c * m * mix(1., smoothstep(.03, .10 + blur * .03, bar), step(y, .01));
+}
+vec3 hallLight(vec3 q, vec3 N, float soft) {
+  float day = 1. - uNight, sd_ = uHall.z, up = N.y * .5 + .5; vec3 sun = uSunCol * mix(1., 1.6, uNight);
+  vec3 E = uSkyCol * (.125 + .075 * up) * (.7 + .3 * smoothstep(0., 14., q.y)) + sun * .012;
+  { float b = floor(q.z / 8.); vec3 g = mix(textureLod(uPane, vec3(.5, .5, mod(b, 4.)), 8.).rgb, textureLod(uPane, vec3(.5, .5, mod(b + (fract(q.z / 8.) > .5 ? 1. : 3.), 4.)), 8.).rgb, abs(fract(q.z / 8.) - .5)); E += g * g * (uSkyCol + sun * .45) * .42 * (.55 + .45 * N.x * sd_ + .25 * N.y) * smoothstep(-6., 16., q.y); } // each bay takes on the colour of its glass
+  vec3 L = vec3(.55 * sd_, .80, -.24); float k = (9.2 - q.x * sd_) / .55; if (k > 0. && k < 40.) E += pane(q.z + .24 * k, q.y + .80 * k, 1.2 + k * .09) * sun * 1.25 * mix(max(dot(N, L), 0.), 1., soft);
+  E += uSkyCol * (exp(-max(q.z, 0.) / 13.) * (.5 + .5 * N.z) + exp(-max(uHall.y - q.z, 0.) / 17.) * (.5 - .5 * N.z)) * .75;
+  float cell = floor(q.z / 8. + .5); vec3 warm = vec3(1., .50, .17); float I = 0.; // candles at every pier, both sides, and the nearest of the rings
+  for (int i = 0; i < 4; i++) { float s = i < 2 ? 1. : -1., c = cell + ((i & 1) == 0 ? 0. : (q.z / 8. > cell ? 1. : -1.)), f = .86 + .14 * sin(uTime * 9. + c * 37. + s * 5.) * sin(uTime * 13.7 + c * 11.); vec3 d = vec3(s * 8.3 - q.x, 2.95 - q.y, (q.z - c * 8.)); float l = dot(d, d); I += f * mix(max(dot(N, d) * inversesqrt(l + .01), 0.), .5, .30 + soft * .5) / (.35 + l); }
+  if (abs(q.x) > 8.7 && q.y < 9.) { vec3 d = vec3(sign(q.x) * 9.15 - q.x, 1.7 - q.y, fract(q.z / 8.) * 8. - 4.); float l = dot(d, d); E += warm * (.3 + .7 * max(dot(N, d) * inversesqrt(l + .01), 0.)) / (.9 + l) * 2.6; } // and at the feet of whoever is in the arch
+  E += warm * I * mix(1.5, 2.3, uNight);
+  { float c = floor(q.z / 16.) * 16. + 4.; c += q.z - c > 8. ? 16. : 0.; vec3 d = vec3(-q.x, 11. - q.y, q.z - c); float l = dot(d, d); E += warm * (.35 + .65 * max(dot(N, d) * inversesqrt(l + .01), 0.)) / (9. + l) * mix(3.2, 7., uNight); }
+  return E;
+}
 vec3 air(vec3 c, vec3 P) {
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
+  if (uIn > 0.) { vec3 q = inHall(P); float w = within(q) * uIn; if (w > .99) return sane(mix(c, uSkyCol * .10 + uSunCol * .02 + vec3(.05, .024, .010) * (1. + uNight), 1. - exp(-d / 560.))); } // old smoke
  
   float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
@@ -59,7 +82,7 @@ vec3 air(vec3 c, vec3 P) {
   if (uBow.w > 0.) c = bowed(c, bow(v) * smoothstep(.15, .55, f) * .85); // it stands in the air between here and there, so far things are behind it
   return sane(mix(c, mix(uFogB, uFogA, .72) * 1.06 + uSunCol * pow(g, 8.) * .10, m * .9));
 }
-vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
+vec3 litOut(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   float nl = max(dot(N, uSun), 0.); vec3 h = unit(uSun + V, N);
   vec3 amb = mix(uBounce, uSkyCol, N.y * .5 + .5);
   vec3 c = alb * (uSunCol * nl * sh + amb * ao);
@@ -68,7 +91,14 @@ vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   c += uSkyCol * fr * (.05 + gloss * .4) * ao;
   return c;
 }
-vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
+vec3 litIn(vec3 q, vec3 alb, vec3 N, vec3 V, float ao, float gloss) {
+  vec3 c = alb * hallLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float fr = .04 + .96 * pow(1. - facing(N, V), 5.), s = mix(4., 60., gloss); c += (vec3(1., .5, .17) * (pow(max(dot(r, normalize(vec3(sign(q.x) * 8.3 - q.x, 2.95 - q.y, q.z - floor(q.z / 8. + .5) * 8.))), 0.), s) * .5) + uSkyCol * (pow(max(-r.z, 0.), s) * .7 + smoothstep(.1, .5, r.y) * smoothstep(.95, .4, r.y) * .10)) * gloss * (fr * 2. + .12) * ao; } return c;
+}
+vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
+  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 c = litIn(q, alb, N, V, ao, gloss); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
+  return litOut(alb, N, V, P, ao, gloss, sh);
+}
+vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
   float nl = dot(N, uSun), w = max((nl + .35) / 1.35, 0.);
   vec3 c = alb * (uSunCol * mix(max(nl, 0.), w * w, .5) * sh + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao * 1.08);
   c += alb * uSkyCol * vec3(.02, .09, .20) * (1. - clamp(nl, 0., 1.) * sh) * ao; // what is left in the hollows and shadows
@@ -79,6 +109,10 @@ vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light go
     float lobe = .10 + .90 * pow(facing(unit(uSun + V, N), N), 6.); c += uSunCol * sh * lobe * (smoothstep(.955, 1., g0) * (1. - m) + smoothstep(.955, 1., g1) * m) * .8 * smoothstep(90., 40., far);
   }
   return c;
+}
+vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) {
+  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * E * ao * 1.05; float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+  return snowOut(N, V, P, ao, sh, alb);
 }`;
 
 const VIN = /* glsl */`
@@ -228,7 +262,7 @@ void main() {
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
-  float bare = smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
+  float bare = (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -252,6 +286,56 @@ void main() {
   if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 6. / (3. + q); } // neon and lamps on the snow
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
+
+// The cathedral. What each part is made of is a number on its corners (K in nave.js)
+export const naveMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
+  vertexShader: /* glsl */`${VIN}
+attribute vec4 color; attribute float kind; varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec2 vShow;
+void main() { mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); float lo = instanceMatrix[0][3], hi = instanceMatrix[1][3], d = distance((m * vec4(0., 1., abs(instanceMatrix[2][2]) > 0. ? -4. : 0., 1.)).xyz, cameraPosition);
+  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: /* glsl */`${LIGHT}
+varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec2 vShow;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.55); }
+vec4 nz(vec2 p) { return texture(uNoise, p); }
+// cut stone in courses: how far this point stands out, which block it is in x and how near a joint in y
+vec2 block(vec2 p, vec2 size) { float row = floor(p.y / size.y), u = p.x / size.x + h1(vec2(row, 3.)) , w = .75 + .5 * h1(vec2(row, 9.)); u *= w; vec2 f = vec2(fract(u), fract(p.y / size.y)), e = min(f, 1. - f) * size / vec2(w, 1.); return vec2(h1(vec2(floor(u), row)), min(e.x, e.y)); }
+float grain(vec2 p, float close) { return nz(p / 1.9).r * .030 + nz(p / .47).g * .012 * close - smoothstep(.62, .90, nz(p / 1.1 + .3).b) * .016 * close; }
+void main() {
+  { float q = bayer(gl_FragCoord.xy); if (q < vShow.x || q >= vShow.y) discard; }
+  vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; int k = int(vK + .5); vec3 F = unit(cross(dFdx(vP), dFdy(vP)), vec3(0., 1., 0.)); F *= sign(dot(F, V) + 1e-6); vec3 N = unit(vN, F); if (dot(N, F) < 0.) N = -N;
+  float s = -vO.z + vI * 8., close = 1. - smoothstep(6., 32., dist), mid = 1. - smoothstep(30., 130., dist), ao = vC.a; vec3 alb = vC.rgb, c, q = inHall(vP);
+  if (k == 8) { float t = uTime * 7. + h1(floor(vP.xz * 5.)) * 40.; c = mix(vec3(1., .42, .08), vec3(1., .80, .42), facing(N, V)) * (5.5 + 1.2 * sin(t) * sin(t * 1.7)); gl_FragColor = vec4(air(c, vP), 1.); return; }
+  if (k == 2 || k == 3 || k == 4) { // lit from behind, and a little uneven, as old glass is
+    vec3 u = k == 2 ? vec3((-vO.z - 1.5) / 5., (vO.y - 13.4) / 8.5, mod(vI, 4.)) : k == 3 ? vec3((-vO.z - 2.3) / 3.4, (vO.y - 2.6) / 7., mod(vI + 2., 4.)) : vec3(vO.x / 10.6 + .5, (vO.y - 18.6) / 10.6 + .5, 4.); vec3 g = texture(uPane, u, -.4).rgb; g *= g; float side = k == 4 ? .5 : step(0., vO.x * uHall.z), old = .75 + .5 * nz(vec2(s, vO.y) / 1.3).r;
+    c = g * old * (uSkyCol * .95 + uBounce * .25 + uSunCol * mix(.10, 1.05, side) * mix(1., 2.4, uNight)) * (k == 3 ? .75 : 1.55) + g * vec3(.10, .05, .02) * uNight; vec3 r = litIn(q, vec3(.03), N, V, 1., .5); gl_FragColor = vec4(air(c + r * .5, vP), 1.); return;
+  }
+  bool out_ = k > 9; float gloss = .04, snow = 0.; vec3 G = N, A = abs(vN);
+  if (k == 5) { // painted: a night sky, gold stars, and damp getting in
+    vec2 p = vec2(vO.x, s) / .62, id = floor(p), f = fract(p) - .5; float a = atan(f.x, f.y), r = length(f) / (.17 + .10 * h1(id)), st = smoothstep(1.05, .85, r * (1. + .55 * abs(cos(a * 3.)))); float worn = smoothstep(.55, .78, nz(p / 9.).r + .25 * nz(p / 2.3).g - .1);
+    alb *= .7 + .6 * nz(p / 5.).g; alb = mix(alb, vec3(.95, .66, .22), st * (1. - .7 * worn)); gloss = mix(.05, .75, st); alb = mix(alb, vec3(.42, .38, .33), worn * .55);
+  } else if (k == 6) { gloss = .8; alb *= .75 + .4 * nz(vec2(s + vO.x, vO.y) / .7).r; }
+  else if (k == 9) { vec4 v1 = nz(vec2(s + vO.x, vO.y) / 1.7); alb = mix(alb, vec3(.48, .45, .42), smoothstep(.60, .95, v1.b) * .35); gloss = .7; }
+  else if (k == 7) { gloss = .3; }
+  else if (k == 12) { vec2 p = vec2(A.x > A.z ? s : vO.x, vO.y), d = abs(fract(vec2(p.x + p.y, p.x - p.y) * 1.6) - .5); float lead = smoothstep(.44, .48, max(d.x, d.y)); alb = vec3(.02, .025, .04); gloss = .5; vec3 e = mix(vec3(1., .50, .16), vec3(.9, .16, .12), h1(floor(vec2(p.x + p.y, p.x - p.y) * 1.6 + .5)) * .7) * (1. - lead) * (.03 + 1.1 * uNight) * (.5 + nz(p / 4.).r); c = litOut(alb, N, V, vP, 1., gloss, sunlight(vP, N)) + e; gl_FragColor = vec4(air(c, vP), 1.); return; }
+  else if (k == 13) { float X = vO.x - sign(vO.x) * 21.8; vec2 p = vec2(X, vO.y - 28.2); float r = length(p), a = atan(p.x, p.y) / TAU * 12.; float tick = smoothstep(.08, .05, abs(fract(a + .5) - .5) * r * .5) * step(1.9, r) * step(r, 2.55), ring = smoothstep(.05, .02, abs(r - 2.7)) + smoothstep(.04, .015, abs(r - 1.8)); alb = mix(vec3(.80, .76, .66), vec3(.05, .04, .04), clamp(tick + ring, 0., 1.)); c = litOut(alb, N, V, vP, 1., .3, sunlight(vP, N)) + alb * vec3(1., .74, .36) * uNight * 1.7; gl_FragColor = vec4(air(c, vP), 1.); return; }
+  else { // stone
+    float X = A.x, Z = A.z, Y = A.y; vec2 p = X > max(Y, Z) ? vec2(s, vO.y) : Y > Z ? vec2(s, vO.x) : vec2(vO.x + vI * 3.7, vO.y); vec3 T = X > max(Y, Z) ? vec3(0., 0., -1.) : Y > Z ? vec3(0., 0., -1.) : vec3(1., 0., 0.), B = Y > max(X, Z) ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
+    vec2 e = vec2(.012, 0.); float g0 = grain(p, close); vec2 gr = vec2(grain(p + e, close) - g0, grain(p + e.yx, close) - g0) / e.x;
+    vec4 big = nz(p / 11.), sm = nz(p / 2.7); vec2 size = k == 0 ? vec2(1.15, .56) : k == 10 ? vec2(1.5, .72) : k == 14 ? vec2(.8, 40.) : vec2(9., 1.35);
+    vec2 b0 = block(p, size); float w = .010 + fwidth(p.y) * .7, joint = smoothstep(w + .012, w * .4, b0.y) * mid; { float j = smoothstep(.0, .035, b0.y), jx = smoothstep(.0, .035, block(p + e, size).y), jy = smoothstep(.0, .035, block(p + e.yx, size).y); gr += vec2(jx - j, jy - j) / e.x * .012 * close; }
+    N = unit(N - (T * gr.x + B * gr.y) * (.35 + .55 * close), N); float tone = k == 1 || k == 11 ? .5 + (b0.x - .5) * .4 : b0.x;
+    alb *= (.78 + .40 * tone) * (.80 + .36 * sm.r); alb = mix(alb, alb * vec3(1.10, .92, .72), smoothstep(.45, .8, big.g) * .6); alb *= 1. - .42 * smoothstep(.52, .88, big.b) * (.5 + .5 * sm.g); /* damp, running down */ { float run = nz(vec2(p.x / 1.1, p.y / 19.)).g; alb *= 1. - .34 * smoothstep(.56, .8, run) * step(Y, .5); }
+    alb = mix(alb, alb * .42, joint * .8); ao *= 1. - joint * .35; float hollow = clamp(.5 - g0 * 14. + .2, 0., 1.); ao *= 1. - .25 * hollow * close; gloss = .06;
+    if (!out_) { float low = smoothstep(1.7, .2, vO.y) * step(.6, G.y); snow = smoothstep(.45, .7, sm.r * .6 + big.r * .5 + low * .25 - .1) * low; alb *= 1. - .35 * smoothstep(1.6, .1, vO.y) * smoothstep(.35, .7, big.g); vec2 wet = vec2(smoothstep(.55, .75, big.r) * smoothstep(3., .2, vO.y), 0.); gloss += .25 * wet.x; }
+    else { snow = smoothstep(.35, .62, G.y + (sm.r - .5) * .5 + (N.y - G.y) * .3); if (k == 14) { snow = smoothstep(.40, .62, big.r * .6 + sm.r * .35 + G.y * .35 - .12); gloss = .3; } snow = max(snow, .30 * smoothstep(.70, .90, nz(p / 5.).r * .6 + sm.g * .5) * step(Y, .5) * smoothstep(.5, 1., b0.x)); }
+  }
+  if (out_) { float sh = sunlight(vP, G); c = litOut(alb, N, V, vP, ao, gloss, sh); if (snow > 0.) c = mix(c, snowOut(unit(G + vec3(0., .5, 0.), G), V, vP, .95, sh, uSnowCol * .92), snow); if (uNight > .01) c += alb * vec3(1., .5, .18) * uNight * .10 * smoothstep(16., 0., vO.y); }
+  else { float w = within(q); c = litIn(q, alb, N, V, ao, gloss); if (k == 7) c += alb * vec3(1., .42, .12) * (.5 + .5 * uNight) * .55; if (snow > 0.) c = mix(c, uSnowCol * hallLight(q, G, .3) * ao, snow); if (w < .999) { float sh = sunlight(vP, G); c = mix(litOut(alb, N, V, vP, ao, gloss, sh), c, w); } }
+  gl_FragColor = vec4(air(c, vP), 1.);
+}` });
+export const shaftMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  vertexShader: `${VIN} uniform vec4 uHall; varying vec3 vW, vR; void main() { vec3 p = vec3((9.2 - .55 * position.x) * uHall.z, position.y - .80 * position.x, -(position.z - .24 * position.x)); vec4 w = modelMatrix * IM * vec4(p, 1.); vW = w.xyz; vR = vec3(position.xy, position.z + instanceMatrix[2][3] * 8.); gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `${LIGHT} varying vec3 vW, vR; void main() { float d = distance(vW, cameraPosition), dust = texture(uNoise, vec2(vW.x + vW.z * .6, vW.y - uTime * .25) / 9.).r * .7 + texture(uNoise, vec2(vW.z - uTime * .12, vW.y) / 2.6).g * .5; vec3 c = pane(vR.z, vR.y, 3.5) * uSunCol * mix(1., 1.8, uNight); gl_FragColor = vec4(c * .15 * dust * dust * smoothstep(1.5, 12., d) * smoothstep(420., 60., d) * exp(-vR.x * .035) * smoothstep(0., 2., vR.x) * uIn, 0.); }` });
 
 // light you can see the shape of, under a lamp
 export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
