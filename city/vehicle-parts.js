@@ -119,14 +119,14 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
   } finally { vehicleDrawFrame = saved; }
 }
 // how far the front wheels are turned (radians; + toward its right, the way your heading goes up as you steer right).
-// Yours: from the steering (main.js drive). A cab easing round: toward where it's heading. The rest of the traffic
-// swings round a corner in a moment (traffic.js), so its wheels turn in just before and straighten just after
+// Yours: from the steering (main.js drive). The traffic's: from its own (car-steer.js)
 const STEER_MAX = 0.45, WHEEL_BASE = 0.27;
 function wheelSteer(m) {
   if (m.wrecked || m.parked) return 0;
   if (playerCar(m)) return m.steerA || 0;
   if (m.pursuit || m.loose) return 0;
   if (m.turnCurv) return clamp(Math.atan(WHEEL_BASE * m.turnCurv), -STEER_MAX, STEER_MAX); // (round a junction's arc: traffic.js turnArc)
+  if (m.psi != null && !m.remote && !(m.street && !m.street.mine)) return 0; // (driving straight: car-steer.js)
   if (m.laneYaw != null) return clamp((mod(Math.atan2(m.hy, m.hx) - m.laneYaw + Math.PI, TAU) - Math.PI) * 2, -STEER_MAX, STEER_MAX); // (easing out round something and back)
   if (m.sigUntil > T) return m.sigSide * STEER_MAX * clamp((m.sigUntil - T - SIGNAL_HOLD + 0.3) / 0.3, 0, 1);
   if (m.nh && m.left < 0.2) return Math.sign(m.hx * m.nh[1] - m.hy * m.nh[0]) * STEER_MAX * clamp(1 - m.left / 0.2, 0, 1);
@@ -272,7 +272,7 @@ function carLightsGather() {
     if (m.patrol && !playerCar(m) && netCopCarNear(m)) continue; // (another player's chase: city-sprites.js)
     const vx = rel(m.ex - px), vy = rel(m.ey - py);
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
-    const steering = m.kind === 'taxi' && !playerCar(m) && !m.parked && m.laneYaw != null, hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
+    const steering = !playerCar(m) && !m.parked && m.laneYaw != null, hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
     if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) sirenAdd(m, vx, vy, hx, hy);
     carGlowAdd(m, vx, vy, hx, hy);
   }

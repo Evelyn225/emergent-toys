@@ -56,7 +56,7 @@ function gasConsider(c, st) {
   if (!c.gas) {
     if (c.gasSeen === st && T - c.gasSeenT < 90) return; // (made its mind up about this one already)
     c.gasSeen = st; c.gasSeenT = T;
-    if (c.kind !== 'car' || c.ev || c.patrol || c.pursuit || c.dest || c.rush || c.hail || Math.abs(c.off) > 0.01 || Math.random() > GAS_CHANCE) return;
+    if (c.kind !== 'car' || c.ev || c.patrol || c.pursuit || c.dest || c.rush || c.hail || Math.abs(c.off) > 0.1 || Math.random() > GAS_CHANCE) return;
     if (west && lx > 4.9 && c.nh[0] === -1 || north && ly > 2.6) c.gas = { st, from: west ? 'h' : 'v' };
     else return;
   }
@@ -99,7 +99,7 @@ function gasExitPoses(l) {
 }
 function startPit(c, st, lane, poses) {
   c.pit = { st, lane, stage: 'in', path: gasPath(poses), s: 0, stuck: 0 };
-  c.v = Math.min(c.v, 0.8); c.off = 0; c.offV = 0; c.pass = null; c.laneYaw = null; c.gas = null; c.travelA = null;
+  c.v = Math.min(c.v, 0.8); c.off = 0; c.psi = c.steer = 0; c.pass = null; c.laneYaw = null; c.gas = null; c.travelA = null;
 }
 function placeOnPath(c) {
   const p = c.pit, P = p.path;
@@ -168,7 +168,7 @@ function stepPit(c, dt) {
 function gasRejoin(c) { // back in the westbound lane of the main street, just past the way out
   const st = c.pit.st;
   c.x = worldCoord(st.x0 - 0.45); c.y = worldCoord(st.y0 - 0.6); c.hx = -1; c.hy = 0; c.ex = c.x; c.ey = c.y;
-  c.pit = null; c.pitBlk = null; c.off = 0; c.offV = 0; c.pass = null; c.laneYaw = null; c.travelA = null;
+  c.pit = null; c.pitBlk = null; c.off = 0; c.psi = c.steer = 0; c.pass = null; c.laneYaw = null; c.travelA = null;
   plan(c);
 }
 // which island a car in each lane fills up from, and which face of that island's pump looks at it (rayBox's: 3 the
