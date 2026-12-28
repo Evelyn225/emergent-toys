@@ -239,6 +239,19 @@ test('a rider stays in one piece whatever they do', async () => {
     assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
 });
 
+test('the water park and its stray slides hang clear of the streets and the hill, and turn up now and then', async () => {
+  const { Park, SHAPE } = await load('park.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), P = await load('path.js'), L = new Lattice(new THREE.Material()), park = new Park(new THREE.Group(), L);
+  for (const g of [...park.parks, ...park.coils]) for (const o of g.children) { const a = o.geometry.attributes; for (const k in a) assert.ok(a[k].array.every(Number.isFinite), k); }
+  try {
+    for (const seed of [0, 1, 2, 3]) { P.reseed(seed); L.cache.clear(); park.known.clear(); let pools = 0, coils = 0;
+      for (let k = 1; k < 49; k++) { const o = park.find('pool', k), c = park.find('coil', k);
+        if (o) { pools++; assert.ok(!park.find('pool', k - 1), 'never two in a row'); for (const [x, y, z, r] of SHAPE) { const X = o.x + x, T = o.t - z, d = Math.abs(X - P.centre(T)); assert.ok(d > 100, `${seed} ${k}: ${d | 0} m from the run`); assert.ok(o.y + y - r > P.height(X, T), `${seed} ${k}: in the hill`); } const n = P.nave(o.t); assert.ok(!n || o.t < n.from - 300 || o.t > n.to + 300, 'not over the cathedral'); }
+        if (c) { coils++; assert.ok(Math.abs(c.x - P.centre(c.t)) > 190, 'well to one side'); assert.ok(L.cell(c.x / P.CELL, Math.round(c.y / P.CELL), k).list.some(b => b.kind === 'v' && Math.abs(b.x) < 1 && Math.abs(b.z) < 1), 'round a column that is there'); } }
+      assert.ok(pools >= 3 && pools <= 12, `${pools} pools in 35 km`); assert.ok(coils >= 3, `${coils} slides on their own`); }
+    P.reseed(0); L.cache.clear(); park.known.clear(); const first = park.first(), off = { x: 0, y: 0, z: 0 }; for (let n = 0; n < 40; n++) park.update(1 / 60, { t: first.t - 500 }, off); assert.equal(park.parks.filter(g => g.visible).length, 1); const g = park.parks.find(g => g.visible); assert.deepEqual(g.position.toArray(), [first.x, first.y, -first.t]);
+  } finally { P.reseed(0); }
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));

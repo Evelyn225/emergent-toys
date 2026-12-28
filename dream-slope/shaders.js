@@ -344,7 +344,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef USE_INSTANCING
@@ -426,6 +426,9 @@ void main() {
 #ifdef USE_INSTANCING
   { float q = ${DITHER}; if (q < vShow.x || q >= vShow.y) discard; }
 #endif
+#ifdef FAR
+  if (dist > FAR * .8 && ${DITHER} < smoothstep(FAR * .82, FAR, dist)) discard;
+#endif
 #if !defined(KEEP) && !defined(HANDS)
   if (dist < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .55, uClear, dist)) discard; // nothing gets between you and the chase view
 #endif
@@ -500,6 +503,12 @@ void main() {
   if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
+#ifdef FAR
+  if (vC.a < 1.) c += alb * vec3(1., .86, .56) * (.05 + .10 * pow(1. - facing(N, V), 2.)) * uNight; // there is a light on inside
+#endif
+#ifdef POOL
+  { float h = vO.z < -108. ? vO.y + 27. : vO.y; if (vC.a < 1.) c += alb * vec3(.12, .95, .52) * exp(-max(h, 0.) / 24.) * smoothstep(-4.5, .8, h) * (.62 - .38 * N.y) * mix(.16, 1.7, uNight); } // lit from under the water
+#endif
   if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
 #ifdef CRAG
     s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * .5); // it lies on every shelf, and clings to the rough beds
@@ -515,6 +524,34 @@ void main() {
 #endif
 }` });
 
+// The water park (see park.js): its water, the steam lying on it, and what comes over the edge. color: for the water, how far in from the side
+// and how stirred up; for steam the same and which layer; for a fall, across it, metres down it, how much of the way down, and how far that is
+export const waterMaterial = (what, far) => new THREE.ShaderMaterial({ uniforms: U, defines: { [what]: 1, FAR: far.toFixed(1) }, side: THREE.DoubleSide, ...(what === 'WATER' ? {} : { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }),
+  vertexShader: `attribute vec4 color; varying vec4 vC; varying vec3 vP, vO; void main() { vC = color; vO = position; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `${LIGHT} varying vec4 vC; varying vec3 vP, vO;
+const vec3 GREEN = vec3(.10, .95, .50);
+void main() {
+  vec3 V = cameraPosition - vP; float dist = length(V), gone = smoothstep(FAR * .82, FAR, dist); V /= max(dist, 1e-4);
+#ifdef WATER
+  if (gone > 0. && ${DITHER} < gone) discard; float near = 1. - smoothstep(150., 900., dist);
+  vec4 a = texture(uNoise, vO.xz / 41. + uTime * vec2(.021, .013)), b = texture(uNoise, vO.zx / 17. - uTime * vec2(.017, .029)), e = texture(uNoise, vO.xz / 90. + a.rg * .10 + uTime * .006);
+  vec2 g = (a.rg - .5) * .20 + (b.gr - .5) * .16 * near; g *= 1. + 2.2 * vC.g; vec3 N = normalize(vec3(g.x, 1., g.y)); float sh = sunlight(vP, vec3(0., 1., 0.)), f = .03 + .97 * pow(1. - facing(N, V), 5.);
+  vec2 q = vO.xz + g * 26. + V.xz * 5.; vec2 w = fwidth(q) + .001, l = abs(fract(q / 6. - .5) - .5) * 6., line = smoothstep(.22 + w, .22 - w, l) * clamp(1.4 - w / 1.6, 0., 1.); float grid = max(line.x, line.y), lane = smoothstep(.9 + w.x, .9 - w.x, abs(abs(q.x + 8.) - 26.)) * clamp(1.6 - w.x, 0., 1.);
+  float ca = 1. - abs(a.b + b.b - 1.) * 2.; ca = pow(clamp(ca, 0., 1.), 5.) * near; vec3 bed = mix(vec3(.16, .62, .55), vec3(.05, .36, .34), smoothstep(.0, .75, 1. - vC.r)); bed *= 1. - .34 * grid - .55 * lane; bed *= .72 + .56 * e.r;
+  vec3 c = bed * (uSunCol * max(uSun.y, 0.) * sh * (.55 + .8 * ca) + uSkyCol * .8); c += (bed * .55 + GREEN * .16) * GREEN * mix(.35, 1.45, uNight) * (.16 + 1.5 * pow(vC.r, 3.) + 1.3 * e.r * e.r + 1.1 * ca); // lamps along the sides, under the surface
+  vec3 R = reflect(-V, N); R.y = abs(R.y); c = mix(c, skyTex(R) * mix(.9, 1.6, uNight), f * .85) + uSunCol * sh * pow(facing(R, uSun), 180.) * 1.8;
+  float foam = smoothstep(.42, .80, vC.g * (.55 + .9 * b.r) + .30 * a.g * step(.05, vC.g)); c = mix(c, vec3(.80, .90, .86) * (uSunCol * max(uSun.y, 0.) * sh + uSkyCol) + GREEN * .55 * uNight, foam * .8);
+  gl_FragColor = vec4(air(c, vP), 1.);
+#endif
+#ifdef STEAM
+  vec2 d = uTime * vec2(.011, .007) * (1. + vC.b); float n = texture(uNoise, vO.xz / 118. + d + vC.b * .37).r * .62 + texture(uNoise, vO.zx / 47. - d * 1.7 + vC.b * .71).g * .38;
+  float k = smoothstep(.46 + vC.b * .10, .82, n + vC.g * .22) * smoothstep(1., .82, vC.r) * mix(.40, .72, uNight) * smoothstep(25., 120., dist) * (1. - gone); vec3 c = uSkyCol * .95 + uSunCol * .32 * sunlight(vP, vec3(0., 1., 0.)) + GREEN * mix(.03, .62, uNight) * (1.15 - vC.b); gl_FragColor = vec4(air(c, vP), k);
+#endif
+#ifdef FALL
+  float t = vC.g / 34. - uTime * .62, s = texture(uNoise, vec2(vC.r / 23., t * .42)).r * .6 + texture(uNoise, vec2(vC.r / 6.1 + .3, t * .9)).g * .5, k = mix(.80, smoothstep(.36, .74, s), smoothstep(.0, .22, vC.b)); k *= smoothstep(1., .42, vC.b) * .86 * (1. - gone);
+  vec3 c = vec3(.86, .95, .93) * (uSunCol * .42 * sunlight(vP, vec3(0., 1., 0.)) + uSkyCol * .9) * (.75 + .5 * s) + GREEN * uNight * .85 * exp(-vC.g / 30.); gl_FragColor = vec4(air(c, vP), k);
+#endif
+}` });
 export const flameMaterial = () => new THREE.ShaderMaterial({ uniforms: { uPow: { value: 0 }, uLag: { value: 0 }, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide,
   vertexShader: `uniform float uPow, uLag; varying vec2 q; void main() { q = vec2(position.x * 2., position.y + .5); vec4 o = modelViewMatrix * vec4(0., 0., 0., 1.); vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), x = normalize(cross(up, vec3(0., 0., 1.))); float h = .044 * (.55 + .45 * uPow); o.xyz += x * (q.x * .013 + uLag * q.y * q.y * h) + up * ((q.y * 1.12 - .06) * h); gl_Position = projectionMatrix * o; gl_Position.z = .08 * (gl_Position.w - .04) - gl_Position.w; }`,
   fragmentShader: `precision highp float; uniform float uPow, uTime; varying vec2 q; void main() { float y = q.y, t = uTime, x = q.x + (sin(y * 7. - t * 13.) * .16 + sin(y * 13. - t * 21.) * .07) * y * y, w = .62 * pow(max(y, 0.), .45) * pow(max(1. - y, 0.), .85) * 1.55, d = 1. - abs(x) / max(w, .001), a = smoothstep(0., .55, d) * smoothstep(0., .07, y); float core = smoothstep(.25, .95, d) * smoothstep(1., .25, y); vec3 c = mix(vec3(1.6, .42, .05), vec3(2.6, 1.9, .85), core); c = mix(vec3(.12, .30, 1.3), c, smoothstep(.05, .30, y + core * .1)); float hollow = 1. - .55 * smoothstep(.35, .0, y) * core; a *= hollow * min(uPow * 1.4, 1.); gl_FragColor = vec4(c * a * 1.25, a * .80); }` });

@@ -7,6 +7,7 @@ import { solidMaterial, U } from './shaders.js';
 import { standing } from './people.js';
 import { Train } from './train.js';
 import { Spider } from './spider.js';
+import { Park } from './park.js';
 
 // papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
 export const PAPERS = [['目', 'eyes', [1.0, .42, .52]], ['市松', 'checks', [.98, .74, .16]], ['波', 'contours', [.12, .62, .52]], ['赤', 'red', [.72, .05, .06]]];
@@ -42,14 +43,14 @@ function elephant() { // the body, 0 where the legs go in, about 1.5 long, looki
 const shank = (() => { let g; return () => g ??= merge([paint(new THREE.CylinderGeometry(.050, .030, 2.4, 9), [.34, .31, .35], .9, new THREE.Matrix4().makeTranslation(0, -1.2, 0)), paint(new THREE.SphereGeometry(.052, 10, 8), [.31, .28, .32], .9)]); })();
 
 export class Dream {
-  constructor(scene, on = () => {}) {
+  constructor(scene, on = () => {}, lattice) {
     this.on = on; const add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25 });
     this.who = add(visitor(), solidMaterial({})); this.who.visible = false; this.giants = new THREE.Group(); scene.add(this.who, this.giants);
     const w = add(whale(), solidMaterial({ swim: true })); w.scale.setScalar(26); const e = new THREE.Group(), hide = solidMaterial({}); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24);
     const r = add(standing(4), plain); r.scale.setScalar(44);
     this.spider = new Spider(scene, on);
     this.kinds = [{ spider: 1 }, { o: w, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
-    this.train = new Train(this.giants, on); this.bow = 0; this.nextBow = 110 + Math.random() * 70;
+    this.train = new Train(this.giants, on); if (lattice) this.park = new Park(this.giants, lattice); this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
   }
   // the wave starts at x, y, t. After a while another one, from wherever you are by then, puts everything back
@@ -63,7 +64,7 @@ export class Dream {
     if (playing && !this.see && !W && (this.next -= dt) < 0) this.meet(S); const V = this.see;
     if (V) { const near = V.t - S.t, dx = S.x - V.x; if (near > 0 && !V.met) { V.t -= 3.2 * dt; V.x += clamp(dx, -1, 1) * (near < 45 ? 1.1 : .3) * dt; } V.up = damp(V.up, V.met ? 0 : 1, V.met ? 5 : 1.5, dt); const y = height(V.x, V.t); this.who.visible = V.up > .01; this.who.position.set(V.x - off.x, y - off.y + .05 + .05 * Math.sin(T * 1.3) - (1 - V.up) * 2.3, -V.t - off.z); this.who.rotation.set(0, Math.atan2(S.x - V.x, V.t - S.t), .025 * Math.sin(T * .9));
       if (playing && !V.met && Math.abs(near) < .6 + S.v * dt && Math.abs(dx) < .95 && S.y - y < 1.9 && !S.dream) { V.met = true; this.on('met'); this.touch(V.x, y + 1, V.t); } if (near < -22 || near > 400 || V.met && V.up < .02) { this.see = null; this.who.visible = false; this.next = 55 + Math.random() * 50; } }
-    this.train.update(dt, S, off, playing);
+    this.train.update(dt, S, off, playing); this.park?.update(dt, S, off);
     // a rainbow, ahead of you, by day. It keeps its distance
     if (!this.bow && playing && U.uNight.value < .05 && !W && (this.nextBow -= dt) < 0) { this.bow = 1e-3; const a = (Math.random() - .5) * .7; U.uBow.value.set(Math.sin(a), -.47, -Math.cos(a), 0).normalize(); }
     if (this.bow) { this.bow += dt; U.uBow.value.w = smooth(0, 9, this.bow) * (1 - smooth(BOW - 12, BOW, this.bow)) * (1 - smooth(.05, .4, U.uNight.value)) * (1 - this.k); if (this.bow > BOW) { this.bow = 0; U.uBow.value.w = 0; this.nextBow = 230 + Math.random() * 200; } }
