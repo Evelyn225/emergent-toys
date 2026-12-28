@@ -344,7 +344,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef USE_INSTANCING
@@ -446,6 +446,11 @@ void main() {
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
     float px = length(fwidth(vO)), fine = 1. - smoothstep(.0008, .0026, px), grid = max(smoothstep(.90, 1., abs(fract(vO.y * 95.) - .5) * 2.), smoothstep(.90, 1., abs(fract(atan(vO.z, vO.x) * 9.) - .5) * 2.)) * fine, seam = exp(-vO.x * vO.x / .000006) * step(0., vO.z);
     alb *= 1. + cloth * (.10 * grid - .40 * seam + (q.r - .5) * .22); N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * .16 * cloth + (vec3(w.r, w.g, w.b) - .5) * mix(.10, .16, cloth) * fine); gl = mix(gl, .10, cloth); }
+#elif defined(KUMO)
+  { // lacquer that has been out in the weather, with a nap of fine hair, and paper with fibres in it
+    vec4 a = texture(uNoise, vO.xz / 5.3 + vO.y / 7.1), b = texture(uNoise, vO.xy / 1.3 + vO.z / 1.7), e = texture(uNoise, vec2(vO.x + vO.z, vO.y) * vec2(1.9, .31)); float near = 1. - smoothstep(60., 190., dist), lampy = step(1.001, vC.a);
+    alb *= mix(.72 + .56 * a.r, .80 + .40 * a.g, lampy); alb *= 1. + near * ((b.r - .5) * .5 + (e.g - .5) * .35); N = normalize(N + ((vec3(b.r, b.g, a.r) - .5) * .34 + (vec3(e.r, 0., e.b) - .25) * .10) * near * (1. - .6 * lampy)); gl *= .55 + .7 * a.g;
+    alb += (1. - lampy) * vec3(.16, .15, .17) * pow(1. - facing(N, V), 3.) * near; }
 #elif defined(ROCK)
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(JOINTS) && !defined(HANDS)

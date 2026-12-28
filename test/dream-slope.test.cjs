@@ -274,7 +274,7 @@ test('fingers move like fingers: none snaps in a knife trick, and each folds as 
 });
 
 test('somebody comes to meet you, touching them changes everything for a while, and it all goes back', async () => {
-  const { Dream } = await load('dream.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'), { centre, height } = await load('path.js'), said = [], D = new Dream(new THREE.Scene(), w => said.push(w)), off = new THREE.Vector3();
+  const { Dream } = await load('dream.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'), { centre, height } = await load('path.js'), said = [], D = new Dream(new THREE.Scene(), w => w === 'stomp' || said.push(w)), off = new THREE.Vector3(); /* the spider's footsteps have nothing to do with it */
   const S = { t: 500, x: centre(500), y: height(centre(500), 500), v: 20, dream: 0 }, go = (sec, v, to) => { for (let i = 0; i < sec * 30; i++) { S.t += v / 30; S.x = to ? to() : centre(S.t); S.y = height(S.x, S.t); D.update(1 / 30, S, off, true); } };
   go(20, 20); assert.ok(D.big, 'something enormous goes by'); assert.equal(D.see, null); go(16, 1); assert.ok(D.see, 'they come'); assert.equal(U.uWarp.value.w, 0);
   for (let i = 0; i < 600 && !D.wave; i++) go(1 / 30, 12, () => D.see ? D.see.x : centre(S.t)); assert.deepEqual(said, ['met', 'shift'], 'you ran into them'); go(6, 20); assert.ok(U.uWarp.value.w > 3000 && U.uBack.value.w < 0 && D.k > .9, 'everything is papered'); assert.equal(D.touch(0, 0, 0), false, 'one at a time');
@@ -319,9 +319,9 @@ test('the halls stand well off the slope with nothing solid about them, and smal
   const { Terrain } = await load('terrain.js'), { centre } = await load('path.js'), seen = {};
   for (let k = 0; k < 400; k++) for (const o of Terrain.prototype.things.call({}, k)) {
     if (o.kind === 'rock' && o.s <= 1.3) assert.equal(o.rad, 0, 'a small rock you can hit');
-    if (!o.far) { assert.ok(!/^(library|store|room|slab|stilt|cubes)$/.test(o.kind)); continue; } seen[o.kind] = 1 + (seen[o.kind] || 0); assert.equal(o.rad, 0);
+    if (!o.far) { assert.ok(!/^(library|store|room|slab|stilt)$/.test(o.kind)); continue; } seen[o.kind] = 1 + (seen[o.kind] || 0); assert.equal(o.rad, 0);
     const off = Math.abs(o.x - centre(o.t)); assert.ok(off > 85, `${o.kind} only ${off.toFixed(0)} m from the run at ${o.t.toFixed(0)}`); }
-  for (const k of ['library', 'store', 'room', 'slab', 'stilt', 'cubes']) assert.ok(seen[k] > 5, `${k}: ${seen[k]}`);
+  for (const k of ['library', 'store', 'room', 'slab', 'stilt']) assert.ok(seen[k] > 5, `${k}: ${seen[k]}`);
 });
 
 test('things dissolve in and out: the near and the far version share out every pixel between them', async () => {
@@ -383,3 +383,30 @@ test('the cathedral is made of sound geometry, and no more of it than it needs',
   // nothing of the bays stands where you ride
   for (let k = 0; k < 6; k++) { const p = bay(k, 0, people).attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > .5 && p.getY(i) < 6) assert.ok(Math.abs(p.getX(i)) > 8.17, `bay ${k}: something at ${p.getX(i)}, ${p.getY(i)}`); }
 });
+
+test('somebody new has one plain thing, and finds the rest, each of them once', async () => {
+  const { ITEMS, FINISHES, starter, nextFind } = await load('items.js'), rnd = (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
+  const first = new Set(); for (let i = 0; i < 200; i++) { const f = starter(rnd()); assert.deepEqual(f.filter(l => l.length), [[0]]); first.add(f.findIndex(l => l.length)); } assert.equal(first.size, ITEMS.length, 'any of them'); assert.equal(starter(1).filter(l => l.length).length, 1);
+  const f = starter(0); let n = 0, all = 0, got; while ((got = nextFind(f, rnd()))) { const [i, q] = got; assert.ok(!f[i].includes(q)); assert.ok(q === 0 || f[i].length, 'no finish for a thing you haven\'t got'); f[i].push(q); n++; if (!all && f.every(l => l.length)) all = n; }
+  assert.equal(n, ITEMS.length * FINISHES.length - 1); assert.ok(all < 20, `all six after ${all}`);
+});
+
+test('the spider walks: its feet stay where they are put, off the run, and it goes over you and away', async () => {
+  const { Spider, HIPS, femur, shank, trunk, lantern, lamp } = await load('spider.js'), THREE = await load('three.module.min.js'), { centre, height, base, nave, CELL } = await load('path.js');
+  for (const [g, most] of [[femur(), 9e3], [shank(), 10e3], [trunk(), 7e4], [lantern(), 8e4], [lamp(), 4e3]]) { assert.ok(g.index.count / 3 < most); for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k); }
+  for (let t = 0; t < 30000; t += 97) { const q = Spider.place(t); if (q == null) continue; assert.ok(q >= t + 470 && q % CELL > 170 && q % CELL < 545); const n = nave(q); assert.ok(!n || q < n.from - 320 || q > n.to + 190, 'not on a cathedral'); }
+  const off = { x: 0, y: 0, z: 0 }; for (const [side, v, fps] of [[1, 22, 60], [-1, 34, 60], [1, 14, 30]]) {
+    let steps = 0, seen = 0, short = 0; const s = new Spider(new THREE.Group(), k => { if (k === 'stomp') steps++; }), S = { x: 0, y: 0, t: 400 }; s.start(Spider.place(400), side); let over = 1e9, was = null, pos = null;
+    for (let i = 0; i < 90 * fps && s.now; i++) {
+      S.t += v / fps; S.x = centre(S.t); S.y = height(S.x, S.t); s.update(1 / fps, S, off); if (!s.now) break; const at = s.feet.map(f => f.p.clone()), P = s.pos.clone();
+      if (was) s.feet.forEach((f, k) => { const d = at[k].distanceTo(was[k].p); if (f.u < 0 && was[k].u < 0) assert.ok(d < 1e-9, 'a foot that is down slid'); else assert.ok(d < 130 / fps, `a foot jumped ${d}`); }); if (pos) assert.ok(P.distanceTo(pos) < 40 / fps, `the body jumped ${P.distanceTo(pos)}`);
+      for (const [k, f] of s.feet.entries()) { if (f.u < 0) assert.ok(Math.abs(f.p.x - centre(-f.p.z)) > 13.9, 'a foot on the run'); assert.ok(Number.isFinite(f.at.x + f.at.y + f.at.z + s.knees[k].y)); if (Math.abs(s.x) < 50) assert.ok(s.knees[k].y > Math.min(f.at.y, f.hip.y), `knee ${k} the wrong way`); }
+      if (s.t - S.t < 200 && s.t - S.t > -60) for (const f of s.feet) { seen++; if (f.at.distanceTo(f.p) > 1.5) short++; }
+      assert.ok(s.feet.filter(f => f.u < 0).length >= 4, 'at least four of them down'); if (Math.abs(s.t - S.t) < 12) over = Math.min(over, Math.abs(s.x)); if (Math.abs(s.x) < 40) assert.ok(s.pos.y - base(s.t) > 22, `room underneath: ${s.pos.y - base(s.t)}`);
+      was = s.feet.map(f => ({ p: f.p.clone(), u: f.u })); pos = P;
+    }
+    assert.ok(!s.now, 'it goes'); assert.ok(short / seen < .02, `legs that don't reach their feet, ${short} of ${seen}`); assert.ok(steps > 30, `${steps} steps`); assert.ok(over < 45, `it was ${over} m to the side`); assert.equal(HIPS.length, 8);
+  }
+});
+
+test('every look has a name, and the first is the one you get', async () => { const { LOOKS, NAMES } = await load('post.js'); assert.equal(LOOKS[0], 'film'); assert.equal(NAMES.length, LOOKS.length); assert.equal(new Set(LOOKS).size, LOOKS.length); });
