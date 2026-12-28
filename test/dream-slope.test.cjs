@@ -84,8 +84,9 @@ test('every place has its own shape, clear of the run, and they run into each ot
 });
 
 test('a day goes round without a jump, and the light changes hands in the dark', async () => {
-  const { sky, MOODS, DAYLONG } = await load('sky.js'); let was = sky(0), dark = 0; const N = 2400;
-  for (let i = 1; i <= N; i++) { const h = i / N * 24, k = sky(h % 24); assert.ok(k.sunny * k.moony === 0, `sun and moon at once at ${h}`); assert.ok(Math.abs(k.day + k.dusk + k.night - 1) < 1e-6); for (const q of ['day', 'dusk', 'night', 'sunny', 'moony']) assert.ok(Math.abs(k[q] - was[q]) < .03, `${q} jumps at ${h}`); if (k.sunny) assert.ok(k.sun.y > .1); if (k.sunny && was.sunny) assert.ok(k.sun.angleTo(was.sun) < .03, `the sun jumps at ${h}`); if (k.night > .02 && was.night > .02) assert.ok(k.moon.angleTo(was.moon) < .04, `the moon jumps at ${h}`); dark += k.night > .5; was = k; }
+  const { sky, MOODS, DAYLONG } = await load('sky.js'); let was = sky(0), dark = 0, eve = 0, morn = 0; const N = 2400;
+  for (let i = 1; i <= N; i++) { const h = i / N * 24, k = sky(h % 24); assert.ok(k.sunny * k.moony === 0, `sun and moon at once at ${h}`); assert.ok(Math.abs(k.day + k.dusk + k.night - 1) < 1e-6); for (const q of ['day', 'dusk', 'night', 'sunny', 'moony']) assert.ok(Math.abs(k[q] - was[q]) < .03, `${q} jumps at ${h}`); if (k.sunny) assert.ok(k.sun.y > .1); if (k.sunny && was.sunny) assert.ok(k.sun.angleTo(was.sun) < .03, `the sun jumps at ${h}`); if (k.night > .02 && was.night > .02) assert.ok(k.moon.angleTo(was.moon) < .04, `the moon jumps at ${h}`); dark += k.night > .5; if (k.dusk > .5 && k.sunny > .05) h > 12 ? eve++ : morn++; assert.ok(Math.abs(k.ember - was.ember) < .03, `redder all at once at ${h}`); was = k; }
+  assert.ok(eve / N * DAYLONG > 50, `only ${eve / N * DAYLONG} s of sunset`); assert.ok(morn < eve / 2, 'the evening is the long one');
   assert.ok(dark / N > .33 && dark / N < .5, `${dark / N} of it is night`); assert.ok(sky(9.6).day > .9 && DAYLONG >= 240); for (const m of MOODS) for (const q of ['day', 'dusk', 'night']) assert.equal(m[q].length, 3);
 });
 
@@ -363,11 +364,20 @@ test('tipping the phone to the right steers right, however it is held', async ()
 test('the halls stand well off the slope with nothing solid about them, and small rocks never stop you', async () => {
   globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ width: 1, addColorStop() {} }), set: () => true }) }) };
   const { Terrain } = await load('terrain.js'), { centre } = await load('path.js'), seen = {};
-  for (let k = 0; k < 400; k++) for (const o of Terrain.prototype.things.call({}, k)) {
+  for (let k = 0; k < 1500; k++) for (const o of Terrain.prototype.things.call({}, k)) {
     if (o.kind === 'rock' && o.s <= 1.3) assert.equal(o.rad, 0, 'a small rock you can hit');
-    if (!o.far) { assert.ok(!/^(library|store|room|slab|stilt)$/.test(o.kind)); continue; } seen[o.kind] = 1 + (seen[o.kind] || 0); assert.equal(o.rad, 0);
+    if (!o.far) { assert.ok(!/^(cog\d)?(library|store|room)$/.test(o.kind)); continue; } seen[o.kind] = 1 + (seen[o.kind] || 0); assert.equal(o.rad, 0);
     const off = Math.abs(o.x - centre(o.t)); assert.ok(off > 85, `${o.kind} only ${off.toFixed(0)} m from the run at ${o.t.toFixed(0)}`); }
-  for (const k of ['library', 'store', 'room', 'slab', 'stilt']) assert.ok(seen[k] > 5, `${k}: ${seen[k]}`);
+  for (const k of ['library', 'store', 'room']) { assert.ok(seen[k] > 3, `${k}: ${seen[k]}`); assert.equal(seen['cog0' + k], seen[k]); assert.equal(seen['cog1' + k], 2 * seen[k]); }
+});
+
+test('a hall is grown out of smaller ones, whole, and no bigger than it has to be', async () => {
+  const { grown, cog, HALL, TURN } = await load('halls.js');
+  for (const k of ['library', 'store', 'room']) for (const g of [grown(k), cog(k, 0), cog(k, 1)]) {
+    const { position: p, normal: n, color: c } = g.attributes; assert.equal(p.count, n.count); assert.equal(p.count, c.count); for (const a of [p, n, c]) assert.ok(a.array.every(Number.isFinite)); let top = 0; for (const i of g.index.array) if (i > top) top = i; assert.ok(top < p.count);
+    let odd = 0; const I = g.index.array, P = p.array, N = n.array; for (let q = 0; q < I.length; q += 3) { const [a, b, d] = [I[q] * 3, I[q + 1] * 3, I[q + 2] * 3], u = [0, 1, 2].map(i => P[b + i] - P[a + i]), v = [0, 1, 2].map(i => P[d + i] - P[a + i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (m[0] * N[a] + m[1] * N[a + 1] + m[2] * N[a + 2] < -1e-3 * Math.hypot(...m) * 127) odd++; } assert.equal(odd, 0, `${k}: ${odd} faces inside out`); }
+  const v = grown('store').attributes.position.count; assert.ok(v > 120000 && v < 300000, `${v}`);
+  const [big, ...small] = HALL.cogs; for (const [x, y, , s] of small) { const gap = Math.hypot(x - big[0], y - big[1]) - 35 - 11 * s; assert.ok(gap > -1 && gap < 5, `the teeth are ${gap.toFixed(1)} apart`); } assert.ok(Math.abs(TURN[0] * 64 + TURN[1] * 20) < .01, 'they turn against each other at the pace their teeth allow');
 });
 
 test('things dissolve in and out: the near and the far version share out every pixel between them', async () => {

@@ -8,23 +8,25 @@ const C = (r, g, b) => new THREE.Color(r, g, b);
 // the light has there. In linear units. low, high: what the shadows and the lights lean towards on screen.
 const place = (name, en, fog, o) => ({ name, en, fog: 1 / fog, tint: C(1, 1, 1), mist: 0, whirl: 0, aurora: 0, snow: C(.975, .985, 1), low: C(.95, .985, 1.07), high: C(1.03, 1, .965), exposure: .74, ...o });
 export const MOODS = [
-  place('上の街', 'the town above', 1750, { day: [C(.56, .76, 1.02), C(.26, .50, .84), C(.04, .17, .55)], dusk: [C(1.10, .56, .36), C(.34, .30, .52), C(.12, .15, .46)], night: [C(.115, .19, .40), C(.05, .08, .21), C(.010, .022, .10)] }),
-  place('枝の森', 'the branching wood', 1700, { day: [C(1.02, .86, .58), C(.42, .48, .48), C(.12, .30, .56)], dusk: [C(1.25, .62, .22), C(.42, .30, .32), C(.20, .20, .42)], night: [C(.10, .21, .30), C(.04, .09, .15), C(.008, .028, .085)], tint: C(1.10, 1, .84), mist: 1, high: C(1.04, 1, .94), exposure: .70 }),
-  place('白い回廊', 'white corridor', 1900, { day: [C(.90, .72, .78), C(.42, .48, .74), C(.14, .24, .62)], dusk: [C(1.10, .54, .46), C(.36, .32, .58), C(.18, .16, .48)], night: [C(.17, .18, .40), C(.075, .075, .21), C(.018, .020, .11)], tint: C(1.06, .97, .95), low: C(.96, .97, 1.08), exposure: .66 }),
-  place('折れた峰', 'folded peaks', 2150, { day: [C(.62, .68, .92), C(.28, .36, .66), C(.06, .12, .46)], dusk: [C(1.02, .50, .40), C(.24, .25, .50), C(.09, .12, .40)], night: [C(.17, .14, .36), C(.065, .05, .18), C(.018, .012, .09)], tint: C(1.04, .97, 1) }),
-  place('団地', 'the estate', 1750, { day: [C(.68, .80, .92), C(.32, .46, .62), C(.08, .22, .50)], dusk: [C(1.15, .60, .30), C(.36, .30, .44), C(.10, .17, .42)], night: [C(.12, .17, .37), C(.055, .07, .19), C(.010, .018, .095)], aurora: 1 }),
-  place('渦の海', 'spiral sea', 2000, { day: [C(.74, .90, .86), C(.22, .50, .58), C(.05, .28, .44)], dusk: [C(1.10, .66, .44), C(.26, .36, .50), C(.08, .22, .42)], night: [C(.08, .22, .32), C(.035, .10, .17), C(.006, .035, .10)], tint: C(.98, 1.02, 1), whirl: 1, low: C(.95, 1.01, 1.04) }),
+  place('上の街', 'the town above', 1750, { day: [C(.56, .76, 1.02), C(.26, .50, .84), C(.04, .17, .55)], dusk: [C(1.12, .43, .17), C(.62, .30, .36), C(.26, .17, .48)], night: [C(.115, .19, .40), C(.05, .08, .21), C(.010, .022, .10)] }),
+  place('枝の森', 'the branching wood', 1700, { day: [C(1.02, .86, .58), C(.42, .48, .48), C(.12, .30, .56)], dusk: [C(1.16, .46, .14), C(.64, .30, .22), C(.34, .20, .38)], night: [C(.10, .21, .30), C(.04, .09, .15), C(.008, .028, .085)], tint: C(1.10, 1, .84), mist: 1, high: C(1.04, 1, .94), exposure: .70 }),
+  place('白い回廊', 'white corridor', 1900, { day: [C(.90, .72, .78), C(.42, .48, .74), C(.14, .24, .62)], dusk: [C(1.12, .41, .24), C(.62, .30, .44), C(.32, .17, .50)], night: [C(.17, .18, .40), C(.075, .075, .21), C(.018, .020, .11)], tint: C(1.06, .97, .95), low: C(.96, .97, 1.08), exposure: .66 }),
+  place('折れた峰', 'folded peaks', 2150, { day: [C(.62, .68, .92), C(.28, .36, .66), C(.06, .12, .46)], dusk: [C(1.10, .37, .17), C(.54, .24, .34), C(.24, .13, .43)], night: [C(.17, .14, .36), C(.065, .05, .18), C(.018, .012, .09)], tint: C(1.04, .97, 1) }),
+  place('団地', 'the estate', 1750, { day: [C(.68, .80, .92), C(.32, .46, .62), C(.08, .22, .50)], dusk: [C(1.14, .44, .16), C(.62, .31, .30), C(.25, .18, .44)], night: [C(.12, .17, .37), C(.055, .07, .19), C(.010, .018, .095)], aurora: 1 }),
+  place('渦の海', 'spiral sea', 2000, { day: [C(.74, .90, .86), C(.22, .50, .58), C(.05, .28, .44)], dusk: [C(1.10, .47, .23), C(.54, .34, .40), C(.22, .20, .46)], night: [C(.08, .22, .32), C(.035, .10, .17), C(.006, .035, .10)], tint: C(.98, 1.02, 1), whirl: 1, low: C(.95, 1.01, 1.04) }),
 ];
 // The light itself is the same everywhere: [sun or moon, sky, reflected, lit cloud, cloud in shade], and how far the film is opened
-export const DAY = [C(2.5, 2.08, 1.55), C(.36, .55, .93), C(.50, .52, .58), C(1.55, 1.48, 1.38), C(.36, .52, .82)], DUSK = [C(3.7, 1.75, .82), C(.46, .44, .78), C(.50, .38, .46), C(1.75, .82, .50), C(.40, .28, .48)], NIGHT = [C(.30, .43, .74), C(.095, .155, .34), C(.10, .11, .22), C(.26, .34, .60), C(.045, .055, .14)];
+export const DAY = [C(2.5, 2.08, 1.55), C(.36, .55, .93), C(.50, .52, .58), C(1.55, 1.48, 1.38), C(.36, .52, .82)], DUSK = [C(4.1, 1.62, .52), C(.56, .43, .72), C(.60, .38, .38), C(2.0, .80, .32), C(.56, .28, .44)], NIGHT = [C(.30, .43, .74), C(.095, .155, .34), C(.10, .11, .22), C(.26, .34, .60), C(.045, .055, .14)];
 
-// A whole day passes in six minutes. The sun comes up behind you, and goes down ahead of you; then the moon hangs there
-export const DAYLONG = 360, RISE = 5, SET = 19.4;
+// A whole day passes in seven minutes. The sun comes up behind you, quickly, and takes its time going down ahead of you; then the moon hangs there
+// Late on it all goes redder: what that does to the low air, the high air, straight up, and the sun
+export const EMBER = [C(1.06, .74, .62), C(1.05, .78, .82), C(1.15, .92, .92), C(1, .74, .50)];
+export const DAYLONG = 420, RISE = 5, SET = 19.4;
 const RAD = Math.PI / 180, aim = (v, az, el) => v.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), -Math.cos(az * RAD) * Math.cos(el * RAD));
 export function sky(hour) { // where everything is, and how much of the day, the dusk and the night there is
-  const p = (hour - RISE) / (SET - RISE), el = Math.sin(Math.PI * clamp(p, -.3, 1.3)) * 45, s = Math.sin(el * RAD), q = (((hour - SET - .1) % 24 + 24) % 24) / (24 - SET + RISE - .3);
-  const day = smooth(.04, .42, s), night = smooth(.10, -.15, hour > SET + 2.5 || hour < RISE - 2.5 ? -1 : s), sunny = smooth(-.035, .11, s), moony = hour > SET + 2.5 || hour < RISE - 2.5 ? 1 : smooth(-.04, -.16, s), up = q < 1 ? q : q > 2 ? 0 : 1; // sunny and moony are never both there: the light changes hands in the dark between them
-  return { day, night, dusk: Math.max(0, 1 - day - night), sun: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), Math.max(el, 7)), sunAt: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), hour > SET + 2.5 || hour < RISE - 2.5 ? -20 : el), sunny, moony, glow: aim(new THREE.Vector3(), 28, 43),
+  const u = (hour - RISE) / (SET - RISE), p = u < 0 ? u : u < 1 ? u + .7 * u * (1 - u) : 1 + .3 * (u - 1) + 8 * (u - 1) ** 2, el = Math.sin(Math.PI * clamp(p, -.3, 1.3)) * 45, s = Math.sin(el * RAD), q = (((hour - SET - .1) % 24 + 24) % 24) / (24 - SET + RISE - .3);
+  const day = smooth(.04, .42, s), night = smooth(.10, -.15, hour > SET + 2.5 || hour < RISE - 2.5 ? -1 : s), sunny = smooth(-.038, hour < 12 ? .15 : .055, s), moony = hour > SET + 2.5 || hour < RISE - 2.5 ? 1 : smooth(-.04, -.16, s), up = q < 1 ? q : q > 2 ? 0 : 1; // sunny and moony are never both there: the light changes hands in the dark between them
+  return { day, night, dusk: Math.max(0, 1 - day - night), sun: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), Math.max(el, 7)), sunAt: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), hour > SET + 2.5 || hour < RISE - 2.5 ? -20 : el), sunny, moony, ember: smooth(.30, .04, s) * (1 - night), glow: aim(new THREE.Vector3(), 28, 43),
     moon: aim(new THREE.Vector3(), 13 - 6 * up, 21 - 10 * smooth(0, .92, up) - 45 * smooth(.93, 1, up)), size: (8.5 + 6.5 * smooth(0, .9, up)) * RAD, open: smooth(.05, .35, up) };
 }
 
