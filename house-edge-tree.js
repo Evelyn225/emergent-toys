@@ -56,4 +56,4 @@ function treeOver(dt) {
         if (!on) { const s = low ? 15 : 18, ty = y + d / 2 + s * (low ? 0.5 : 0.72); label(String(p.cost), x + (low ? d / 2 + 14 : 0), low ? y : ty - 2, Math.max(15, s), can ? 'gold' : next ? 'dark' : 'off', { tone: can ? INK : next ? '#fff3d6' : '#9a86aa', icon: 'ticket' }); }
     });
 }
-function binderButtons() { buttons(...(taught() ? tradeButton(note => { openBinder(leave); say('Binder', note); }) : []), ['Close', shut, true]); }
+function binderButtons() { buttons(...(taught() ? tradeButton(note => { openBinder(leave); say('Binder', note); }) : []), ...(perLeaf() < H.KINDS.length ? [['Page ' + (leaf + 1) + '/' + Math.ceil(H.KINDS.length / perLeaf()), turnLeaf]] : []), ['Close', shut, true]); }
