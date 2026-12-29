@@ -215,3 +215,27 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
     } finally { await context.close(); }
   });
 }
+
+// The basement is one painted picture, and the things in it are cut out of that. Only the thing you touch may move, and only it lights up.
+for (const [name, viewport] of [['wide', { width: 1280, height: 720 }], ['upright', { width: 390, height: 844 }]]) {
+  test('a thing in the basement lights up and moves by itself: ' + name, async () => {
+    const context = await harness.browser.newContext({ viewport }), page = await context.newPage(), errors = []; page.setDefaultTimeout(10000); page.on('pageerror', e => errors.push(String(e)));
+    try {
+      await page.addInitScript(() => { localStorage.setItem('house-edge-v1', JSON.stringify({ v: 1, xp: 6000, runs: 30, wins: 1, got: [3], tickets: 0, shown: true, seen: 99, late: 99 })); localStorage.setItem('house-edge-music', '0'); });
+      await page.goto(helper.BASE + '/house-edge.html'); await page.waitForFunction(() => mode === 'lobby' && live9 && denPic && live9.width === denPic.width);
+      const strays = await page.evaluate(() => {
+        const ids = LOOSE[shape9()], den = placeTex('den'), look = () => live9.getContext('2d').getImageData(0, 0, live9.width, live9.height).data, draw = wob => { toy9.wob = wob; toy9.lit = {}; toy9.over = ''; toy9.bits = []; toy9.turn = toy9.wash = toy9.song = toy9.lava = toy9.flash = 0; toy9.at = now; drawProps(den); }; draw({}); const rest = look(), out = {}, m = denMap(), u = denPlan().u;
+        for (const id in ids) {
+          const [cut, back] = ids[id]; if (!back || id === 'radio') continue; const k = document.createElement('canvas'); k.width = live9.width; k.height = live9.height; const c = k.getContext('2d'); c.translate(Math.round(m.X(0) / u), Math.round(m.Y(0) / u)); c.scale(m.u / u, m.u / u); const reach = id === 'juke' ? 9 : 6; for (const [x, y] of [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach], [reach, -reach], [-reach, -reach]]) { c.save(); c.translate(x, y); piece(c, cut); c.restore(); }
+          const own = c.getImageData(0, 0, k.width, k.height).data; let stray = 0, moved = 0; for (let n = 0; n < 6; n++) { now += 0.037; draw({ [id]: 1 }); const at = look(); for (let i = 0; i < at.length; i += 4) if (Math.abs(at[i] - rest[i]) + Math.abs(at[i + 1] - rest[i + 1]) + Math.abs(at[i + 2] - rest[i + 2]) > 12) own[i + 3] ? moved++ : stray++; } out[id] = [stray, moved];
+        } return out;
+      });
+      assert.ok(Object.keys(strays).length >= 6); for (const [id, [stray]] of Object.entries(strays)) assert.strictEqual(stray, 0, id + ' takes some of the room with it'); assert.ok(strays.corn[1] > 50 && strays.stack[1] > 50, 'they still wobble');
+      for (const at of ['[data-prop=corn]', '[data-prop=radio]', '[data-prop=stack]', '[data-spot=tree]', '[data-spot=dares]']) { const b = await page.locator(at).boundingBox(), id = at.slice(11, -1); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.waitForFunction(id => toy9.lit[id] > 0.9 && Object.keys(toy9.lit).length === 1, id); }
+      await page.mouse.move(viewport.width / 2, 20); await page.waitForFunction(() => !Object.keys(toy9.lit).length);
+      // The radio stands on its box, no wider than it, with its feet on the top.
+      const [x, y, w, h] = await page.evaluate(() => PROPS[shape9()].radio), [l, r, near, far] = name === 'wide' ? [304, 346, 352, 346] : [199, 244, 464, 452]; assert.ok(x >= l && x + w <= r && y + h > far && y + h <= near + 1, 'the radio is on its box');
+      assert.deepStrictEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
