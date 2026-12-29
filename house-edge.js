@@ -16,7 +16,7 @@ const HouseEdge = (() => {
     { name: 'WALL',   tag: 'BLOCKS',  does: 'Stands on the table and blocks dice for five seconds.' },
     { name: 'GUST',   tag: 'BLOWS',   does: 'Blows every die back up the table.' },
     { name: 'METEOR', tag: 'CRASHES', does: 'A giant card crashes down where it lands.' },
-    { name: 'LOADED', tag: 'PAYS 6', does: 'Anything it kills lands on six and pays 6 chips.' },
+    { name: 'LOADED', tag: 'PAYS 6', does: 'Anything it kills lands on six and pays 6 chips. Hits harder at 150, 500 and 1,500 chips.' },
     { name: 'PLAGUE', tag: 'SPREADS', does: 'Infects three dice. It hurts them and spreads.' },
     { name: 'MIRROR', tag: 'COPIES',  does: 'Copies the last card you threw.' },
     { name: 'JOKER',  tag: 'ANYTHING', does: 'Turns into a random card when you throw it.' },
@@ -75,6 +75,10 @@ const HouseEdge = (() => {
     { id: 'AVALANCHE', name: 'Avalanche', first: [FROST], then: [SNOWBALL],                     does: 'A Snowball grows three times as fast on frozen dice.' },
     { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Heavy cards, Aces and Drills break gold dice open for extra chips.' }
   ];
+  // What a charm goes with, so that the store can put one next to a deck that has it: kinds of card, or something about the run.
+  const BOOMS = [BLAST, METEOR, FUSE, JACKPOT, SKIP], RICH = [LOADED, MIDAS, JACKPOT];
+  const GOES = { COLD: [FROST], ICEBOX: [FROST], APPLE: [PLAGUE], PAPER: [OIL, WALL], BANG: BOOMS, MATCH: BOOMS, WIDE: [...BOOMS, FROST, WELL, OIL], SPUR: [SLICE, SPLIT, LOADED, ACE, DOVES, CHARMER], WALLET: RICH, PIGGY: RICH, DUST: RICH };
+  const LEAD = 0.7;      // how often a charm on offer is one that goes with the run so far, if there is one
   const partners = kind => [...new Set(COMBOS.flatMap(c => c.first.includes(kind) ? c.then : c.then.includes(kind) ? c.first : []))];
   // The pace of the game, in seconds. refill: how long a card you throw takes to be replaced. settle: how long the last dice of a wave get to
   // come to rest and pay, and how much longer after a boss, which is full of chips. gap: from then to the next screen.
@@ -86,10 +90,12 @@ const HouseEdge = (() => {
   // the first store. shinier: how much more often packs and the store have shiny cards, for each wave played. chip: what a chip pays. off: what a die that
   // falls off the table pays, as nobody sees which way up it lands.
   const MONEY = { upgrade: [25, 45, 80, 150], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
+  // How many chips you have to hold for each step of damage, for what grows with your chips.
+  const RICHES = [150, 500, 1500];
   // Waves. first, each and curve: how many dice, as first + each * wave + curve * wave squared. faster: how much speed each wave adds. extra: how much
   // likelier each wave makes it that a die takes an extra hit. late: from this wave on they toughen up for real, by lateBy hits a wave.
   // boss: how many more hits a boss takes for each wave.
-  const WAVES = { first: 7, each: 4, curve: 0.68, faster: 0.105, extra: 0.2, late: 5, lateBy: 0.74, boss: 7 };
+  const WAVES = { first: 7, each: 4, curve: 0.68, faster: 0.11, extra: 0.2, late: 5, lateBy: 0.74, boss: 8 };
   const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
@@ -122,10 +128,10 @@ const HouseEdge = (() => {
     { id: 'STREAK',  name: 'Hot streak',    cost: 30, does: 'Every 10 kills in a row pay 8 chips.' },
     { id: 'FEATHER', name: 'Feather',       cost: 35, does: '+1 damage on every card while your deck has 10 or fewer.' },
     { id: 'LONER',   name: 'Lone wolf',     cost: 30, does: 'Leave the store without buying a pack and dice pay 50% more until the next store.' },
-    { id: 'HOARD',   name: 'Magpie',        cost: 40, does: 'With 20 or more cards in your deck, one throw in three is doubled.' },
+    { id: 'HOARD',   name: 'Magpie',        cost: 40, does: 'With 15 or more cards in your deck, one throw in three is doubled.' },
     { id: 'LEECH',   name: 'Red ribbon',    cost: 45, does: 'Every 40 kills heal one heart.' },
     { id: 'CHEM',    name: 'Chemistry set', cost: 35, does: 'Every combo pays 4 chips.' },
-    { id: 'ICEBOX',  name: 'Ice box',       cost: 30, does: 'Ice lasts twice as long.' },
+    { id: 'ICEBOX',  name: 'Ice box',       cost: 30, does: 'Ice lasts twice as long, and frozen dice take triple damage.' },
     { id: 'BANG',    name: 'Double bang',   cost: 60, does: 'Cards that explode go off again, smaller.' },
     { id: 'SLEIGHT', name: 'Up the sleeve', cost: 45, does: 'A combo refills your hand.' },
     { id: 'GIANT',   name: 'Giant killer',  cost: 50, does: 'Double damage to big dice and bosses.' },
@@ -139,6 +145,11 @@ const HouseEdge = (() => {
     { id: 'DUST',    name: 'Gold dust',     cost: 35, does: 'One die in ten is gold: slow, and pays triple.' },
     { id: 'OPENER',  name: 'Can opener',    cost: 30, does: 'Steel dice have no armour and pay double.' },
     { id: 'CACTUS',  name: 'Cactus',        cost: 30, does: 'When a die gets through, every other die takes 2 damage.' },
+    { id: 'WALLET',  name: 'Fat wallet',    cost: 45, does: '+1 damage on every card while you hold 150 chips, +2 at 500 and +3 at 1,500.' },
+    { id: 'SOCKS',   name: 'Matching socks', cost: 40, does: 'A card does +1 damage for every other card of its kind in your deck, up to 3.' },
+    { id: 'ALBUM',   name: 'Stamp album',   cost: 60, does: '+1 damage on every card for every 5 different cards in your deck.' },
+    { id: 'SHAKER',  name: 'Cocktail shaker', cost: 45, does: '+1 damage on every card for every 2 different combos you have set off this run, up to 4.' },
+    { id: 'PAPER',   name: 'Fly paper',     cost: 35, does: 'Dice slowed by Oil or held by a Wall take double damage.' },
     { id: 'CROWN',   name: 'Crown',         cost: 55, does: '+1 damage on every card for each boss you beat while carrying it.' }
   ];
 
@@ -162,7 +173,7 @@ const HouseEdge = (() => {
     { id: 'MAGIC', name: 'Magic deck', cards: [DOVES, RICOCHET, ECHO],   pack: 'TRICK', does: 'Doves, a Ricochet, an Echo and a Trick pack.' },
     { id: 'WILD',  name: 'Wild deck',  cards: [JOKER, JOKER, JOKER],   pack: 'TRICK', does: 'Three Jokers and a Trick pack.' },
     { id: 'GLASS', name: 'Glass deck', cards: [SLICE, BLAST, FROST],   pack: 'ANY',   shine: HOLO, shiny: true, fewer: 3, does: 'A holo Slice, Blast and Frost, and five shiny cards. Three fewer hearts.' },
-    { id: 'FULL',  name: 'Full deck',  cards: [SLICE, BLAST, SPARK, FROST, SPLIT], pack: 'ANY', packs: 3, charms: ['HOARD'], does: 'Five cards, three packs and the Magpie: with 20 or more cards, one throw in three is doubled.' }
+    { id: 'FULL',  name: 'Full deck',  cards: [SLICE, BLAST, SPARK, FROST, SPLIT], pack: 'ANY', packs: 3, charms: ['HOARD'], does: 'Five cards, three packs and the Magpie: with 15 or more cards, one throw in three is doubled.' }
   ];
   // What the backs of your cards look like. They change nothing else.
   const BACKS = [{ id: 'HOUSE', name: 'House back' }, { id: 'GOLD', name: 'Gold leaf' }, { id: 'PRISM', name: 'Stained glass' }, { id: 'CHIPS', name: 'High roller' }, { id: 'MOON', name: 'Night shift' }, { id: 'MOTH', name: 'Moth' }, { id: 'COMET', name: 'Comet' }, { id: 'BONES', name: 'Bones' }, { id: 'ROYAL', name: 'Royal' }, { id: 'DRAGON', name: 'Dragon' }];
@@ -212,7 +223,7 @@ const HouseEdge = (() => {
   // Everything a player has open. `early` is cards they already had before there were levels, `dares` the dares they have collected on.
   function openTo(xp, early = [], dares = []) { const n = levelOf(xp).n, all = (what, ids) => ids.filter(id => { const d = dareFor(what, id); return d ? dares.includes(d.id) : levelFor(what, id) <= n || what === 'kinds' && early.includes(id); }); return { kinds: all('kinds', KINDS.map((_, i) => i)), charms: all('charms', CHARMS.map(c => c.id)), decks: all('decks', DECKS.map(d => d.id)), backs: BACKS.map(b => b.id).filter(id => id === 'HOUSE' || dares.includes(dareFor('backs', id).id)) }; }
   // What was added last, to show to somebody who was already past the levels it came in at.
-  const LATEST = { v: 2, kinds: [SKIP, DOVES, CLOCK, MIDAS, SNOWBALL], charms: ['STOP', 'TIP', 'SPUR', 'GLASS', 'APPLE', 'MATCH', 'DUST', 'OPENER'], decks: ['BLADE', 'MAGIC', 'WILD'] };
+  const LATEST = { v: 3, kinds: [], charms: ['WALLET', 'SOCKS', 'ALBUM', 'SHAKER', 'PAPER'], decks: [] };
 
   // Beat the house and the next table opens. Each has the rules of every table before it.
   const TABLES = ['', 'Dice are 10% faster.', 'Big dice take two more hits.', 'You start with one less heart.', 'The store costs 25% more.', 'Bosses have 50% more health.', 'Steel dice from the first wave.', '25% more dice.'];
@@ -314,7 +325,9 @@ const HouseEdge = (() => {
     const pick = a => a[Math.floor(random() * a.length)];
     const own = id => g.charms.includes(id);
     const ring = id => say('charm', { id });
-    const harder = () => (own('SHARP') ? 1 : 0) + (own('FEATHER') && g.deck.length <= 10 ? 1 : 0) + (own('ALLIN') && g.hearts === 1 ? 2 : 0) + (own('CROWN') ? g.crowns : 0);
+    const harder = () => (own('SHARP') ? 1 : 0) + (own('FEATHER') && g.deck.length <= 10 ? 1 : 0) + (own('ALLIN') && g.hearts === 1 ? 2 : 0) + (own('CROWN') ? g.crowns : 0) + (own('WALLET') ? purse() : 0) + (own('ALBUM') ? Math.floor(variety() / 5) : 0) + (own('SHAKER') ? shaken() : 0) + (who && who.more || 0);
+    // Steps of damage from the chips in hand, and how many kinds of card are in the deck.
+    const purse = () => RICHES.filter(n => g.chips >= n).length, variety = () => new Set(g.deck.map(c => c.kind)).size, shaken = () => Math.min(4, Math.floor(Object.keys(g.pulled).length / 2)), copies = kind => g.deck.filter(c => c.kind === kind).length;
     const size = () => HAND + (own('POCKET') ? 1 : 0);
     const alive = () => g.enemies.filter(e => !e.dead);
 
@@ -389,11 +402,11 @@ const HouseEdge = (() => {
         if (shove) { if (e.armour > 0) say('crack', { p: e.p.slice() }); e.armour = 0; e.rang = -1; }
         else { if (!rung) { e.armour--; e.rang = g.time; e.flash = 0.5; e.v[2] -= 1.5; say('clink', { p: e.p.slice() }); } return; }
       }
-      const dmg = damage * (e.ice > 0 ? 2 : 1) * (own('GIANT') && (e.boss || e.type === 'big') ? 2 : 1), iced = e.ice > 0;
+      const dmg = damage * (e.ice > 0 ? own('ICEBOX') ? 3 : 2 : 1) * (own('GIANT') && (e.boss || e.type === 'big') ? 2 : 1) * (own('PAPER') && ((e.oil || 0) > g.time || (e.held || 0) > g.time) ? 2 : 1), iced = e.ice > 0;
       const was = e.hp; e.hp -= dmg; e.flash = 1;
       if (e.type === 'house') for (const k of [2 / 3, 1 / 3]) if (was > e.full * k && e.hp <= e.full * k && e.hp > 0) e.roll = 0.9;
       if (e.hp > 0) { const far = (g.toy === 'CRADLE' ? 0.84 : 0.6) * (1 + more('KNOCK')); e.v[0] += push[0] / e.mass * far; e.v[2] += push[2] / e.mass * far; say('hurt', { p: e.p.slice(), size: e.h }); return; }
-      e.dead = true; e.shove = shove; e.who = who; if (who && ++who.n > g.feat.n) g.feat = { ...who }; const ill = e.sick || e.ill; e.sick = null; e.loaded = !!six; e.pays = (gold ? 2 : 1) * (e.gilt || 1) * (e.open ? 2 : 1); e.age = 0; e.ice = 0; const m = Math.sqrt(e.mass);
+      e.dead = true; e.shove = shove; e.who = who; if (who && ++who.n > g.feat.n) g.feat = { n: who.n, kind: who.kind, finish: who.finish }; const ill = e.sick || e.ill; e.sick = null; e.loaded = !!six; e.pays = (gold ? 2 : 1) * (e.gilt || 1) * (e.open ? 2 : 1); e.age = 0; e.ice = 0; const m = Math.sqrt(e.mass);
       e.v = [push[0] / m, Math.max(2.6, push[1] / m), push[2] / m];
       const l = len(e.v); e.w = [(e.v[2] / e.h) * 0.8 + (random() - 0.5) * 9, (random() - 0.5) * 12, (-e.v[0] / e.h) * 0.8 + (random() - 0.5) * 9].map(n => Math.max(-22, Math.min(22, n)));
       say('kill', { p: e.p.slice(), type: e.type, hard: l });
@@ -414,7 +427,7 @@ const HouseEdge = (() => {
       if (own('LEECH') && g.kills % 40 === 0 && g.hearts < most) { ring('LEECH'); g.hearts++; say('heal', {}); }
     }
     // A pair coming off is called out once for each throw, however many it catches.
-    const paired = (id, p) => { if (g.time - (g.pairs[id] ?? -9) > 0.35) { g.pulled[id] = (g.pulled[id] || 0) + 1;
+    const paired = (id, p) => { if (g.time - (g.pairs[id] ?? -9) > 0.35) { const fresh = !g.pulled[id], was = shaken(); g.pulled[id] = (g.pulled[id] || 0) + 1; if (fresh && own('SHAKER') && shaken() > was) ring('SHAKER');
       if (g.toy === 'RADIO') { g.chips += 2; say('pay', { p: p.slice(), n: 2, off: true, gold: true }); }
       if (own('CHEM')) { ring('CHEM'); g.chips += 4; say('pay', { p: p.slice(), n: 4, off: true, gold: true }); } if (own('SLEIGHT')) { ring('SLEIGHT'); g.wait = g.wait.map(t => Math.min(t, g.time + 0.05)); }
       say('combo', { id, name: COMBOS.find(c => c.id === id).name, p: p.slice() }); } g.pairs[id] = g.time; };
@@ -499,8 +512,8 @@ const HouseEdge = (() => {
       let finish = card.finish;
       if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }
       if (own('GLASS') && g.fresh && finish < PRISM) { finish = PRISM; ring('GLASS'); } g.fresh = false;
-      who = { n: 0, kind, finish }; const c = launch(card, from, to, speed, curve, { kind, finish });
-      if (own('HOARD') && g.deck.length >= 20 && random() < 1 / 3) { ring('HOARD'); launch(card, from, [to[0] + (random() < 0.5 ? -1 : 1) * 0.9, 0, to[2]], speed * 0.9, curve, { kind, finish, ghost: true }); }
+      who = { n: 0, kind, finish, more: own('SOCKS') ? Math.min(3, copies(kind) - (card.kind === kind ? 1 : 0)) : 0 }; if (who.more) ring('SOCKS'); const c = launch(card, from, to, speed, curve, { kind, finish });
+      if (own('HOARD') && g.deck.length >= 15 && random() < 1 / 3) { ring('HOARD'); launch(card, from, [to[0] + (random() < 0.5 ? -1 : 1) * 0.9, 0, to[2]], speed * 0.9, curve, { kind, finish, ghost: true }); }
       if (finish >= HOLO) for (const s of [-1, 1]) launch(card, from, [to[0] + s * 1.5, 0, to[2]], speed * 0.96, curve, { kind, finish, ghost: true });
       if (finish === PRISM && AIMED.includes(kind)) g.later.push({ who, at: g.time + 0.16, run: () => { if (g.fighting) { launch(card, from, to, speed, curve, { kind, finish, ghost: true }); say('throw', { finish, kind, speed }); } } });      // nothing to go off twice, so it is thrown twice
       if (kind === ECHO) { g.echo = finish === PRISM ? 2 : 1; say('echo', {}); }
@@ -513,7 +526,7 @@ const HouseEdge = (() => {
       if (c.left > 0 || c.kind === SLICE) { if (e.sick && [SLICE, RETURN, RICOCHET, GHOST].includes(c.kind)) c.sick = { ...e.sick, left: 3 }; else if (c.sick && !e.sick) { paired('CARRY', e.p); catches(e, { ...c.sick, who }); } }
       if (c.kind === ANVIL) { if (iced) shatter(e, 3 + harder(), c.finish >= GOLD); topple(e.p, 0.6, 3 + harder(), c.finish >= GOLD); }
       if (c.kind === ANVIL || c.kind === ACE || c.kind === DRILL) cashIn(e, c.finish >= GOLD); if (c.kind === DRILL && iced) shatter(e, 1 + harder(), c.finish >= GOLD);
-      const l = len(c.v) || 1, aimed = AIMED.includes(c.kind), f = c.kind === ANVIL || c.kind === ACE || c.kind === CHARMER ? 17 : c.kind === DRILL ? 4 : aimed ? 11 : 7, dmg = NICE.includes(c.kind) ? 0 : (c.kind === CHARMER ? g.charms.length : 0) + ((c.kind === ANVIL || c.kind === ACE) && (e.boss || e.type === 'big') ? 3 : 1) * (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM ? c.kind === ANVIL ? 5 : c.kind === ACE ? 4 : KEEN.includes(c.kind) ? 2 : 1 : 0) + (c.finish >= FOIL && KEEN.includes(c.kind) ? 1 : 0) + harder();
+      const l = len(c.v) || 1, aimed = AIMED.includes(c.kind), f = c.kind === ANVIL || c.kind === ACE || c.kind === CHARMER ? 17 : c.kind === DRILL ? 4 : aimed ? 11 : 7, dmg = NICE.includes(c.kind) ? 0 : (c.kind === CHARMER ? g.charms.length : c.kind === LOADED ? purse() : 0) + ((c.kind === ANVIL || c.kind === ACE) && (e.boss || e.type === 'big') ? 3 : 1) * (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM ? c.kind === ANVIL ? 5 : c.kind === ACE ? 4 : KEEN.includes(c.kind) ? 2 : 1 : 0) + (c.finish >= FOIL && KEEN.includes(c.kind) ? 1 : 0) + harder();
       say('thock', { p: e.p.slice(), finish: c.finish, heavy: c.kind === ANVIL || c.kind === ACE }); if (c.kind === SLICE) say('pierce', { p: e.p.slice(), v: c.v.slice(), n: c.hits.size, more: c.left > 0 });
       if (!NICE.includes(c.kind)) hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish >= GOLD, c.kind === LOADED, aimed ? [ANVIL, ACE, SLICE, CHARMER].includes(c.kind) || c.finish === PRISM ? 3 : 2 : 0);
       if (c.kind === DRILL) { c.drill = { e, n: c.finish >= FOIL ? 8 : 5, t: 0.13 }; c.left = 0; return; }
@@ -597,7 +610,7 @@ const HouseEdge = (() => {
       const drag = Math.exp(-dt * 5); e.p[0] += e.v[0] * dt; e.p[2] += e.v[2] * dt; e.v[0] *= drag; e.v[2] *= drag;
       const edge = g.wide - e.h; if (e.type !== 'gold' && Math.abs(e.p[0]) > edge) e.p[0] += (Math.sign(e.p[0]) * edge - e.p[0]) * Math.min(1, dt * 6);
       e.p[2] = Math.max(FAR - 1, e.p[2]);
-      for (const w of g.walls) if (!w.fall && !(e.air > 0) && Math.abs(e.p[0] - w.p[0]) < w.w + e.h * 0.5 && e.p[2] < w.p[2] + 0.2 && e.p[2] > w.p[2] - e.h - 0.15) { e.p[2] = w.p[2] - e.h - 0.15; e.v[2] = Math.min(0, e.v[2]); w.bump = 1; }
+      for (const w of g.walls) if (!w.fall && !(e.air > 0) && Math.abs(e.p[0] - w.p[0]) < w.w + e.h * 0.5 && e.p[2] < w.p[2] + 0.2 && e.p[2] > w.p[2] - e.h - 0.15) { e.p[2] = w.p[2] - e.h - 0.15; e.v[2] = Math.min(0, e.v[2]); e.held = g.time + 0.3; w.bump = 1; }
       if (e.sick && (e.sick.t -= dt) <= 0) {
         const s = e.sick; e.sick = null; e.ill = true; who = s.who; hit(e, s.dmg, [(random() - 0.5) * 3, 5.5, -1], s.gold); say('plague', { p: e.p.slice() });
         if (s.left > 1) for (const x of near(e.p, 2.2).filter(x => !x.sick && x !== e).slice(0, 2)) x.sick = { ...s, t: 0.55 + random() * 0.3, left: s.left - 1 };
@@ -709,20 +722,23 @@ const HouseEdge = (() => {
     function offer() {
       fate(7000 + g.wave * 100); const some = kinds.slice(), one = f => ({ what: 'card', free: true, card: make(some.splice(Math.floor(luck() * some.length), 1)[0], f) }), left = relics.filter(c => !own(c.id)), roll = luck();
       g.offer = BETS[Math.floor(luck() * BETS.length)].id; g.shelf = [one(finishRoll()), one(finishRoll(FOIL))];
-      if (left.length && g.charms.length < g.slots && (g.wave === 1 || roll < 0.45)) g.shelf.push({ what: 'charm', free: true, id: left[Math.floor(luck() * left.length)].id });
+      if (left.length && g.charms.length < g.slots && (g.wave === 1 || roll < 0.45)) g.shelf.push({ what: 'charm', free: true, id: someCharms(1, true)[0] });
       else g.shelf.push(g.hearts < most && roll < 0.75 ? { what: 'heart', free: true } : { what: 'chips', free: true, n: Math.round((12 + g.wave * 4) * heat()) });
     }
     // The pick is made, or passed up: on to the store if it is open.
     function settled() { if (storeIn() === 0 && g.wave) stock(); else g.shelf = []; }
     const pass = () => picking() && (settled(), true);
-    const someCharms = n => { const left = relics.filter(c => !own(c.id)), out = []; while (out.length < n && left.length) out.push(left.splice(Math.floor(luck() * left.length), 1)[0].id); return out; };
+    // Whether a charm would do something for the run as it stands. Most of the time the store leads with one that does, and so does a free pick.
+    const pairsHeld = () => { const have = new Set(g.deck.map(c => c.kind)); return COMBOS.filter(c => c.first.some(k => have.has(k)) && c.then.some(k => have.has(k))).length; };
+    const goes = id => GOES[id] ? g.deck.filter(c => GOES[id].includes(c.kind)).length >= (GOES[id].length > 3 ? 3 : 1) : id === 'SOCKS' ? g.deck.some(c => copies(c.kind) > 2) : id === 'ALBUM' ? variety() > 7 : id === 'FEATHER' ? g.deck.length < 9 : id === 'HOARD' ? g.deck.length > 11 : ['SHAKER', 'CHEM', 'SLEIGHT'].includes(id) && pairsHeld() > 2;
+    const someCharms = (n, lead) => { const left = relics.filter(c => !own(c.id)), out = [], good = lead && luck() < LEAD ? left.filter(c => goes(c.id)) : []; while (out.length < n && left.length) { const from = !out.length && good.length ? good : left, c = from[Math.floor(luck() * from.length)]; left.splice(left.indexOf(c), 1); out.push(c.id); } return out; };
     function stock() {
       fate(5000 + g.wave * 100 + g.rolls); const packs = PACKS.filter(sells), pack = () => ({ what: 'pack', id: packs.splice(Math.floor(luck() * packs.length), 1)[0].id });
       const bet = BETS[Math.floor(luck() * BETS.length)].id; if (!g.bet) g.offer = bet;      // new stock does not change a bet already made
       // The first single card goes with something you have: the same kind, or the other half of a combo.
       const have = new Set(g.deck.map(c => c.kind)), fits = kinds.filter(k => have.has(k) || partners(k).some(p => have.has(p)));
       const single = (_, i) => { const from = i || !fits.length ? kinds : fits; return { what: 'card', card: make(from[Math.floor(luck() * from.length)], finishRoll(FOIL, ripe())) }; };
-      const charms = someCharms(g.charms.length < g.slots ? 2 : 1).map(id => ({ what: 'charm', id }));      // no room for more of them, so there is a second card instead
+      const charms = someCharms(g.charms.length < g.slots ? 2 : 1, true).map(id => ({ what: 'charm', id }));      // no room for more of them, so there is a second card instead
       g.shelf = [...charms, pack(), pack(), ...Array.from({ length: 3 - charms.length }, single), { what: 'heart' }];
     }
     // ---------- side bets
@@ -796,7 +812,7 @@ const HouseEdge = (() => {
       g.pulled = {}; for (const c of COMBOS) if (d.pulled && int(d.pulled[c.id], 1, 1e6)) g.pulled[c.id] = d.pulled[c.id];
       return true;
     }
-    return Object.assign(g, { xp, merge, canMerge, merges, alike, inPack, primed, heads, wager, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
+    return Object.assign(g, { goes, purse, variety, shaken, xp, merge, canMerge, merges, alike, inPack, primed, heads, wager, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
   }
   // ---------- the binder: how many of each card you have ever found. It comes out of storage, so nothing in it is trusted.
   const KEY = (kind, finish) => kind * FINISHES.length + finish, POCKETS = () => KINDS.length * FINISHES.length;
@@ -821,5 +837,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { PACE, MONEY, WAVES, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, keeps, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { PACE, RICHES, MONEY, WAVES, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, keeps, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();
