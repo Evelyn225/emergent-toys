@@ -105,6 +105,7 @@ function coil(way) {
 }
 
 const flip = h => hash2(h * 7 + seed * 131, 53);
+const SPOTS = [[572, 26], [578, 36], [574, 6], [566, 52], [580, 76], [600, 30], [590, 44], [610, 60], [620, 10], [574, 26, 90], [574, 26, -90], [578, 50, 90], [578, 50, -90], [600, 30, 150], [600, 30, -150], [574, 70, 150], [574, 70, -150], [574, 6, 90], [574, 6, -90]]; // where one could hang: how far over, how high, and how far along from the middle of the opening
 export class Park {
   constructor(group, lattice) {
     this.lattice = lattice; this.group = new THREE.Group(); group.add(this.group); const solid = solidMaterial({ double: true, pool: true, far: SEE }), alone = solidMaterial({ double: true, far: SEE }), W = waterMaterial('WATER', SEE), F = waterMaterial('FALL', SEE), S = waterMaterial('STEAM', SEE), mesh = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; q.matrixAutoUpdate = false; return q; };
@@ -123,7 +124,7 @@ export class Park {
   // whatever is lower than the run, so it floats level with it: you look down on the water on the way there, and up at the edge of it as you pass
   *tries(k) { // one place at a time, so that looking for one never holds up a frame
     if (k < 1 || rooms(k) || flip(k) > .97 || this.find('pool', k - 1)) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null; // a cliff in the way
-    for (const [x, y] of [[572, 26], [578, 36], [574, 6], [566, 52], [580, 76], [570, 100], [600, 30], [590, 44], [610, 60], [590, 90], [562, 70], [620, 10]]) { const o = { k, x, y: base(T) + y, t: T }; if (SHAPE.every(([a, b, c, r]) => o.y + b - r > height(x + a, T - c) + 1) && this.clear([...SHAPE, ...POLES].map(([a, b, c, r]) => [x + a, o.y + b, T - c, r]), k)) return o; yield; } return null;
+    for (const [x, y, d = 0] of SPOTS) { const t = T + d, o = { k, x, y: base(t) + y, t }; if (SHAPE.every(([a, b, c, r]) => o.y + b - r > height(x + a, t - c) + 1) && this.clear([...SHAPE, ...POLES].map(([a, b, c, r]) => [x + a, o.y + b, t - c, r]), k)) return o; yield; } return null;
   }
   pool(k) { const g = this.tries(k); let r; while (!(r = g.next()).done); return r.value; }
   *ask(k) { const id = 'pool' + k; if (!this.known.has(id)) this.known.set(id, yield* this.tries(k)); return this.known.get(id); } // the same as find, but in no hurry
