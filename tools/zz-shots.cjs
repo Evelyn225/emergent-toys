@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
 const book={v:1,xp:6000,runs:30,wins:1,got:Array(160).fill(1),tickets:40,shown:true,seen:99,late:99,table:2,perks:[]};
 const http=require('http'),MIME={html:'text/html',js:'text/javascript',webp:'image/webp',woff2:'font/woff2',mp3:'audio/mpeg',png:'image/png'};http.createServer((q,r)=>{const f=path.resolve('.'+decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);return r.end();}r.writeHead(200,{'content-type':MIME[f.split('.').pop()]||'application/octet-stream'});r.end(d);});}).listen(8099);
 (async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});fs.mkdirSync('out',{recursive:true});
-for(const [tag,root] of [['before','base'],['after','.']]) for(const [n,viewport] of [['wide',{width:1280,height:720}],['phone',{width:390,height:844}],['ultra',{width:1920,height:800}]]){
+for(const [tag,root] of [['before','base'],['after','.']].filter(t=>t[0]===process.argv[2])) for(const [n,viewport] of [['wide',{width:1280,height:720}],['phone',{width:390,height:844}],['ultra',{width:1920,height:800}]].filter(v=>v[0]===process.argv[3])){
  const c=await b.newContext({viewport}),p=await c.newPage();p.on('pageerror',e=>console.log(tag,n,'ERR',String(e)));p.setDefaultTimeout(20000);
  try{
  await p.addInitScript(b=>{if(!localStorage.getItem('house-edge-v1')){localStorage.setItem('house-edge-v1',JSON.stringify(b));localStorage.setItem('house-edge-music','0');}},book);

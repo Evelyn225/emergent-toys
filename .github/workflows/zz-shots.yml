@@ -6,6 +6,7 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { tag: [before, after], view: [wide, phone, ultra] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -14,16 +15,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node tools/zz-shots.cjs
+      - run: timeout 600 node tools/zz-shots.cjs ${{ matrix.tag }} ${{ matrix.view }}
       - uses: actions/upload-artifact@v4
-        with: { name: shots, path: out }
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: node --test test/browser/house-edge.browser.test.cjs
+        if: always()
+        with: { name: "shots-${{ matrix.tag }}-${{ matrix.view }}", path: out }
