@@ -2,7 +2,7 @@
 // path, where you can jump up on to it. Stay on to the end of the pipe and it lets you down into an open chute that swings out
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
-import { tram, siding, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
+import { tram, siding, crossing, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth, hash2 } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
@@ -79,9 +79,10 @@ export class Ways {
   *free(w) { // a bit at a time: room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
     const rails = (l, far) => l.some(([x, y, t]) => { const q = tram(t); return q && t > q.from - 75 && t < q.to + 75 && Math.abs(centre(t) - siding(q, t) - x) < far && y < height(x, t) + 8; }); if (rails(w.P, 5.2)) return 'tram'; // not through the little train
+    { const over = (l, more) => l.some(([x, y, t]) => { const q = crossing(t, more); return q && Math.abs(x - centre(q.t)) < 88 && y < height(x, t) + 14; }); if (crossing((w.from + w.until) / 2, (w.until - w.from) / 2 + 30) || crossing(w.to, 70) || over(w.P, 16)) return 'crossing'; } // or over where it goes across, or down on to it
     if (yarn(w.to, 30) || yarn(w.c, 24)) return 'yarn'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && yarn(t, 8)) return 'yarn';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
-    yield; w.feed = w.pipe(); yield; if (rails(w.feed, 3)) return 'tram'; for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
+    yield; w.feed = w.pipe(); yield; if (rails(w.feed, 3)) return 'tram'; if (w.feed.some(([x, y, t]) => { const q = crossing(t, 12); return q && Math.abs(x - centre(q.t)) < 84 && y < height(x, t) + 9; })) return 'crossing'; for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
     for (let i = 0; i < pts.length; i += 6) { if (i % 12 === 0) yield; const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {

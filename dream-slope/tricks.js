@@ -87,7 +87,7 @@ export class Log {
     if (g.length) { const l = g.map(({ kind }) => alone && GRABS[kind].still || GRABS[kind].name || kind), long = held > 1.3 && g.length < 2 && !(alone && GRABS[g[0].kind].still); word = `${word ? `${word} ` : slid ? '' : sw(a)}${long ? 'tweaked ' : ''}${l.join(' to ')}`; if (l.length > 1) add('regrab'); }
     else if (!t && this.asked > .06 && this.peak > .9 && air > .4) { word = `${slid ? '' : sw(a)}shifty`; add('shifty'); } // out and back again
     if (slid && t) { if (back) add('pretzel'); else word += ' off'; }
-    if (word) out.push(word); if (side) { add('side'); out.push('over the side'); }
+    if (word) out.push(word); if (side) { add('side'); if (out.join(' ').split(' ').length < 10) out.push('over the side'); } // it counts either way, but there is only so much room to say it in
     if (!out.length) { const s = SLIDES[this.from]; if (s) out.push(s.name); if (air > 1.2) out.push(air > 3.4 ? 'huge air' : 'big air'); else if (!s && !this.close) out.push('air'); }
     if (this.close) { add('close'); if (out.length < 3) out.push('close call'); }
     this.line();
