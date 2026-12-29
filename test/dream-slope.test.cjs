@@ -321,13 +321,30 @@ test('no finger goes through anything in any animation but for a blink in a spin
 });
 
 test('a rider stays in one piece whatever they do', async () => {
-  const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.you), at = (b, y) => new THREE.Vector3(0, y, 0).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
+  const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), { HIP } = await load('legs.js'), r = new Rider(OUTFITS.you), at = (b, y) => (b > 8 && b < 13 ? new THREE.Vector3(HIP[0], HIP[1] + y, b > 10 ? HIP[2] : -HIP[2]) : new THREE.Vector3(0, y, 0)).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
   for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 19 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
   const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: .4, skid: -1, way: -1.32 }, { crouch: .5, lean: 1, skid: -1, way: 1.82 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
   for (const o of poses) for (let n = 0; n < 90; n++) { r.pose(1 / 60, { lean: 0, speed: 20, ...o }); const name = JSON.stringify(o);
     for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite), name);
     for (const i of [0, 1]) { const upper = at(9 + i * 2, -.435), lower = at(10 + i * 2, -.435), foot = at(10 + i * 2, -.855); assert.ok(upper.distanceTo(lower) < .002, `${name} knee comes apart`); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${name} foot leaves the board`); assert.ok(at(3 + i * 2, -.285).distanceTo(at(4 + i * 2, -.285)) < .002, `${name} elbow`); }
     assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
+});
+
+test('trousers stay out of the board and out of each other, in every pose', async () => {
+  const { Rider, OUTFITS } = await load('rider.js'), { GRABS } = await load('tricks.js'), THREE = await load('three.module.min.js'), { Piece } = await load('clothes.js'), { snowpants, HIP, TH, SH } = await load('legs.js');
+  const P = new Piece(); snowpants(P, {}); const g = P.geometry(), p = g.attributes.position, s = g.attributes.skin, r = new Rider(OUTFITS.you), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Vector3(); for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k);
+  const from = (v, A, B) => { d.subVectors(B, A); const t = Math.min(1, Math.max(0, q.subVectors(v, A).dot(d) / d.dot(d))); return q.copy(A).addScaledVector(d, t).distanceTo(v); };
+  for (const o of [{}, { crouch: 1 }, { lean: 1 }, { lean: -1 }, { skid: 1, crouch: .55 }, { tuck: 1, speed: 40 }, { way: Math.PI }, { air: 1, turn: 6 }, ...Object.values(GRABS).map(hold => ({ air: 1, grab: 1, crouch: .8, hold }))]) {
+    r.hold = o.hold || null; for (let i = 0; i < 90; i++) r.pose(1 / 60, { crouch: .35, lean: 0, speed: 18, way: 0, ...o }); const name = JSON.stringify(o), J = [-1, 1].map((z, i) => [[9, 0], [10, -TH], [10, -TH - SH]].map(([k, y]) => new THREE.Vector3(HIP[0], HIP[1] + y, HIP[2] * z).applyMatrix4(r.bones[k + i * 2])));
+    for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); const other = J[a.z > 0 ? 0 : 1], y = a.y; b.copy(a).applyMatrix4(r.bones[s.getY(i)]); a.applyMatrix4(r.bones[s.getX(i)]).lerp(b, s.getZ(i)); if (Math.abs(a.x) < .15) assert.ok(a.y > .03, `${name}: in the board`); if (y < -.3) assert.ok(Math.min(from(a, other[0], other[1]), from(a, other[1], other[2])) > .07, `${name}: in the other leg`); } }
+});
+
+test('looking down you see two legs that reach the board, with the knees out over your toes', async () => {
+  const { below, limb, fold, HIP, TH, SH } = await load('legs.js'), THREE = await load('three.module.min.js'), V = (...q) => new THREE.Vector3(...q), B = Array.from({ length: 14 }, () => new THREE.Matrix4()), LONG = 1.12;
+  for (const [eye, view] of [[[0, 1.30, .245], [0, 0, -1]], [[0, 1.07, .25], [0, 0, -1]], [[-.1, 1.18, .07], [.92, 0, -.4]], [[.01, 1.19, .04], [-.97, 0, -.2]], [[0, .73, .17], [0, 0, -1]], [[.15, 1.2, .04], [.2, 0, -1]]]) {
+    const p = below(V(...eye), V(...view)); for (const i of [0, 1]) { const hip = V(HIP[0], 0, HIP[2] * (i ? 1 : -1)).add(p.hips), foot = V(-.04, .15, i ? -.02 : -.49), knee = V(); fold(foot, hip, SH * LONG, TH * LONG, p.knees[i], knee); limb(B, i, hip, knee, foot, p.knees[i], HIP[2], LONG);
+      assert.ok(V(-.04, .15, i ? -.02 : -.49).distanceTo(foot) < 1e-6 && hip.distanceTo(V(HIP[0], 0, HIP[2] * (i ? 1 : -1)).add(p.hips)) < .06, `${eye}: the leg doesn't reach`); assert.ok(knee.x > foot.x + .08 && knee.y > (view[0] < 0 ? .15 : .25), `${eye}: the knee is not over the toes`);
+      assert.ok(V(HIP[0], HIP[1] - TH, HIP[2] * (i ? 1 : -1)).applyMatrix4(B[9 + i * 2]).distanceTo(V(HIP[0], HIP[1] - TH, HIP[2] * (i ? 1 : -1)).applyMatrix4(B[10 + i * 2])) < 1e-6, 'the knee comes apart'); } }
 });
 
 test('a rider lies flat to the hill, whichever way round the board is, and leans into a turn', async () => {
