@@ -6,9 +6,9 @@ fs.mkdirSync(OUT, { recursive: true }); const b = await chromium.launch({ args: 
 
 // one page, ridden down once: [name, hour, look, where the nose of the train is, eye, target]. eye and target are along the train from the named place, to the right of its middle, and up from the rails; or 'roof', 'beside'
 const U = 'L', V = { side: [[U, -10, 13, 3.4], [U, -14, 0, 2]], nose: [[U, 9, 5.5, 2.6], [U, -4, 0, 2]], coach: [['c', 7, 7.5, 2.4], ['c', 0, 0, 2.2]], flat: [['f', 9, 8, 4], ['f', 0, 0, 1.6]], whole: [[U, 22, 26, 9], [U, -26, 0, 3]], steam: [[U, -22, 17, 6], [U, -8, 0, 6]], far: [[U, 96, 12, 7], [U, 0, 0, 3]], three: [[U, 14, 12, 4.4], [U, -12, 0, 2.6]] };
-const IN = [[U, 17, 13, 3.6], [U, -9, 0, 2.6]], OUT = [[U, -40, 15, 4.5], [U, 4, 0, 3]];
+const IN = [[U, 17, 13, 3.6], [U, -9, 0, 2.6]], GONE = [[U, -40, 15, 4.5], [U, 4, 0, 3]];
 const SETS = {
-  a: [['mouth', 9.6, 'clean', 'in', IN], ['nose', 9.6, 'clean', .4, V.nose], ['coach', 9.6, 'clean', .4, V.coach], ['lamps', 9.6, 'clean', .4, [['p', 9, 8.5, 3.4], ['p', 0, 0, 2.2]]], ['roof', 9.6, 'ps1 light', .55, 'roof'], ['leaving', 9.6, 'clean', 'out', OUT]],
+  a: [['mouth', 9.6, 'clean', 'in', IN], ['nose', 9.6, 'clean', .4, V.nose], ['coach', 9.6, 'clean', .4, V.coach], ['lamps', 9.6, 'clean', .4, [['p', 9, 8.5, 3.4], ['p', 0, 0, 2.2]]], ['roof', 9.6, 'ps1 light', .55, 'roof'], ['leaving', 9.6, 'clean', 'out', GONE]],
   b: [['three', 9.6, 'clean', .4, V.three], ['steam', 9.6, 'film', .4, V.steam], ['nose-dusk', 17.6, 'film', .4, V.nose], ['lamps-night', 23, 'film', .4, [['p', 9, 8.5, 3.4], ['p', 0, 0, 2.2]]], ['side', 9.6, 'ps1 light', .4, V.side], ['roof-night', 23, 'film', .55, 'roof']] };
 if (ROOT.includes('old')) { SETS.a = SETS.a.filter(s => ['nose', 'coach', 'roof'].includes(s[0])); SETS.b = SETS.b.filter(s => ['three', 'lamps-night', 'steam'].includes(s[0])); }
 const T0 = Date.now(), tell = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(0) + 's', ...a);
