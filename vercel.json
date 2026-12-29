@@ -1,5 +1,13 @@
 {
   "version": 2,
+  "git": {
+    "deploymentEnabled": {
+      "**/*-scratch": false,
+      "**/*-scratch-[0-9]*": false,
+      "**/*-shots": false,
+      "**/*-pics": false
+    }
+  },
   "builds": [
     { "src": "api/*.js", "use": "@vercel/node" },
     { "src": "*.html", "use": "@vercel/static" },
