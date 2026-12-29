@@ -299,7 +299,7 @@ async function start() {
     const now = Array.from({ length: 17 }, (_, i) => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > .3); }), hit = i => now[i] && !P.was[i], up = i => !now[i] && P.was[i], [ax = 0, ay = 0, bx = 0, by = 0] = p.axes, any = now.some(Boolean) || Math.hypot(ax, ay) > .3 || Math.hypot(bx, by) > .3; if (any) padded(true);
     if (menu.open) {
       const dir = now[13] || ay > .5 ? 1 : now[12] || ay < -.5 ? -1 : 0, way = dir ? 0 : now[15] || ax > .5 ? 1 : now[14] || ax < -.5 ? -1 : 0; if (!dir && !way) P.step = 0; else if (!P.step || performance.now() > P.rest) { P.rest = performance.now() + (P.step ? 160 : 380); P.step = 1; if (dir) move(dir); else nudge(way); }
-      const go = hit(0), back = hit(1) || hit(9); P.was = now; if (go) (menu.contains(document.activeElement) && document.activeElement.matches('button') ? document.activeElement : $('resume')).click(); else if (back) menu.close(); return;
+      const go = hit(0), back = hit(1) || hit(9); P.was = now; if (go) (menu.contains(document.activeElement) && document.activeElement.matches('button, input') ? document.activeElement : $('resume')).click(); else if (back) menu.close(); return;
     }
     if (hit(9)) { P.was = now; pause(); return; }
     { const g = glance(bx, by, now[11]); if (g.x || g.y || P.look) { head.tx = g.x; head.ty = g.y; head.at = clock; } P.look = g.x || g.y; } // press it in to look behind you
@@ -312,13 +312,21 @@ async function start() {
   }
   const look_ = () => { chase = !chase; fresh = true; settle = 20; $('view-mode').lastElementChild.textContent = chase ? 'third person' : 'first person'; }; $('view-mode').onclick = look_; if (Q.get('view') === 'chase') look_();
   // ---- stopping the clock
-  const move = d => { const l = [...menu.querySelectorAll('button')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
+  const move = d => { const l = [...menu.querySelectorAll('button, input')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('input')) { const was = b.value; if (d > 0) b.stepUp(); else b.stepDown(); if (b.value !== was) for (const e of ['input', 'change']) b.dispatchEvent(new Event(e)); } else if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
   const menu = $('pause'), clear = () => { input.l = input.r = input.u = input.d = input.jump = input.axis = input.pitch = input.boost = input.pop = 0; fingers.clear(); };
   function pause() { if (menu.open) return; clear(); drag = false; if (locked) { locked = false; document.exitPointerLock(); } menu.showModal(); $('resume').focus({ focusVisible: true }); document.body.classList.add('paused'); sound.rest(true); }
   menu.addEventListener('close', () => { document.body.classList.remove('paused'); clear(); sound.rest(false); if (started) input.at = clock; fresh = true; tilt.settle(); });
-  $('open-pause').onclick = pause; $('resume').onclick = () => { menu.close(); if (!P.on && matchMedia('(hover: hover)').matches) lock(); }; $('again').onclick = () => location.reload(); menu.addEventListener('click', e => { if (e.target === menu) menu.close(); });
+  $('open-pause').onclick = pause; $('resume').onclick = () => { menu.close(); if (!P.on && matchMedia('(hover: hover)').matches) lock(); }; $('again').onclick = () => location.reload(); let pressed = null; menu.addEventListener('pointerdown', e => { pressed = e.target; }); menu.addEventListener('click', e => { if (e.target === menu && pressed === menu) menu.close(); }); // (letting go of a slider out here isn't a click out here)
   $('to-run').onclick = () => { S.wake(); menu.close(); }; document.addEventListener('visibilitychange', () => { if (document.hidden && started) pause(); }); addEventListener('blur', () => { if (started && clock - input.at < 9) pause(); });
   let muted = false; function mute() { muted = !muted; sound.start(); sound.mute(muted); $('sound').lastElementChild.textContent = muted ? 'off' : 'on'; }
+  // how loud the ride is, and how loud the music is. The square of where the slider stands, which is nearer to how loud it seems
+  for (const which of ['effects', 'music']) {
+    const s = $(which), LOUD = `dream-slope-${which}`, set = () => { s.style.setProperty('--at', s.value / 100); s.nextElementSibling.textContent = s.value; sound.level(which, (s.value / 100) ** 2); };
+    try { const v = parseFloat(localStorage.getItem(LOUD)); if (v >= 0 && v <= 100) s.value = v; } catch { /* as it comes */ } set();
+    let from = s.value; s.oninput = () => { sound.start(); set(); if (which === 'effects') sound.tap(1); };
+    s.onchange = () => { if (s.value === from) return; from = s.value; if (muted && +from) mute(); try { localStorage.setItem(LOUD, from); } catch { /* it just won't be remembered */ } };
+    s.onpointercancel = () => { s.value = from; set(); }; // the finger was only scrolling the menu
+  }
   $('sound').onclick = mute; $('detail').onclick = e => { auto = false; level = (level + (e.detail === -1 ? 3 : 1)) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').lastElementChild.textContent = ['low', 'medium', 'high', 'highest'][level]; settle = 20; }; label();
   $('skip').onclick = e => { document.body.classList.add('skipped'); e.currentTarget.blur(); wake(); hello = 0; words.drop('card'); }; // straight to the riding: no keys, no name board
   function begin() { started = true; document.body.classList.add('riding'); hello = clock + 4.2; } // the first name waits for the keys to clear off the bottom
