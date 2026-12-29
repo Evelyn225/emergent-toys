@@ -1,7 +1,7 @@
 'use strict';
 // House Edge: what the menus are made of. One pixel frame, used both for the real buttons and for whatever is drawn on the canvas,
 // and the small pictures that go with words. Shares its names with house-edge.html.
-const INK = '#1d1216', DOT = 2;           // the outline of everything, and how big a pixel is
+const INK = '#1d1216', DOT = 2, LIFT9 = 0.09;           // the outline of everything, how big a pixel is, and how much brighter a card gets under the pointer
 // Fill, light along the top, dark along the bottom.
 const STOCK = {
     gold: ['#ffce54', '#fff0a8', '#b8741a'], dark: ['#2f5b66', '#5a909c', '#18343c'], red: ['#c22c3c', '#ee6a62', '#74122a'], green: ['#2c8a5c', '#5cc48a', '#14503a'], mint: ['#a8ec8a', '#e4ffd0', '#4f9a4a'],

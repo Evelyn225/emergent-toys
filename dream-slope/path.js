@@ -121,6 +121,8 @@ export function powder(x, t) {
   const steep = Math.abs(height(x + 1.5, t) - height(x - 1.5, t)) / 3;
   return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep)) * (a > 5 && a < 20 ? 1 - lane(x, t) : 1);
 }
+// how steep the hill is under something this long either side of its middle, the way it is going: an angle, less than nothing downhill
+export const grade = (x, t, dir, reach = .8) => Math.atan((height(x + Math.sin(dir) * reach, t + Math.cos(dir) * reach) - height(x - Math.sin(dir) * reach, t - Math.cos(dir) * reach)) / (2 * reach));
 export function normal(x, t, e = .5, out = [0, 1, 0]) {
   const hx = (height(x + e, t) - height(x - e, t)) / (2 * e), ht = (height(x, t + e) - height(x, t - e)) / (2 * e), l = Math.hypot(hx, 1, ht);
   out[0] = -hx / l; out[1] = 1 / l; out[2] = ht / l; return out;
