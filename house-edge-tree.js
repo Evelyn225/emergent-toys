@@ -11,9 +11,9 @@ function nodeAt(i) {
     const low = HH < 480, top = low ? 104 : underSign() + 14, bot = low ? 62 : 84, w = Math.min(W - 16, 760), rh = (HH - top - bot) / 4, p = H.PERKS[i];
     return [W / 2 + (p.branch - 1.5) * w / 4, top + (p.step + 0.44) * rh, Math.min(w / 4 * 0.72, rh * 0.66, 104)];
 }
-function openTree(back) { mode = 'tree'; treeBack = back || treeBack; node = -1; shown = []; pack = null; hover = [-999, -999]; say('Upgrades', 'These last for good.' + (H.spares(book) ? ' Trade your spare cards for more tickets.' : ' You earn tickets every run.')); layTree(); treeButtons(); }
+function openTree(back) { mode = 'tree'; treeBack = back || treeBack; node = -1; shown = []; pack = null; hover = [-999, -999]; say('Upgrades', 'Permanent. ' + (H.spares(book) ? 'Trade spare cards for more tickets.' : 'You earn tickets every run.')); layTree(); treeButtons(); }
 function closeTree() { mode = 'over'; $('pockets').replaceChildren(); const b = treeBack; treeBack = null; b(); }
-const tradeButton = after => { const n = H.spares(book); return n ? [['Trade spares, +' + n, () => { const got = keep(H.trade); for (let i = 0; i < 7; i++) tone(900 + i * 130, 900 + i * 130, 0.06, 0.1, 'square', i * 0.05); buzz([10, 20, 10, 20]); screenBurst(W / 2, HH * 0.4, 50, '#ffce54', 480); after('You got ' + got + ' tickets. One of each card stays in your binder.'); }]] : []; };
+const tradeButton = after => { const n = H.spares(book); return n ? [['Trade spares, +' + n, () => { const got = keep(H.trade); for (let i = 0; i < 7; i++) tone(900 + i * 130, 900 + i * 130, 0.06, 0.1, 'square', i * 0.05); buzz([10, 20, 10, 20]); screenBurst(W / 2, HH * 0.4, 50, '#ffce54', 480); after('You got ' + got + ' tickets. You kept one of each card.'); }]] : []; };
 function treeButtons() {
     const p = H.PERKS[node], list = []; if (p && !book.perks.includes(p.id)) list.push([H.nextIn(book, p) ? 'Get it, ' + p.cost + ' tickets' : 'Get the one above first', getNode, true, !H.nextIn(book, p) || book.tickets < p.cost]);
     if (p && p.id === 'FAVE' && book.perks.includes('FAVE')) list.push(['Choose the card', () => openBinder(() => openTree()), true]);
@@ -23,7 +23,7 @@ function layTree() { $('pockets').replaceChildren(...H.PERKS.map((p, i) => { con
 function getNode() {
     const p = H.PERKS[node]; if (!p || !keep(b => H.upgrade(b, p.id))) return; const [x, y] = nodeAt(node); flips[node] = 1;
     [0, 4, 7, 12].slice(0, p.step + 2).forEach((n, i) => tone(440 * 2 ** (n / 12), 442 * 2 ** (n / 12), 0.35, 0.16, 'triangle', i * 0.08)); hiss(700, 2400, 0.2, 0.5); buzz([20, 30, 40]); screenBurst(x, y, 40, FELT[p.branch], 420); screenBurst(x, y, 20, '#ffce54', 300); shake = 0.5;
-    say(p.name, p.id === 'FAVE' ? 'Now choose the card.' : 'Yours for good.'); layTree(); treeButtons();
+    say(p.name, p.id === 'FAVE' ? 'Now choose the card.' : 'Unlocked.'); layTree(); treeButtons();
 }
 function cut(c, f) { c.save(); c.globalCompositeOperation = 'destination-out'; f(); c.restore(); }
 const QUICKLY = c => { for (const x of [-34, 4]) { c.beginPath(); c.moveTo(x - 12, -52); c.lineTo(x + 38, 0); c.lineTo(x - 12, 52); c.lineTo(x + 8, 0); c.fill(); } c.lineWidth = 8; for (const y of [-26, 0, 26]) { c.beginPath(); c.moveTo(-74, y); c.lineTo(-52, y); c.stroke(); } };

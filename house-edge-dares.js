@@ -3,10 +3,10 @@
 // that some of them pay with. Shares its names with house-edge.html.
 let slips = null, stamping = null, notes = [], looked = 0, darePage = 0;
 const prizeOf = d => d.kind != null ? { cell: d.kind, kind: d.kind, name: title(H.KINDS[d.kind].name), does: H.KINDS[d.kind].does, note: 'Card' } : d.charm ? { cell: charmCell(d.charm), name: charmOf(d.charm).name, does: charmOf(d.charm).does, note: 'Charm' }
-    : d.deck ? { cell: deckCell(d.deck), name: deckOf(d.deck).name, does: deckOf(d.deck).does, note: 'Deck' } : d.back ? { cell: BACK + backAt(d.back), name: backOf(d.back).name, does: 'A new back for all of your cards.', note: 'Card back', back: d.back } : { tickets: d.tickets, name: d.tickets + ' tickets', does: '' };
+    : d.deck ? { cell: deckCell(d.deck), name: deckOf(d.deck).name, does: deckOf(d.deck).does, note: 'Deck' } : d.back ? { cell: BACK + backAt(d.back), name: backOf(d.back).name, does: 'A new back for your cards.', note: 'Card back', back: d.back } : { tickets: d.tickets, name: d.tickets + ' tickets', does: '' };
 const backAt = id => Math.max(0, H.BACKS.findIndex(b => b.id === id)), backOf = id => H.BACKS[backAt(id)], wearBack = () => { myBack = BACK + backAt(book.back); };
 // What something is waiting for: a level, a dare, or nothing.
-const lockOn = (what, id) => { if (mine()[what].includes(id)) return null; const d = H.dareFor(what, id); return d ? { tag: 'Dare', text: 'The prize for a dare. ' + d.name + ': ' + d.does } : { tag: 'Level ' + H.levelFor(what, id), text: 'Opens at level ' + H.levelFor(what, id) + '. You are level ' + myLevel() + '.' }; };
+const lockOn = (what, id) => { if (mine()[what].includes(id)) return null; const d = H.dareFor(what, id); return d ? { tag: 'Dare', text: 'Locked behind a dare. ' + d.name + ': ' + d.does } : { tag: 'Level ' + H.levelFor(what, id), text: 'Opens at level ' + H.levelFor(what, id) + '.' }; };
 
 // ---------- noticing one, in the middle of whatever is going on
 function watchDares(dt) {
@@ -30,7 +30,7 @@ const collectButton = back => waiting() ? [['Collect ' + (waiting() > 1 ? waitin
 const dareList = () => { const rank = d => book.met.includes(d.id) ? 0 : book.dares.includes(d.id) ? 2 : 1; return H.DARES.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map(x => x.d); };
 function openDares(back, keepPage) {
     if (back) leave = back; mode = 'dares'; shown = []; pack = pile = null; stamping = null; hover = [-999, -999]; if (!keepPage) darePage = 0; const n = waiting(); slips = { list: dareList(), on: null };
-    say('Dares', n ? n === 1 ? 'One is done. Tap it to collect.' : n + ' are done. Tap them to collect.' : 'Manage one in any run and it pays out here. ' + book.dares.length + ' of ' + H.DARES.length + ' done.'); layDares();
+    say('Dares', n ? n === 1 ? 'One is done. Tap it to collect.' : n + ' are done. Tap them to collect.' : book.dares.length + ' of ' + H.DARES.length + ' done.'); layDares();
 }
 function dareGrid() {
     const low = HH < 480, cols = W >= 1060 ? 3 : W >= 640 ? 2 : 1, snug = low || cols < 2, top = low ? 58 : cols < 2 ? 158 : underSign() - 4, bot = low ? 62 : cols < 2 ? 70 : 92, room = HH - top - bot, gap = snug ? 8 : 12, tall = snug ? 74 : 92, h = clamp(room / Math.max(1, Math.floor(room / (tall + gap))) - gap, tall, tall + 12), rows = Math.max(1, Math.floor((room + gap) / (h + gap))), w = Math.min((W - 16 - (cols - 1) * gap) / cols, 400), per = rows * cols;
@@ -42,18 +42,25 @@ function layDares() {
     buttons(...(G.pages > 1 ? [['More dares ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
 }
 function tapDare(s) {
-    if (stamping) return; const prize = prizeOf(s.d); slips.on = s.d.id; if (!book.met.includes(s.d.id)) { hiss(1500, 3000, 0.06, 0.4); buzz(6); return say(prize.name, (prize.tickets ? 'What this one pays. Spend them on upgrades or in the back room.' : prize.does) + (book.dares.includes(s.d.id) ? ' You have it.' : '')); }
+    if (stamping) return; const prize = prizeOf(s.d); slips.on = s.d.id; if (!book.met.includes(s.d.id)) { hiss(1500, 3000, 0.06, 0.4); buzz(6); return say(prize.name, (prize.tickets ? 'Spend them on upgrades.' : prize.does) + (book.dares.includes(s.d.id) ? ' Collected.' : '')); }
     stamping = { id: s.d.id, t: 0, hit: false, prize }; $('do').replaceChildren(); say(s.d.name, 'Done.'); hiss(500, 1600, 0.16, 0.4);
 }
 // The stamp lands, and then what it was for turns over.
 function moveStamp(dt) {
     const s = stamping; if (!s) return; s.t += dt * (calm.matches ? 2 : 1); const at = slipSpots().find(x => x.d.id === s.id);
     if (!s.hit && s.t > 0.2) { s.hit = true; keep(b => H.claim(b, s.id)); shake = 1.2; tone(120, 42, 0.22, 1); hiss(900, 200, 0.1, 1.2, 0.7, 'lowpass'); hiss(2600, 1200, 0.03, 0.8, 3); buzz(45); if (at) screenBurst(at.x, at.y, 26, '#ee3e4e', 360); if (s.prize.tickets) { [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', 0.12 + i * 0.06)); if (at) screenBurst(at.x - at.w * 0.38, at.y, 30, '#ffce54', 420); } }
-    if (s.t < 0.95) return; stamping = null; const p = s.prize; if (p.tickets) { say('+' + p.name, 'You have ' + book.tickets + '. Spend them on upgrades or in the back room.'); slips.list = dareList(); return layDares(); }
+    if (s.t < 0.95) return; stamping = null; const p = s.prize; if (p.tickets) { say('+' + p.name, 'You have ' + book.tickets + ' tickets.'); slips.list = dareList(); return layDares(); }
     const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the dares', more, !p.back], ...(p.note === 'Deck' ? [['Pick a deck', () => openDecks(more)]] : [])));
 }
 const wrapped = (text, room) => { const out = ['']; for (const w of text.split(' ')) { const t = (out[out.length - 1] + ' ' + w).trim(); if (o2.measureText(t).width > room && out[out.length - 1]) out.push(w); else out[out.length - 1] = t; } return out; };
-function thumb(cell, x, y, h, turn) { const w = CW * FINE, k = CH * FINE; o2.save(); o2.translate(x, y); o2.rotate(turn); o2.imageSmoothingEnabled = true; o2.imageSmoothingQuality = 'high'; if (cell >= HEART && cell < DECK_CELL) { o2.beginPath(); o2.arc(0, 0, h * 0.44, 0, 7); o2.clip(); o2.drawImage(artSheet, cell % COLS * w + 15, Math.floor(cell / COLS) * k + 48, 270, 270, -h * 0.45, -h * 0.45, h * 0.9, h * 0.9); } else { o2.fillStyle = '#0004'; o2.fillRect(-h * 0.36 + 3, -h / 2 + 3, h * 0.72, h); o2.beginPath(); o2.roundRect(-h * 0.36, -h / 2, h * 0.72, h, h * 0.045); o2.clip(); o2.drawImage(artSheet, cell % COLS * w, Math.floor(cell / COLS) * k, w, k, -h * 0.36, -h / 2, h * 0.72, h); } o2.restore(); }
+// The small pictures are cut out of the sheet once and kept. Shrinking one straight from the sheet makes the browser shrink the whole sheet
+// with it, for every picture in every frame, and that takes gigabytes.
+const thumbs = new Map(); let thumbsOf = null;
+function thumbOf(cell, x, y, w, k, h) {
+    if (thumbsOf !== artSheet) { thumbsOf = artSheet; thumbs.clear(); } const tall = Math.min(k, Math.round(h * 2 * over.width / W)), key = cell + '/' + tall; let t = thumbs.get(key); if (t) return t; const cut = (a, b) => { const c = document.createElement('canvas'); c.width = a; c.height = b; return [c, c.getContext('2d')]; };
+    const [one, c] = cut(w, k); c.imageSmoothingEnabled = false; c.drawImage(artSheet, x, y, w, k, 0, 0, w, k); const [two, d] = cut(Math.max(1, Math.round(w * tall / k)), Math.max(1, tall)); d.imageSmoothingQuality = 'high'; d.drawImage(one, 0, 0, two.width, two.height); thumbs.set(key, two); return two;
+}
+function thumb(cell, x, y, h, turn) { const w = CW * FINE, k = CH * FINE, l = cell % COLS * w, t = Math.floor(cell / COLS) * k; o2.save(); o2.translate(x, y); o2.rotate(turn); o2.imageSmoothingEnabled = true; if (cell >= HEART && cell < DECK_CELL) { o2.beginPath(); o2.arc(0, 0, h * 0.44, 0, 7); o2.clip(); o2.drawImage(thumbOf(cell, l + 15, t + 48, 270, 270, h * 0.9), -h * 0.45, -h * 0.45, h * 0.9, h * 0.9); } else { o2.fillStyle = '#0004'; o2.fillRect(-h * 0.36 + 3, -h / 2 + 3, h * 0.72, h); o2.beginPath(); o2.roundRect(-h * 0.36, -h / 2, h * 0.72, h, h * 0.045); o2.clip(); o2.drawImage(thumbOf(cell, l, t, w, k, h), -h * 0.36, -h / 2, h * 0.72, h); } o2.restore(); }
 function daresOver(real) {
     moveStamp(real); if (mode !== 'dares') return; const low = dareGrid().snug;
     for (const s of slipSpots()) {
@@ -71,7 +78,7 @@ function daresOver(real) {
 
 // ---------- the backs
 function openBacks() {
-    openBoard(H.BACKS.map((b, i) => { const lock = lockOn('backs', b.id); return { cell: BACK + i, name: b.name, does: 'This is what your cards look like from behind.', id: b.id, lock, note: book.back === b.id ? 'In use' : '' }; }), ['Card backs', 'Dares pay with these. They only change how your cards look.'],
+    openBoard(H.BACKS.map((b, i) => { const lock = lockOn('backs', b.id); return { cell: BACK + i, name: b.name, does: '', id: b.id, lock, note: book.back === b.id ? 'In use' : '' }; }), ['Card backs', 'You win these from dares.'],
         it => buttons(...(it && !it.lock && it.id !== book.back ? [['Use this back', () => { keep(b => { b.back = it.id; }); wearBack(); clay(2); hiss(900, 3600, 0.16, 0.5); buzz(15); openBacks(); }, true]] : []), ['Back', () => openDares(null, true), !(it && !it.lock && it.id !== book.back)]));
 }
 
