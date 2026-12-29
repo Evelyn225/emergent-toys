@@ -102,7 +102,7 @@ function charmRow(dt) {
     g.charms.forEach((id, i) => {
         if (flying.some(f => f.id === id)) return; const [x, y] = charmSpot(i), a = charmGlow[id] = Math.max(0, (charmGlow[id] || 0) - dt * 2.4), s = 32 * (1 + a * 0.6), c = charmCell(id);
         const off = id === 'FEATHER' && g.deck.length > 10 || id === 'HOARD' && g.deck.length < 20 || id === 'INSURE' && g.saved && mode === 'fight' || id === 'ALLIN' && g.hearts > 1 && mode === 'fight' || id === 'LONER' && !g.alone && mode === 'fight' || id === 'GLASS' && !g.fresh && mode === 'fight' || id === 'STOP' && g.next >= 6 && mode === 'fight' || id === 'CROWN' && !g.crowns && mode === 'fight';
-        o2.globalAlpha = off ? 0.35 : 1; if (a > 0) { o2.shadowColor = '#ffce54'; o2.shadowBlur = 22 * a; } o2.save(); o2.beginPath(); o2.arc(x, y, s * 0.49, 0, 7); if (a > 0) o2.fill(); o2.shadowBlur = 0; o2.clip(); o2.drawImage(artSheet, (c % COLS * CW + 20) * FINE, (Math.floor(c / COLS) * CH + 64) * FINE, 360 * FINE, 360 * FINE, x - s / 2, y - s / 2, s, s); o2.restore(); o2.shadowBlur = 0;
+        o2.globalAlpha = off ? 0.35 : 1; if (a > 0) { o2.shadowColor = '#ffce54'; o2.shadowBlur = 22 * a; } o2.save(); o2.beginPath(); o2.arc(x, y, s * 0.49, 0, 7); if (a > 0) o2.fill(); o2.shadowBlur = 0; o2.clip(); o2.drawImage(artOf(c), 20 * FINE, 64 * FINE, 360 * FINE, 360 * FINE, x - s / 2, y - s / 2, s, s); o2.restore(); o2.shadowBlur = 0;
     }); o2.globalAlpha = 1;
 }
 

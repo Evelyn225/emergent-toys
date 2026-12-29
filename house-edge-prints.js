@@ -9,6 +9,6 @@ const print3 = (c, name, x = 0, y = 0) => { const [a, b, w, h, dx, dy] = PRINTS[
 // The render of something once the sheet has arrived, and the painted one until then. paint() keeps more of the shades of a render.
 const solid = (name, painted) => { if (!sheet3.ready || !PRINTS[name]) return painted; const f = c => print3(c, name); f.solid = true; return f; };
 // The page waits for the sheet a little while before it draws the cards. When it is later than that, they are drawn again.
-const printed = sheet3.decode().then(() => { sheet3.ready = true; if (artTex) { gl.deleteTexture(artTex); gl.deleteTexture(maskTex); artTex = texture(drawArt()); maskTex = texture(maskSheet); } roomArt = scene = null; if (mode === 'room') roomArt = drawToys(); }).catch(() => {});
+const printed = sheet3.decode().then(() => { sheet3.ready = true; if (artTex) drawArt(); roomArt = scene = null; if (mode === 'room') roomArt = drawToys(); }).catch(() => {});
 const SHINES = new Set([0, 1, 9, 12, 13, 14, 16, 17, 22]);       // cards with something bright that still goes in front of the render
 const sceneOf = i => { const [a, b, c] = SCENES[i], f = solid(i, b); return [a, f, f.solid && !SHINES.has(i) ? null : c]; };

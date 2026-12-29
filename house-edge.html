@@ -305,35 +305,41 @@
         }
 
         // ---------- the loop
-        // How many pixels are drawn: as many as the screen has, up to about three million. On a computer that still cannot keep up it goes down
-        // a step or two. If that did not help, the pixels were not the problem, and it goes back.
-        // Only fights are timed. They are the slowest to draw, and times from two different screens say nothing about each other. The size
-        // itself changes once the fight is over, since that can take a moment.
-        const PIXELS = 3.2e6; let sharp = 1, gaps = [], trial = null, sharpDone = false, refit = false;
+        // How many pixels are drawn: as many as the screen has, up to about three million. On a computer that cannot keep up it goes down a step
+        // or two, within a few seconds. If a step did not help, the pixels were not the problem, and it goes back. What was found is remembered for
+        // a week, so the next visit starts there and tries nothing twice. A step is only judged by the kind of screen it began on: a fight or
+        // anything else. The size never changes during a fight, since that can take a moment.
+        const PIXELS = 3.2e6, PICTURE = 'house-edge-picture'; let sharp = 1, gaps = [], trial = null, refit = false, timed = '', settle = 0, fixed = {};
+        const kindOf = m => m === 'fight' ? 'fight' : 'rest', screenOf = () => W + 'x' + HH + '@' + (devicePixelRatio || 1);
+        function recallPicture() { let d = null; try { d = JSON.parse(store(() => localStorage.getItem(PICTURE))); } catch (e) {} if (d && d.screen === screenOf() && d.sharp >= 0.3 && d.sharp <= 1 && Date.now() - d.at < 6048e5) { sharp = d.sharp; if (d.enough) fixed.rest = true; } }
         function fitCanvas() { const d = clamp(Math.sqrt(PIXELS / (W * HH)), 1, Math.min(devicePixelRatio || 1, 2)), e = clamp(d * sharp, 1, 1.5), set = (c, k) => { const w = Math.round(W * k), h = Math.round(HH * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }; set(canvas, d * sharp); set(over, e); }
         function keepUp(ms) {
-            if (mode !== 'fight') { gaps = []; if (refit) { refit = false; fitCanvas(); } return; } if (sharpDone || refit) return; if (document.hidden || ms > 250) { gaps = []; return; } if (gaps.push(ms) < 100) return;
-            const mid = gaps.sort((a, b) => a - b)[50]; gaps = []; if (trial) { if (mid > trial.ms * 0.88) { sharp = trial.sharp; sharpDone = refit = true; } trial = null; return; }
-            if (mid < 21) return; if (canvas.width / W * 0.75 < 0.7) { sharpDone = true; return; } trial = { ms: mid, sharp }; sharp *= 0.75; refit = true;
+            const kind = kindOf(mode); if (refit && kind !== 'fight') { refit = false; fitCanvas(); gaps = []; settle = 6; return; } if (timed !== mode) { timed = mode; gaps = []; settle = 6; if (trial && trial.kind === 'rest' && kind === 'fight') trial = null; return; }
+            if (fixed[kind] || refit || trial && trial.kind !== kind) return; if (document.hidden || ms > 400) { gaps = []; return; } if (settle > 0) { settle--; return; } if (gaps.push(ms) < (kind === 'fight' ? 100 : 30)) return;
+            const mid = gaps.sort((a, b) => a - b)[gaps.length >> 1]; gaps = [];
+            if (trial) { if (mid > trial.ms * 0.88) { sharp = trial.sharp; fixed[kind] = refit = true; } store(() => localStorage.setItem(PICTURE, JSON.stringify({ screen: screenOf(), sharp, enough: !!fixed.rest, at: Date.now() }))); trial = null; return; }
+            if (mid < 21) return; if (canvas.width / W * 0.75 < 0.7) { fixed[kind] = true; return; } trial = { ms: mid, sharp, kind }; sharp *= 0.75; refit = true;
         }
         function size() {
             W = innerWidth; HH = innerHeight; fitCanvas(); look();
             if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
+        // For the first second each picture is waited for. The graphics card is still getting ready then, and pictures handed over meanwhile pile
+        // up and hold everything still for as long again.
         // The table moves by exactly as much time as has gone by, in steps no longer than this. With steps of one fixed length, a screen that
         // shows 60 or 144 pictures a second gets one step for some of them and two for others, and everything on it jerks.
-        let last = 0; const STEP = 1 / 90;
+        let last = 0, inking = 0, early = 60; const dot = new Uint8Array(4), STEP = 1 / 90;
         function frame(t) {
-            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); keepUp(t - last); last = t; now += real; if (gl.isContextLost()) return;
+            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); keepUp(t - last - inking); inking = 0; const gap = t - last; last = t; now += real; if (gl.isContextLost()) return;
             slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
             if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { const n = Math.ceil(dt / STEP - 1e-6); for (let i = 0; i < n; i++) g.step(dt / n); }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
-            watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
+            watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); inking = inkSome(gap < 28 ? 4 : 1); if (early > 0) { early--; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); } const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); start(); build(); requestAnimationFrame(frame); });
+        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); W = innerWidth; HH = innerHeight; recallPicture(); start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>
