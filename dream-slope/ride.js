@@ -2,7 +2,7 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { height, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
+import { ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
@@ -20,10 +20,10 @@ const aloft = t => { const f = flume(t); if (f) return f; const r = rail(t); ret
 
 // what things are made of, for running into: half sizes across and through, rounding, height, all times the thing's own size.
 // soft ones get out of the way
-const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .80, 1.05], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], portal: [6.8, 1.1, .1, 7.6], lamp: [0, 0, .16, 5], neon: [.62, .07, .05, 4.5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
+const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .80, 1.05], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], lamp: [0, 0, .16, 5], neon: [.62, .07, .05, 4.5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
 // what gives way when you ride into it, and how much of your speed is left afterwards if you hit it square on
 const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
-const BODY = .32; // you
+const BODY = .32, TALL = 1.7; // you
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
   const c = Math.cos(o.ry || 0), n = Math.sin(o.ry || 0), a = dx * c + dt * n, b = dx * n - dt * c, ex = Math.abs(a) - hx * s, ez = Math.abs(b) - hz * s; let na, nb, d;
@@ -37,12 +37,12 @@ export class Ride {
   log = new Log(); // what you are in the middle of doing, so that it can be named
   constructor(t) {
     Object.assign(this, { assist: true, bail: null, x: centre(t), t, y: 0, v: 14, vy: 0, th: heading(t), dir: heading(t), lean: 0, air: 0, spin: 0, spinV: 0, flip: 0, flipV: 0, askS: 0, askF: 0, spun: 0, flipped: 0, crouch: 0, load: 0, hit: 0, shake: 0, white: 1, dream: 0, grind: 0, grab: 0, held: 0,
-      boost: .35, boosting: 0, score: 0, combo: 0, chain: 0, pending: 0, safe: 0, late: 9, early: 9, armed: 0, face: 0, yaw: 0, wasD: 0, skid: 0, skidV: 0, duck: 0, loose: 0, off: 0, sink: 0, edge: 0, soft: 0, within: 0, stay: 0, knocks: 0, lost: 0, jolt: 0, joltV: 0, backT: 0, backTo: 0, lately: 0, hops: 0, lofted: 0, across: 0, acrossV: 0, tip: 0, flat: 1, rim: 0, edged: 0, again: 0, reach: 0, steer: 0, help: 1, roof: null, beside: 0, by: null, gone: null, tram: null }); // face: half a turn when you are riding backwards. across: where you are across a slide, as an angle round it; tip: how much of that you lean with; rim: the edge of it you are grinding along, -1 or 1
+      boost: .35, boosting: 0, score: 0, combo: 0, chain: 0, pending: 0, safe: 0, late: 9, early: 9, armed: 0, face: 0, yaw: 0, wasD: 0, skid: 0, skidV: 0, duck: 0, loose: 0, off: 0, sink: 0, edge: 0, soft: 0, within: 0, stay: 0, knocks: 0, lost: 0, jolt: 0, joltV: 0, backT: 0, backTo: 0, lately: 0, hops: 0, lofted: 0, across: 0, acrossV: 0, tip: 0, flat: 1, rim: 0, edged: 0, again: 0, reach: 0, steer: 0, help: 1, roof: null, under: null, beside: 0, by: null, gone: null, tram: null }); // face: half a turn when you are riding backwards. across: where you are across a slide, as an angle round it; tip: how much of that you lean with; rim: the edge of it you are grinding along, -1 or 1
     this.y = height(this.x, t); this.on = () => {}; this.lip = 0;
   }
   // input: l r u d jump pop axis boost, each 0..1. auto rides by itself. hits are obstacles, arches things to go through, solids lengths of street
   step(dt, input, { auto = false, clock = 0, hits = [], arches = [], solids = [], mirror = false } = {}) {
-    const S = this, ox = S.x, ot = S.t, oy = S.y; let s = clamp(input.r - input.l + input.axis, -1, 1);
+    const S = this, ox = S.x, ot = S.t, oy = S.y; below(S.under || S.nigh); let s = clamp(input.r - input.l + input.axis, -1, 1);
     if (auto && !S.air) { const w = centre(S.t + 13) + 1.7 * Math.sin(S.t * .052) * smooth(0, 60, S.t); s = clamp((heading(S.t + 7) + Math.atan((w - S.x - (centre(S.t + 13) - centre(S.t))) / 15) - S.th) * 2.6, -1, 1); }
     if (S.face && !S.air) { if (mirror) s = -s; if (auto || input.turn || input.d && !S.wasD) { S.face = 0; S.on('revert'); } } input.turn = 0; S.wasD = input.d; // tap the brakes to swing back round
     { const w = auto ? 11 : 19, d = S.lean - s, q = ((S.leanV || 0) + w * d) * dt, e = Math.exp(-w * dt); S.leanV = (S.leanV - w * q) * e || 0; S.lean = s + (d + q) * e; } /* your weight goes over and arrives; it never starts at once */ S.safe -= dt; S.late += dt; S.early += dt;
@@ -51,6 +51,7 @@ export class Ride {
     S.boosting = damp(S.boosting, !auto && input.boost && S.boost > 0 ? 1 : 0, 8, dt); if (!auto && input.boost && S.boost > 0) S.boost = Math.max(0, S.boost - dt * .22);
     S.beside -= dt; if (!S.way) S.rim = S.reach = 0; if (S.way) this.onWay(dt, input, s, auto); else if (S.roof) this.onRoof(dt, input, s); else if (S.grind) this.onRail(dt, input, auto); else if (S.air) this.inAir(dt, input, s, auto); else this.onSnow(dt, input, s, auto);
     if (S.tram?.line && !S.roof && !S.way && !S.grind && !S.dream) this.train(dt, s); else S.by = null;
+    if (!S.dream && !S.way) this.tunnel(ox, ot, s, dt); else if (S.under || S.nigh) below(S.under = S.nigh = null);
     S.loose -= dt; { const to = !auto && input.d && !S.air && !S.grind && !S.way && !S.roof ? 1 : 0; S.skidV += ((to - S.skid) * 150 - S.skidV * 18) * dt; S.skid = clamp(S.skid + S.skidV * dt, 0, 1.12); } // brakes: the board goes across the hill
     { const q = (S.joltV + 3.6 * S.jolt) * dt, e = Math.exp(-3.6 * dt); S.joltV = (S.joltV - 3.6 * q) * e; S.jolt = (S.jolt + q) * e; }
     S.hit = damp(S.hit, 0, 5, dt); if (!S.air) S.spun = damp(S.spun, S.face, 7, dt); S.flipped = damp(S.flipped, 0, 9, dt); S.shake = damp(S.shake, 0, 6, dt);
@@ -107,6 +108,21 @@ export class Ride {
     const S = this, n = nave(S.t); if (!n || S.t < n.from - 40) { S.round = 0; return; } const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
     const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), hit = (x, t, deep) => { this.strike(x * c + t * s, -x * s + t * c, deep, 'wall'); if (!S.air) S.y = height(S.x, S.t); };
     if (e < 0) { const lim = WALL - e * .8 - BODY - .2; /* the slant of the doorway leads you in. If you are making for the outside, or are nearer to it, the front turns you that way instead */ if (a > lim && a < 27 + BODY) { if (a > 19 || a > 12 && (S.dir - h) * sg > .12) { S.round = 1; } else if (a < 13) S.round = 0; if (S.round) hit(sg * .8, -.6, Math.min(.35, (27 + BODY - a) * .8)); else hit(-sg * .78, -.62, Math.min(1.2, (a - lim) * .8)); } } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
+  }
+  // The railway's tunnels. You can only come in at the upper end of one. Inside there is a wall each side of you and an arch overhead, and on the left,
+  // for a bit, no wall, where the train's own way comes in or goes off: that is not for you, and you are kept from following it
+  tunnel(ox, ot, s, dt) {
+    const S = this, n = tram(S.t), up = n && S.t < n.near, in_ = n && (up ? n.up : n.to), at = n && S.t > in_ && S.t < (up ? n.from : n.down), c = n && centre(S.t) - aside(n, S.t), L = n && c - S.x; // L: how far to the left of the middle of it
+    if (!at) { const nigh = n && S.t > in_ - 40 && S.t <= in_ && Math.abs(L) < WIDE + 1.4 && S.y < hill(c, S.t) + 9 ? n : null; if (S.under) S.on('tunnel', false); S.under = null; S.nigh = nigh; below(nigh); if (nigh && S.assist && !S.air && !S.roof && Math.abs(s) < .3) S.x += clamp(L, -2, 2) * .5 * dt;
+      const q = n && S.assist && !S.roof && !S.over_t ? in_ - S.t : 0; if (q > 4 && q < 70 && Math.abs(L) < 6 + q * .15) { const to = centre(in_) - aside(n, in_) - S.x; if (s * to > -.3 * Math.abs(to)) S.th = S.dir += clamp(Math.atan(to / q) - S.dir, -.25, .25) * 3 * dt; } return; } // on the way to one, and not steering away from it, you come round to it, in the air too
+    S.nigh = null; const y = hill(c, S.t), sep = siding(n, S.t) - aside(n, S.t), lim = WIDE - BODY - .15, a = Math.atan((centre(S.t + 1) - aside(n, S.t + 1) - centre(S.t - 1) + aside(n, S.t - 1)) / 2), cs = Math.cos(a), sn = Math.sin(a), hit = (sg, deep) => { this.strike(sg * cs, -sg * sn, deep * cs, 'wall'); if (!S.air) S.y = hill(S.x, S.t); };
+    if (!S.under) {
+      if (ot > in_ || Math.abs(L) > 9 || S.y > y + 13.2) { below(null); return; } // over the top of it, or round the side
+      if (Math.abs(L) > WIDE + 1.2 || S.y > y + vault(L) + .6) { below(null); this.strike(-Math.sign(L) * .3, -.95, S.t - in_ + .1, 'wall'); if (!S.air) S.y = hill(S.x, S.t); return; } // the front of it
+      if (Math.abs(L) > lim) S.x = c - Math.sign(L) * lim; S.under = n; S.on('tunnel', true); }
+    below(n); if (Math.abs(L) > 24) { below(S.under = null); return; } // you have been put somewhere else
+    if (!S.roof) { if (L > lim + clamp(5.8 - sep, 0, Math.max(0, sep))) hit(1, L - lim - clamp(5.8 - sep, 0, Math.max(0, sep))); else if (-L > lim) hit(-1, -L - lim); if (S.assist && !S.air && Math.abs(s) < .3) S.th += (a + clamp(L, -2, 2) * .02 - S.th) * (1 - Math.exp(-2.2 * dt)); }
+    const top = y + Math.max(vault(Math.min(Math.abs(c - S.x), lim)), Math.abs(c - S.x - sep) < lim ? vault(c - S.x - sep) : 0) - TALL; if (S.y > top) { S.y = top; if (S.vy > -.25 * S.v) { S.vy = Math.min(S.vy, -.25 * S.v - .5); } } // mind your head
   }
   // held in one place, in a pocket of rocks or inside a wall, or not getting anywhere for being hit: you are thrown clear, a bit harder each time. Only if that keeps failing is there a blink, and you are just past it
   held_(dt, brake) {
@@ -241,7 +257,7 @@ export class Ride {
   train(dt, s) {
     const S = this, T = S.tram; let { u, l, q } = T.find(S); const a = Math.abs(l), was = S.by; S.by = null; if (u < -14 || u > LONG_ + 3 || a > 5) return; let h = top(u), up = S.y - q.y - h;
     if (!S.air && S.assist && S.beside <= 0 && u < 3 && a < 4 && S.lean * l <= .1 + .2 * a) { S.x -= l * 1.6 * dt; S.th += clamp(q.a - l * .08 - S.th, -.3, .3) * 3 * dt; } // near the foot of the ramp, and not steering away: a little help on to it
-    if (S.air && S.over_t && Math.abs(s) < .6) { S.x -= l * 3 * dt; S.dir += (q.a - S.dir) * (1 - Math.exp(-6 * dt)); S.th = S.dir; } // in the air from one roof to the next you stay over the train, unless you steer off it
+    if (S.air && S.over_t && Math.abs(s) < .6 && S.t < T.line.to + FORK - 24) { S.x -= l * 3 * dt; S.dir += (q.a - S.dir) * (1 - Math.exp(-6 * dt)); S.th = S.dir; } // in the air from one roof to the next you stay over the train, unless you steer off it
     S.by = { u, l, h, up }; if (u < 0 || u > LONG_ || S.y < q.y - 3) return; const high = was && was.up > -.05, stood = a < HALF + (S.beside > 0 ? 0 : .25);
     if (high && was.u >= 0 && Math.abs(was.l) < HALF + .25 && h > was.h + .5 && up < -STEP) { u = was.u + .02; h = was.h; S.t = T.place(u); S.v = Math.max(S.v, T.v); up = S.y - q.y - h; S.by = { u, l, h, up }; } // the end wall of the coach behind, coming up on you over the open car
     const over = high && h < was.h + .5, foot = u < 3, step = foot ? 1.6 : u < 9 && !S.air ? .7 : STEP, on = stood && up <= .05 && (over ? up < 0 || up < was.up : S.beside <= 0 && up > -step && (foot || S.vy - q.g * S.v < 1.5)); // from above, always. From beside it, only as high as you could step, or at the foot of the ramp
@@ -257,8 +273,8 @@ export class Ride {
     S.x += Math.sin(S.dir) * S.v * dt; S.t += Math.cos(S.dir) * S.v * dt; ({ u, l, q } = T.find(S)); let h = top(u); if (h > was + .5) { S.t = T.place(past); S.v = T.v; u = past; h = was; } // back against the end wall of a coach: it doesn't lift you on to its roof
     const go = Math.sign(l), edge = HALF - .1, off = (up, turn, why) => { S.roof = null; S.beside = 1.1; const v = q.g * S.v; this.leave(0); S.vy = v + up; S.dir = S.th = clamp(S.dir + turn, -1.4, 1.4); S.keep = 0; S.over_t = S.assist && !turn ? 1 : 0; S.rode = 1; S.air = .001; S.by = { u, l, h: top(u), up: S.y - q.y - top(u) }; if (why) S.on(why); };
     if (S.assist && Math.abs(l) > edge && s * go < .5) { S.x -= (l - go * edge) / Math.cos(q.a); l = go * edge; S.dir = S.th = q.a; }
-    R.off = Math.abs(l) >= edge && s * go > .5 ? R.off + dt : 0; if (Math.abs(l) > HALF + .2 && (!S.assist || R.off > .16)) { S.y = q.y + h; off(2.2, go * .16); return; }
-    if (S.t > T.line.far + 26 && T.line.far) { S.y = q.y + h; off(5, .24, 'alight'); return; } // there is a tunnel coming, and that is as far as it takes you
+    R.off = Math.abs(l) >= edge && s * go > .5 ? R.off + dt : 0; if (Math.abs(l) > HALF + .2 && (!S.assist || R.off > .16 || Math.abs(l) > HALF + .8)) { S.y = q.y + h; off(2.2, go * .16); return; }
+    if (S.t > T.line.to + FORK - 8) { S.y = q.y + h; off(6, .05, 'alight'); S.over_t = 0; return; } // here it goes off to the left, in the dark, and you go straight on
     if (u > LONG_ || u < -.5) { S.y = q.y + was; off(1.5, .12); return; }
     if (S.early < .16) { S.y = q.y + Math.max(was, h); const n = 4.4 + S.popLoad * 4.2 + clamp(R.climb || 0, 0, 9), side = Math.abs(s) > .6 ? Math.sign(s) * .2 : 0; off(n, side); if (!side) S.beside = .25; return; }
     if (h < was - .5) { S.y = q.y + was; off(Math.max(0, Math.min(7, (R.climb || 0))) + .8, 0); S.beside = .12; return; } // off the end of a roof, or off a ramp
