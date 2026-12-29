@@ -341,6 +341,32 @@ test('the mountain with houses in it stays far away, clear of the run, and turns
   try { for (const seed of [0, 1, 2, 3]) { P.reseed(seed); let n = 0; const p = Object.create(Peak.prototype); for (let i = 0; i < 12; i++) { const o = p.find(i); if (!o) continue; n++; assert.ok(Math.abs(o.x - P.centre(o.t)) - wide > 180, 'far from the run'); } assert.ok(n > 2 && n < 11, `${n} in 35 km`); } } finally { P.reseed(0); }
 });
 
+// enough of a web audio context to see what is joined to what
+function plugs() {
+  const made = [], param = v => ({ value: v, setTargetAtTime(q) { this.value = q; }, setValueAtTime(q) { this.value = q; }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const node = kind => () => { const n = { kind, to: new Set(), connect(o) { if (o.to) { n.to.add(o); return o; } }, disconnect() { n.to.clear(); }, start() {}, stop() {} }; for (const p of ['gain', 'frequency', 'Q', 'pan', 'detune', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[p] = param(1); made.push(n); return n; };
+  const ac = { currentTime: 1, sampleRate: 800, state: 'running', destination: { to: new Set(), kind: 'ears' }, resume() {}, suspend() {}, createBuffer(c, n) { const d = Array.from({ length: c }, () => new Float32Array(n)); return { getChannelData: i => d[i] }; } };
+  for (const [k, of] of [['Gain', 'gain'], ['BiquadFilter', 'filter'], ['BufferSource', 'source'], ['Oscillator', 'source'], ['StereoPanner', 'pan'], ['Convolver', 'echo'], ['DynamicsCompressor', 'squeeze'], ['WaveShaper', 'drive']]) ac['create' + k] = node(of);
+  return { ac, made };
+}
+
+test('every sound in it answers to one volume slider, the right one, echoes and all', async t => {
+  globalThis.window = {}; globalThis.document = { hidden: false, hasFocus: () => true }; t.after(() => { delete globalThis.window; delete globalThis.document; });
+  const { Sound } = await load('audio.js'), { ac, made } = plugs(), s = new Sound(), of = new Map(); s.level('effects', .5); s.start(ac); for (const k in s.knobs) for (const g of s.knobs[k]) { of.set(g, k); assert.equal(g.gain.value, k === 'effects' ? .5 : 1, 'a level set before there was any sound'); }
+  const routes = (n, by = []) => { if (of.has(n)) by = [...by, of.get(n)]; return n === ac.destination ? [by] : [...n.to].flatMap(q => routes(q, by)); };
+  const heard = (what, want, go) => { const from = made.length; go(); let n = 0; for (const q of made.slice(from)) if (q.kind === 'source') for (const r of routes(q)) { n++; assert.deepEqual(r, [want], `${what} went through ${r.join(' and ') || 'neither'}`); } assert.ok(n, `${what} made no sound`); };
+  { const n = { effects: 0, music: 0 }; for (const q of made) if (q.kind === 'source') for (const r of routes(q)) { assert.equal(r.length, 1); n[r[0]]++; } assert.ok(n.effects > 8 && n.music > 20, JSON.stringify(n)); }
+  heard('the music', 'music', () => { for (let i = 0; i < 64; i++) s.play(1, .9, 0); }); heard('the organ at the fair', 'music', () => s.organ({ near: 1, side: 0 }));
+  for (const [what, ...a] of [['note', 2], ['trick', 3, 2, .1], ['sour'], ['arrive'], ['toot'], ['whistle', 1], ['shift', true], ['smash', 'pine', 1], ['smash', 'rock', 1], ['smash', 'neon', 1], ['smash', 'who', 1], ['thump', 1], ['land', 9, true], ['stomp', 1], ['pop', 1], ['swish'], ['clank'], ['tap', 1], ...['clack', 'spin', 'ring', 'slosh', 'pop', 'shine', 'glug', 'moo', 'flap', 'rustle', 'tick', 'tap', 'strike', 'fwip', 'fan', 'whoosh', 'shake'].map(k => ['touch', k])]) heard(a.length ? `${what} ${a[0]}` : what, 'effects', () => s[what](...a));
+  // riding, stopping and muting all leave the sliders where they were put
+  s.level('music', .25); s.level('effects', .64); s.tick({ speed: 30, lean: .4, air: 1, zone: 2, boost: 1 }); s.rest(true); s.mute(true); s.mute(false); s.rest(false); clearTimeout(s.sleep); for (const [g, k] of of) assert.equal(g.gain.value, k === 'music' ? .25 : .64);
+});
+
+test('the volume sliders are in the pause menu, with the effects a little down to begin with', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), at = id => +page.match(new RegExp(`<input id="${id}" type="range" min="0" max="100"[^>]* value="(\\d+)"`))[1];
+  assert.equal(at('music'), 100); assert.ok(at('effects') >= 70 && at('effects') < 95, `effects start at ${at('effects')}`);
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));
