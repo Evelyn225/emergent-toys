@@ -3,7 +3,7 @@ import * as THREE from './three.module.min.js';
 
 export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
-  uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
+  uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uGlowR: { value: [1, 1, 1, 1] }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
   uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uKow: { value: 0 }, uSigns: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
@@ -277,7 +277,7 @@ attribute vec4 trail;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
 #endif`,
   fragmentShader: /* glsl */`${LIGHT}
-${DEEP}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
+${DEEP}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform float uGlowR[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 uniform vec2 uShow;
 void main() {
@@ -337,7 +337,7 @@ void main() {
     c = mix(c, rc, rk);
   }
   if (uStreet.z > 0.) { float t = uStreet.x - vP.z, u = 9.4 - abs(vT.x), o = u * .5; if (t > 0. && t < uStreet.y && u > 0.) { vec4 w = texelFetch(uStreetMap, ivec2(int(t / 8.), vT.x > 0. ? 1 : 0), 0); float x = abs(fract(t / 8.) - w.a) * 8.; c += alb * w.rgb * uStreet.z * smoothstep(.7, 1.25, o) * smoothstep(3.3, 2.6, o) * smoothstep(1.25 + .05 * u, .65, x) * exp(-u * .20) * (.7 + .6 * b.r) * 6.; } } // out of the windows
-  if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 9. / (3.6 + q); } // neon and lamps on the snow
+  if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 9. * uGlowR[i] / (3.6 * uGlowR[i] + q); } // neon and lamps on the snow. uGlowR: how wide
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
@@ -496,8 +496,8 @@ export const shaftMaterial = () => new THREE.ShaderMaterial({ uniforms: U, trans
 
 // light you can see the shape of, under a lamp
 export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-  vertexShader: `varying vec3 vW, vN; varying float vD, vFar; void main() { vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
-  fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4(vec3(1., .74, .40) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
+  vertexShader: `varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { vCold = instanceMatrix[2][3]; /* nought for a lamp; for a stadium light, how much of it there is */ vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
+  fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 20 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,

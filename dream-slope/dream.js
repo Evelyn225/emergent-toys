@@ -75,7 +75,7 @@ export class Dream {
   free(points) {
     if (!this.park) return true; const rows = new Map(); for (const p of points) { const k = Math.floor(p[2] / CELL); rows.has(k) ? rows.get(k).push(p) : rows.set(k, [p]); }
     for (const [k, l] of rows) { const there = []; for (let q = k - 1; q <= k + 1; q++) for (const [o, shape] of [[this.park.known.get('pool' + q), PARK], [this.crescents.known.get(q), MOSS], [this.mills.known.get(q), MILL], [this.fairs.known.get(q), FAIR]]) if (o) there.push(...put(shape, o));
-      for (const w of this.ways.near((k + .5) * CELL, CELL)) { for (let i = 0; i < w.P.length; i += 2) there.push([w.P[i][0], w.P[i][1] + 1, w.P[i][2], 4]); for (let i = 0; i < w.feed.length; i += 2) there.push([...w.feed[i], 2]); }
+      for (const o of this.lifts?.known.values() || []) if (o && o.t0 < (k + 2) * CELL && o.t1 > (k - 1) * CELL) there.push(...this.lifts.room(o)); for (const w of this.ways.near((k + .5) * CELL, CELL)) { for (let i = 0; i < w.P.length; i += 2) there.push([w.P[i][0], w.P[i][1] + 1, w.P[i][2], 4]); for (let i = 0; i < w.feed.length; i += 2) there.push([...w.feed[i], 2]); }
       if (l.some(([x, y, t, r]) => there.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - t) ** 2 < (p[3] + r) ** 2)) || !this.park.clear(l, k)) return false; } return true;
   }
   height(k, t, age) { return base(t) + k.low + (k.up - k.low) * smooth(0, 13, age); } // of one of the giants, coming up out of the mist
