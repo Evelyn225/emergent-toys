@@ -312,7 +312,7 @@ async function start() {
   }
   const look_ = () => { chase = !chase; fresh = true; settle = 20; $('view-mode').lastElementChild.textContent = chase ? 'third person' : 'first person'; }; $('view-mode').onclick = look_; if (Q.get('view') === 'chase') look_();
   // ---- stopping the clock
-  const move = d => { const l = [...menu.querySelectorAll('button, input')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('input')) { const was = b.value; if (d > 0) b.stepUp(); else b.stepDown(); if (b.value !== was) b.dispatchEvent(new Event('input')); } else if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
+  const move = d => { const l = [...menu.querySelectorAll('button, input')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('input')) { const was = b.value; if (d > 0) b.stepUp(); else b.stepDown(); if (b.value !== was) for (const e of ['input', 'change']) b.dispatchEvent(new Event(e)); } else if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
   const menu = $('pause'), clear = () => { input.l = input.r = input.u = input.d = input.jump = input.axis = input.pitch = input.boost = input.pop = 0; fingers.clear(); };
   function pause() { if (menu.open) return; clear(); drag = false; if (locked) { locked = false; document.exitPointerLock(); } menu.showModal(); $('resume').focus({ focusVisible: true }); document.body.classList.add('paused'); sound.rest(true); }
   menu.addEventListener('close', () => { document.body.classList.remove('paused'); clear(); sound.rest(false); if (started) input.at = clock; fresh = true; tilt.settle(); });
@@ -323,7 +323,9 @@ async function start() {
   for (const which of ['effects', 'music']) {
     const s = $(which), LOUD = `dream-slope-${which}`, set = () => { s.style.setProperty('--at', s.value / 100); s.nextElementSibling.textContent = s.value; sound.level(which, (s.value / 100) ** 2); };
     try { const v = parseFloat(localStorage.getItem(LOUD)); if (v >= 0 && v <= 100) s.value = v; } catch { /* as it comes */ } set();
-    s.oninput = () => { if (muted && +s.value) mute(); sound.start(); set(); if (which === 'effects') sound.tap(1); try { localStorage.setItem(LOUD, s.value); } catch { /* it just won't be remembered */ } };
+    let from = s.value; s.oninput = () => { sound.start(); set(); if (which === 'effects') sound.tap(1); };
+    s.onchange = () => { if (s.value === from) return; from = s.value; if (muted && +from) mute(); try { localStorage.setItem(LOUD, from); } catch { /* it just won't be remembered */ } };
+    s.onpointercancel = () => { s.value = from; set(); }; // the finger was only scrolling the menu
   }
   $('sound').onclick = mute; $('detail').onclick = e => { auto = false; level = (level + (e.detail === -1 ? 3 : 1)) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').lastElementChild.textContent = ['low', 'medium', 'high', 'highest'][level]; settle = 20; }; label();
   $('skip').onclick = e => { document.body.classList.add('skipped'); e.currentTarget.blur(); wake(); hello = 0; words.drop('card'); }; // straight to the riding: no keys, no name board
