@@ -124,7 +124,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       assert.ok(await page.locator('#pockets button >> nth=0').isDisabled(), 'sold');
       // In the deck, a card can be polished or cut out.
       await page.evaluate(() => { g.deck = [0, 1, 2, 3, 4, 5, 6, 7].map(k => g.make(k)); });
-      await page.click('#do button:has-text("Deck ")');
+      await page.click('#do button:text-is("See your deck")');
       await page.click('#pockets button:has-text("") >> nth=-1'); await page.click('#do button:has-text("Upgrade to ")');
       assert.ok(await page.evaluate(() => g.chips < 400));
       await page.click('#do button:text-is("Back")'); await page.click('#do button:has-text("Remove a card")');
@@ -166,7 +166,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#pockets button[aria-label^="Short deck"]'); assert.match(await page.textContent('#say'), /Opens at level 12/); assert.strictEqual(await page.locator('#do button').count(), 1);
       await page.click('#pockets button[aria-label^="Cold deck"]'); await page.click('#do button:text-is("Use the Cold deck")'); assert.strictEqual(await page.getAttribute('[data-spot=deck]', 'aria-label'), 'Cold deck'); await page.click('#do button:text-is("Play")'); assert.deepStrictEqual(await page.evaluate(() => [g.start, book.deck, mode, pack.id]), ['COLD', 'COLD', 'pack', 'COLD']);
       // Three the same in the deck make one.
-      await page.evaluate(() => { g.deck = [0, 0, 0, 1, 2, 3, 4].map(k => g.make(k)); g.wave = 3; g.stock(); shop(); }); await page.click('#do button:text-is("Deck 7, merge")'); await page.click('#pockets button[aria-label="Slice, can be merged"] >> nth=0'); await page.click('#do button:text-is("Merge three into one foil")'); await page.waitForFunction(() => !melt && document.querySelectorAll('#do button').length); assert.deepStrictEqual(await page.evaluate(() => [g.deck.length, g.deck.filter(c => c.kind === 0).map(c => c.finish)]), [5, [1]]); await page.evaluate(() => { dropRun(); begin(); });
+      await page.evaluate(() => { g.deck = [0, 0, 0, 1, 2, 3, 4].map(k => g.make(k)); g.wave = 3; g.stock(); shop(); }); await page.click('#do button.price:text-is("See your deck")'); await page.click('#pockets button[aria-label="Slice, can be merged"] >> nth=0'); await page.click('#do button:text-is("Merge three into one foil")'); await page.waitForFunction(() => !melt && document.querySelectorAll('#do button').length); assert.deepStrictEqual(await page.evaluate(() => [g.deck.length, g.deck.filter(c => c.kind === 0).map(c => c.finish)]), [5, [1]]); await page.evaluate(() => { dropRun(); begin(); });
       // Music: one tune all the way through, only brighter or darker. The note button turns it off before it turns the sounds off.
       await page.waitForSelector('#credit', { state: 'visible' }); const music = () => page.evaluate(() => [quiet, muted, player.paused]); await page.waitForFunction(() => tune === 0 && !player.paused && player.currentTime > 0 && loud > 0.5);
       await page.evaluate(() => { g.wave = 4; mode = 'fight'; }); await page.waitForFunction(() => tuneTone.frequency.value > 2400); assert.deepStrictEqual(await page.evaluate(() => { g.wave = 5; const n = bright(); dropRun(); begin(); return [n, tune]; }), [650, 0]);
