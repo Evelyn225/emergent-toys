@@ -10,8 +10,8 @@ const spots9 = new Map();       // the pictures, already on the graphics card
 let hungAt = '', cameFrom = '', arrive = 1, placeVao = null;
 
 // ---------- showing one
-SRC.place = [`in vec2 at; uniform vec2 fit; uniform float zoom, up; out vec2 uv, s; void main(){ s = at; uv = ((at - 0.5) * vec2(1.0, up) / zoom + 0.5) * fit; gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }`,
-    `in vec2 uv, s; uniform sampler2D art; uniform vec3 lamp; uniform float alpha, time; out vec4 o; void main(){ vec3 c = texture(art, uv).rgb; vec2 d = (s - lamp.xy) * vec2(lamp.z, 1.0); float f = 0.035 * sin(time * 1.7) + 0.02 * sin(time * 7.3) * step(0.93, sin(time * 0.61)); c *= 1.0 + f * smoothstep(0.9, 0.0, length(d)); o = vec4(c, 1.0) * alpha; }`];
+SRC.place = [`in vec2 at; uniform vec2 fit; uniform float zoom, up, time; out vec2 uv, s; flat out float f; void main(){ s = at; f = 0.035 * sin(time * 1.7) + 0.02 * sin(time * 7.3) * step(0.93, sin(time * 0.61)); uv = ((at - 0.5) * vec2(1.0, up) / zoom + 0.5) * fit; gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }`,
+    `in vec2 uv, s; flat in float f; uniform sampler2D art; uniform vec3 lamp; uniform float alpha; out vec4 o; void main(){ vec3 c = texture(art, uv).rgb; vec2 d = (s - lamp.xy) * vec2(lamp.z, 1.0); c *= 1.0 + f * smoothstep(0.9, 0.0, length(d)); o = vec4(c, 1.0) * alpha; }`];
 function placeTex(name) {
     // The rack and the boards are built round what is on them, so they are painted again when that moves.
     const at = name === 'rack' ? rackRows().map(r => Math.round(r.y) + '/' + Math.round(r.h)).join() : name === 'den' ? book.perks.length : '', key = [name, W, HH, at].join(); let t = spots9.get(key); if (t) return t;
@@ -57,7 +57,8 @@ const MATS = {wall: [0, 0, 840, 480], felt: [841, 0, 480, 480], cork: [1322, 0, 
 const BITS = {posts: [0, 0, 70, 480], saw: [71, 0, 66, 150], pilea: [138, 0, 110, 150], pileb: [249, 0, 110, 150], hammer: [360, 0, 60, 140], bars: [0, 481, 840, 100], pad: [0, 582, 72, 88], pliers: [73, 582, 40, 84], bowl: [114, 582, 80, 80], stockb: [195, 582, 150, 76], stocka: [346, 582, 150, 70], open: [497, 582, 96, 66], mug: [594, 582, 70, 60], cassette: [665, 582, 72, 54], snapa: [738, 582, 40, 46], snapb: [779, 582, 40, 46], dice: [820, 582, 60, 44], tape: [0, 671, 44, 44], tin: [45, 671, 42, 42], note1: [88, 671, 40, 36], note2: [129, 671, 40, 36], note3: [170, 671, 40, 36], ring: [211, 671, 34, 26], pencil: [246, 671, 80, 24], capr: [327, 671, 24, 24], capt: [352, 671, 24, 24], capy: [377, 671, 24, 24], ruler: [402, 671, 126, 20], pinr: [529, 671, 16, 16], pinb: [546, 671, 16, 16], piny: [563, 671, 16, 16]};
 const SHOT = { w: {room: [28, 216, 107, 184], dares: [141, 216, 128, 86], today: [274, 254, 40, 50], binder: [321, 240, 122, 61], tree: [473, 215, 132, 88], table: [402, 585, 0], bulb: [380, 189], chips: [[500, 240], [499, 276], [528, 240], [527, 276], [556, 240], [555, 276], [585, 240], [583, 276]], cal: [275, 256, 38, 46], cr: [8]},
     p: {room: [49, 323, 72, 158], dares: [54, 214, 107, 76], today: [182, 226, 35, 48], binder: [129, 309, 107, 58], tree: [239, 214, 107, 76], table: [476, 373, 0], bulb: [200, 181], chips: [[260, 235], [260, 266], [282, 235], [282, 266], [304, 235], [304, 266], [326, 235], [326, 266]], cal: [183, 229, 33, 42], cr: [7]} };         // where things ended up in the picture
-const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
+// The shopkeeper is got ready a little at a time once the picture is in, so that no one frame waits for it.
+const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); if (name === 'keeper') [() => readHeads(i), ...[-0.5, 0, 0.5].flatMap(v => ['ahead', 'left', 'right'].map(k => () => bentHead(k, v, v)))].forEach((f, n) => setTimeout(f, n * 30)); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
 const shape9 = () => W > HH * 0.95 ? 'w' : 'p', NEEDS = { den: () => ['den-' + shape9(), 'loose-' + shape9()], far: () => ['far-' + shape9()] };
 // Lay a material over an area. Every other piece is turned over, so the edges meet.
 function lay(c, name, x, y, w, h, flip = true) {
@@ -89,11 +90,13 @@ const SPOT = {
     rack(c, w, h, u, cx) {
         lay(c, 'wall', 0, 0, w, h); const rows = rackRows(), l = Math.round(Math.max(11, Math.min(...rows.map(r => r.l)) / u - 6)), r = Math.round(Math.min(w - 11, Math.max(...rows.map(k => k.r)) / u + 6)), top = Math.round(rackTop() / u);
         c.fillStyle = '#0c060450'; c.fillRect(0, 46 / u + 20, w, 5); across(c, 'pipe', 0, 46 / u + 8, w); if (l > 90) { bit(c, 'pilea', l - 58, h - 66); bit(c, 'pileb', r + 58, h - 66); }
-        dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lay2 = () => { down(c, 'steel', l - 9, top - 4, h); down(c, 'steel', r - 6, top - 4, h); }, lit = [];
-        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 12, y, r - l + 24); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
+        dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lit = [];
+        // The boards stop inside the posts, and the posts stand a little proud of the top board, with a plastic cap on each.
+        const post = x => { down(c, 'steel', x, top - 13, h); c.fillStyle = INK; c.fillRect(x - 1, top - 17, 17, 6); c.fillStyle = '#4a4640'; c.fillRect(x, top - 16, 15, 4); c.fillStyle = '#7d776c'; c.fillRect(x, top - 16, 15, 1); }, bolt = (x, y) => { c.fillStyle = INK; c.fillRect(x + 5, y + 5, 5, 5); c.fillStyle = '#c9c2a4'; c.fillRect(x + 6, y + 6, 3, 3); c.fillStyle = '#fff6d8'; c.fillRect(x + 6, y + 6, 1, 1); }, boards = [];
+        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
         // Below what is for sale: shelves of what is not.
         const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { for (let x = mid - 78 - (n % 2) * 40, i = n; x > l - 60; x -= 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); for (let x = mid + 80 - (n % 2) * 40, i = n + 1; x < r + 60; x += 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
-        c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } lay2();
+        c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } for (const x of [l - 9, r - 6]) { post(x); for (const y of boards) bolt(x, y); }
         const roof = 46 / u + 24; if (w > 420 && top - roof > 62) { const x = Math.min(w - 62, r - 58), y = Math.round(roof + 30); bit(c, 'open', x, y); lit.push([x, y]); }
         lamplight(c, w, h, cx, h * 0.4, Math.min(w, h) * 0.62, 0.9, true);
         for (const [x, y] of lit) { c.save(); c.globalCompositeOperation = 'lighter'; const f = c.createRadialGradient(x, y, 4, x, y, 90); f.addColorStop(0, '#ff4a7a50'); f.addColorStop(1, '#ff4a7a00'); c.fillStyle = f; c.fillRect(x - 90, y - 90, 180, 180); c.restore(); bit(c, 'open', x, y); }
@@ -154,7 +157,7 @@ function denSpots() {
     });
 }
 const denCard = () => { const z = denPlan(); return Math.min((z.foot - z.table[0]) * z.u * (z.wide ? 1.45 : 1), z.wide ? 190 : 130); }, onTable = () => { const z = denPlan(); return (z.wide ? z.table[0] - (running() ? 14 : 0) : mix(z.table[0], z.foot, running() ? 0 : 0.3)) * z.u; };
-function nextTable() { tableAt = g.table % book.table + 1; newRun(); size(); lobby(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); clay(1, 0.8); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }
+function nextTable() { tableAt = g.table % book.table + 1; newRun(); size(); lobby(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); clay(1, 0.8); say('Table ' + g.table, g.table === 1 ? 'The standard rules.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' All the earlier rules apply too.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }
 function layDen() { toy9.over = ''; denFoot = $('do').getBoundingClientRect().top || 1e9; const sign = $('say').getBoundingClientRect(), foot = Math.min(denPlan().foot * grid(), denFoot); $('pockets').replaceChildren(...denSpots().map(s => { const b = document.createElement('button'), w = Math.max(44, s.w), x = clamp(s.x + s.w / 2 - w / 2, 0, W - w), over = x < sign.right && x + w > sign.left, top = over ? Math.max(s.y, Math.min(sign.bottom + 2, s.y + s.h - 32)) : s.y; b.style.cssText = `left:${x}px;top:${top}px;width:${w}px;height:${Math.max(44, Math.min(foot, s.y + s.h + 12) - top)}px`; b.dataset.spot = s.id; b.setAttribute('aria-label', s.text); b.addEventListener('click', () => { wake(); knock(s.id); s.act(); }); return b; })); const main = [...$('pockets').children]; $('pockets').prepend(...propButtons(main.map(b => Object.assign(b.getBoundingClientRect(), { spot: b.dataset.spot })))); }
 // Each thing sounds like what it is.
 const knock = id => { buzz(10); if (id === 'room') { tone(150, 95, 0.09, 0.5); tone(720, 420, 0.22, 0.05, 'sawtooth', 0.05); } else if (id === 'dares') { hiss(2600, 1400, 0.05, 0.6, 2); hiss(3800, 2200, 0.05, 0.4, 2, 'bandpass', 0.05); } else if (id === 'tree') { tone(330, 250, 0.06, 0.4, 'square'); clay(1, 0.8); } else if (id === 'binder') { tone(130, 80, 0.08, 0.5); hiss(900, 2800, 0.14, 0.4); } else if (id === 'today') hiss(1400, 5200, 0.16, 0.7, 1.5); else clay(2, 0.9); };
@@ -174,18 +177,53 @@ function denOver() {
 }
 
 // ---------- who runs the store
-let keeper = { mood: 0, blink: 2, look: [0, 0], talk: 0, reach: 0 }, paying = [];
-const QUIPS = ['No refunds. No receipts either.', 'My mother lives upstairs. Keep it down.', 'All of it is new. Some of it is new to you.', 'Touch the shelf and you have bought the shelf.', 'I had a bigger place once. It had a window.', 'The dice were here when I moved in.', 'You look like somebody who needs a hat.', 'Cash only. Chips are cash.', 'I am not a rat. People ask.', 'Tell nobody about the shelf.'];
-let quipAt = Math.floor(Math.random() * QUIPS.length); const quip = () => book.runs < 2 ? 'Tap something to see what it does.' : QUIPS[quipAt++ % QUIPS.length];
-const keeperAt = () => { const low = HH < 480, u = grid(), y = rackTop() - 4; return low ? { x: 300, y, k: Math.min(1, (y - 2) / 84) } : W < 700 ? { x: 56, y, k: Math.min(u, (y - 54) / 90) } : { x: W / 2 - 300, y, k: Math.min(u, (y - 54) / 90) }; };
+let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead' }, paying = [], gaze = null;
+const QUIPS = ['No refunds.', 'Chips only. No credit.', 'I am not a rat.', "Keep it down. Mom's asleep.", 'You break it, you buy it.', 'Nice hat. Want another?'];
+let quipAt = Math.floor(Math.random() * QUIPS.length); const quip = () => QUIPS[quipAt++ % QUIPS.length];
+// The picture is 104 across and 104 down, and row 90 of it is the edge of the shelf: the arms lie over that, and the rest is behind it.
+const KEEP = 104, SILL = 90, HEADS = { left: 1, ahead: 2, right: 3, blink: 4, talk: 5, glad: 6 }, TAKE = 7;
+const shelfEdge = () => (Math.round(rackTop() / grid()) - 8) * grid();
+const keeperAt = () => { const low = HH < 480, u = grid(), y = shelfEdge(), k = Math.min(u, (y - (low ? 2 : 54)) / 83); return { x: low ? 300 : W < 700 ? 56 : W / 2 - 300, y, k }; };
 function pay(n) { const from = $('chips').getBoundingClientRect(), many = Math.min(9, 3 + Math.floor(n / 40)); for (let i = 0; i < many; i++) paying.push({ x: from.left + 20, y: from.top + 16, t: -i * 0.05, dx: rand(-14, 14) }); keeper.mood = 1; keeper.reach = 1.1; }
-// Seven pictures of them in a row: looking left, ahead and right, a blink, talking, pleased, and a paw up for the money.
-const POSE = { left: 0, ahead: 1, right: 2, blink: 3, talk: 4, glad: 5, take: 6 }, KEEP = 104;
-function pose(dt) {
-    const k = keeper, m = hover[0] < 0 ? 0.3 : clamp((hover[0] - k.x) / 170, -1, 1); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (m - k.look[0]) * (1 - Math.exp(-dt * 9));
-    if (k.reach > 0.25) return 'take'; if (k.mood > 0.2) return 'glad'; if (k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0) return 'talk'; const way = k.look[0] < -0.4 ? 'left' : k.look[0] > 0.45 ? 'right' : 'ahead'; return way === 'ahead' && k.blink < 0 ? 'blink' : way;
+for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { gaze = [e.clientX, e.clientY]; });
+// What they look at: the pointer, or on a phone the thing you tapped. Across and down, from -1 to 1.
+function watching(z) {
+    const at = picked >= 0 && !matchMedia('(hover: hover)').matches ? shelfAt(picked) : gaze; if (!at) return [0.1, 0.35];
+    return [clamp((at[0] - z.x - 6 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
+}
+// A head turned a little further than it was drawn. What is closest to you, the snout above all, moves furthest, and the ears hardly at all.
+// How far each point goes is worked out once for each way of facing, and each head is read from the picture once, so a new turn is only looking things up.
+const bent = new Map(), CHIN9 = 66, bends = {}; let bentFrom = null, headsAt = null, bentOn = null, bentTo = '';
+function bendOf(side) {
+    if (bends[side]) return bends[side]; const n = KEEP * CHIN9, f = [new Float32Array(n), new Float32Array(n)];
+    for (let y = 0, i = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++, i++) {
+        if (side) { const t = clamp((x - 51) * side / 31, -0.6, 1.15); f[0][i] = Math.max(0, t) * 7; f[1][i] = 1 + t * 6; continue; }
+        const z = Math.sqrt(Math.max(0, 1 - ((x - 51) / 27) ** 2 - ((y - 34) / 25) ** 2)), s = Math.exp(-((x - 56) ** 2 + (y - 41) ** 2) / 150); f[0][i] = 6.5 * z + 4.5 * s + 0.8; f[1][i] = (4.2 * z + 3.6 * s + 1.2) * (1 - 0.35 * clamp((y - 50) / 6, 0, 1));
+    } return bends[side] = f;
+}
+function readHeads(art) {
+    if (bentFrom === art) return; bentFrom = art; bent.clear(); bentTo = ''; bentOn = document.createElement('canvas'); bentOn.width = KEEP; bentOn.height = CHIN9; const c = document.createElement('canvas'); c.width = art.width; c.height = CHIN9; const d = c.getContext('2d', { willReadFrequently: true }); d.drawImage(art, 0, 0); headsAt = new Uint32Array(d.getImageData(0, 0, c.width, CHIN9).data.buffer);
+}
+function bentHead(name, yaw, pitch) {
+    const art = shot('keeper'); if (!art) return null;
+    readHeads(art); yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6; const key = name + yaw + '/' + pitch; if (key === bentTo) return bentOn; let out = bent.get(key); const c = bentOn.getContext('2d', { willReadFrequently: true });
+    if (!out) {
+        bent.set(key, out = c.createImageData(KEEP, CHIN9)); const to = new Uint32Array(out.data.buffer), [across, down] = bendOf(name === 'left' ? -1 : name === 'right' ? 1 : 0), wide = art.width, from = HEADS[name] * KEEP;
+        for (let y = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; for (let i = 0; i < 4; i++) { const at = (b < 0 ? 0 : b > CHIN9 - 1 ? CHIN9 - 1 : b + 0.5 | 0) * KEEP + (a < 0 ? 0 : a > KEEP - 1 ? KEEP - 1 : a + 0.5 | 0); a = x - yaw * across[at]; b = y - pitch * down[at]; } a = Math.round(a); b = Math.round(b); if (a >= 0 && b >= 0 && a < KEEP && b < CHIN9) to[y * KEEP + x] = headsAt[b * wide + from + a]; }
+    } c.putImageData(out, 0, 0); bentTo = key; return bentOn;
+}
+function keeperFace(dt, z) {
+    const k = keeper, [x, y] = watching(z), e = 1 - Math.exp(-dt * 11); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (x - k.look[0]) * e; k.look[1] += (y - k.look[1]) * e;
+    // It takes a bit more to turn all the way round than to stay there, or they would flicker between the two.
+    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.56 : 0.48; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (1 - Math.abs(u)) * 1.7 * -Math.sign(u), v];
+    return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', u / 0.56, v];
 }
 function keeperOver(dt) {
-    const z = keeperAt(), art = shot('keeper'); keeper.x = z.x; keeper.y = z.y; const p = POSE[pose(Math.min(dt, 0.05))], was = o2.imageSmoothingEnabled, up = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 + keeper.mood * 2); o2.imageSmoothingEnabled = false; o2.globalAlpha = 1; if (art && z.k > 0.35) o2.drawImage(art, p * KEEP, 0, KEEP, KEEP - 5 + up, Math.round(z.x - 47 * z.k), Math.round(z.y - (KEEP - 9 + up) * z.k), KEEP * z.k, (KEEP - 5 + up) * z.k); o2.imageSmoothingEnabled = was;
-    for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 27 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 28 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
+    const z = keeperAt(), art = shot('keeper'), was = o2.imageSmoothingEnabled, face = keeperFace(Math.min(dt, 0.05), z), x = Math.round(z.x - 47 * z.k), top = z.y - SILL * z.k; o2.imageSmoothingEnabled = false; o2.globalAlpha = 1;
+    if (art && z.k > 0.35) {
+        const take = keeper.reach > 0.25, cell = (take ? TAKE : 0) * KEEP, bob = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 - keeper.mood * 2), part = (a, b, w, h) => o2.drawImage(art, cell + a, b, w, h, x + a * z.k, top + b * z.k, w * z.k, h * z.k);
+        part(0, 0, KEEP, SILL); if (!take) { const h = bentHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
+        for (const a of take ? [10] : [10, 71]) { o2.fillStyle = '#0c060470'; o2.fillRect(x + (a + 2) * z.k, top + 94 * z.k, 16 * z.k, 2 * z.k); part(a, SILL, 19, 4); }
+    } o2.imageSmoothingEnabled = was;
+    for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 31 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 30 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
 }

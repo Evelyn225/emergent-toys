@@ -4,6 +4,7 @@ import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, clamp, smooth, damp, noise, lerp } from './util.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
+import { grade } from './path.js';
 
 const PI = Math.PI, PELVIS = 0, CHEST = 1, HEAD = 2, ARM = 3, HAND = 7, LEG = 9, BOARD = 13, SCARF = 14, KNOTS = 5, LINK = .175; // arms and legs: upper then lower, left (front) then right
 const TH = .435, SH = .420, UA = .285, FA = .255, SHOULDER = [-.014, .398, .186], HIP = [.004, -.030, .080], FOOT = [[-.030, .185, -.275, -.26], [-.030, .185, .275, .12]];
@@ -155,4 +156,10 @@ export class Rider {
       for (let i = 0; i < KNOTS; i++) { X2.set(1, 0, 0).applyQuaternion(Q.setFromAxisAngle(ONEY, s.yaw * .5 + .35 * Math.sin(this.t * 9 - i))); along(B[SCARF + i], N[i].p, N[i + 1].p, X2, i * LINK); } }
   }
 }
-const ONE = new THREE.Vector3(1, 1, 1), ONEY = new THREE.Vector3(0, 1, 0), V2 = V(), X2 = V();
+const ONE = new THREE.Vector3(1, 1, 1), ONEY = new THREE.Vector3(0, 1, 0), ONEZ = new THREE.Vector3(0, 0, 1), V2 = V(), X2 = V(), EY = new THREE.Euler(0, 0, 0, 'YXZ');
+
+// ---- how the whole of somebody lies on the hill. The hill tilts them the way they are going, and only then is the board turned round on it:
+// backwards or side on it still lies flat. Tilt it by its own nose instead and riding backwards stands you up on the tail, twice the slope out
+export function stance(out, { dir, tilt, turn = 0, edge = 0 }) { return out.setFromEuler(EY.set(tilt, -dir, 0)).multiply(Q.setFromAxisAngle(ONEY, turn)).multiply(Q.setFromAxisAngle(ONEZ, edge)); }
+// the angle to lie at: the snow's, and the higher you are over it (high, 0 to 1) the more the way you are flying
+export const lie = (x, t, dir, high = 0, vy = 0, v = 1) => high ? lerp(grade(x, t, dir, 2.5), clamp(Math.atan2(vy, v) * .5, -.4, .16), high) : grade(x, t, dir);

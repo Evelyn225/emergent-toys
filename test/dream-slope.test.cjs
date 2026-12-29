@@ -248,6 +248,21 @@ test('a rider stays in one piece whatever they do', async () => {
     assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
 });
 
+test('a rider lies flat to the hill, whichever way round the board is, and leans into a turn', async () => {
+  const { stance, lie } = await load('rider.js'), { height, centre, heading, grade } = await load('path.js'), THREE = await load('three.module.min.js'), q = new THREE.Quaternion(), D = Math.PI / 180, at = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q);
+  // on a plain slope: flat, gentle, steep, and uphill. Along the board and across it, both lie in the snow
+  for (const down of [0, 8, 14, 35, -12]) for (const dir of [0, .7, -1.2]) for (const turn of [0, .4, 1.32, Math.PI, -Math.PI, Math.PI + .3]) {
+    stance(q, { dir, tilt: -down * D, turn }); const snow = v => -Math.tan(down * D) * (Math.sin(dir) * v.x - Math.cos(dir) * v.z), name = `${down} down, going ${dir}, board round ${turn.toFixed(1)}`;
+    for (const v of [at(0, 0, -.7), at(0, 0, .7), at(.15, 0, 0)]) assert.ok(Math.abs(v.y - snow(v)) < 1e-9, name); const up = at(0, 1, 0); assert.ok(Math.abs(Math.asin(up.x * Math.sin(dir) - up.z * Math.cos(dir)) - down * D) < 1e-9, `${name}: leaning back`);
+  }
+  // on the real mountain, straight down it, forwards and backwards: both ends of the board are on the snow
+  for (const turn of [0, Math.PI]) { let far = 0, n = 0; for (let t = 200; t < 6000; t += 7) { const x = centre(t), dir = heading(t), y = height(x, t); stance(q, { dir, tilt: lie(x, t, dir), turn }); const ends = [-.7, .7].map(z => at(0, 0, z)); far += Math.abs(ends.reduce((a, v) => a + (y + v.y - height(x + v.x, t - v.z)) * Math.sign(v.z), 0)) / 2; n++; } assert.ok(far / n < .02, `${(far / n * 100).toFixed(1)} cm off the snow`); }
+  // steering right tips you to the right, forwards or backwards
+  for (const turn of [0, Math.PI]) { stance(q, { dir: 0, tilt: -14 * D, turn, edge: -.4 * Math.cos(turn) }); assert.ok(at(0, 1, 0).x > .3); }
+  // high up you lie the way you are flying, and are flat to the snow again by the time you are down
+  assert.equal(lie(centre(900), 900, 0), grade(centre(900), 900, 0)); assert.ok(lie(centre(900), 900, 0, 1, 6, 20) > 0); assert.ok(lie(centre(900), 900, 0, 1, -9, 20) < -.15);
+});
+
 test('the great mossy building stands clear of the streets, the hill, the water park and the rooms without a roof', async () => {
   const { Crescents, SHAPE, crescent } = await load('crescent.js'), { Park } = await load('park.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), P = await load('path.js'), M = new THREE.Material(), L = new Lattice(M), park = new Park(new THREE.Group(), L), C = new Crescents(new THREE.Group(), park, M);
   const g = crescent(1); for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k);
@@ -339,6 +354,32 @@ test('signs and lampposts go over wherever you hit them, at any speed', async ()
 test('the mountain with houses in it stays far away, clear of the run, and turns up now and then', async () => {
   const P = await load('path.js'), { Peak, build } = await load('peak.js'), g = build(); assert.ok(g.homes > 400, `${g.homes} homes`); for (const k of ['rock', 'town', 'trim']) for (const a of Object.values(g[k].attributes)) assert.ok(a.array.every(Number.isFinite), k); g.rock.computeBoundingBox(); const wide = Math.max(...[g.rock.boundingBox.min, g.rock.boundingBox.max].flatMap(v => [Math.abs(v.x), Math.abs(v.z)]));
   try { for (const seed of [0, 1, 2, 3]) { P.reseed(seed); let n = 0; const p = Object.create(Peak.prototype); for (let i = 0; i < 12; i++) { const o = p.find(i); if (!o) continue; n++; assert.ok(Math.abs(o.x - P.centre(o.t)) - wide > 180, 'far from the run'); } assert.ok(n > 2 && n < 11, `${n} in 35 km`); } } finally { P.reseed(0); }
+});
+
+// enough of a web audio context to see what is joined to what
+function plugs() {
+  const made = [], param = v => ({ value: v, setTargetAtTime(q) { this.value = q; }, setValueAtTime(q) { this.value = q; }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const node = kind => () => { const n = { kind, to: new Set(), connect(o) { if (o.to) { n.to.add(o); return o; } }, disconnect() { n.to.clear(); }, start() {}, stop() {} }; for (const p of ['gain', 'frequency', 'Q', 'pan', 'detune', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release']) n[p] = param(1); made.push(n); return n; };
+  const ac = { currentTime: 1, sampleRate: 800, state: 'running', destination: { to: new Set(), kind: 'ears' }, resume() {}, suspend() {}, createBuffer(c, n) { const d = Array.from({ length: c }, () => new Float32Array(n)); return { getChannelData: i => d[i] }; } };
+  for (const [k, of] of [['Gain', 'gain'], ['BiquadFilter', 'filter'], ['BufferSource', 'source'], ['Oscillator', 'source'], ['StereoPanner', 'pan'], ['Convolver', 'echo'], ['DynamicsCompressor', 'squeeze'], ['WaveShaper', 'drive']]) ac['create' + k] = node(of);
+  return { ac, made };
+}
+
+test('every sound in it answers to one volume slider, the right one, echoes and all', async t => {
+  globalThis.window = {}; globalThis.document = { hidden: false, hasFocus: () => true }; t.after(() => { delete globalThis.window; delete globalThis.document; });
+  const { Sound } = await load('audio.js'), { ac, made } = plugs(), s = new Sound(), of = new Map(); s.level('effects', .5); s.start(ac); for (const k in s.knobs) for (const g of s.knobs[k]) { of.set(g, k); assert.equal(g.gain.value, k === 'effects' ? .5 : 1, 'a level set before there was any sound'); }
+  const routes = (n, by = []) => { if (of.has(n)) by = [...by, of.get(n)]; return n === ac.destination ? [by] : [...n.to].flatMap(q => routes(q, by)); };
+  const heard = (what, want, go) => { const from = made.length; go(); let n = 0; for (const q of made.slice(from)) if (q.kind === 'source') for (const r of routes(q)) { n++; assert.deepEqual(r, [want], `${what} went through ${r.join(' and ') || 'neither'}`); } assert.ok(n, `${what} made no sound`); };
+  { const n = { effects: 0, music: 0 }; for (const q of made) if (q.kind === 'source') for (const r of routes(q)) { assert.equal(r.length, 1); n[r[0]]++; } assert.ok(n.effects > 8 && n.music > 20, JSON.stringify(n)); }
+  heard('the music', 'music', () => { for (let i = 0; i < 64; i++) s.play(1, .9, 0); }); heard('the organ at the fair', 'music', () => s.organ({ near: 1, side: 0 }));
+  for (const [what, ...a] of [['note', 2], ['trick', 3, 2, .1], ['sour'], ['arrive'], ['toot'], ['whistle', 1], ['shift', true], ['smash', 'pine', 1], ['smash', 'rock', 1], ['smash', 'neon', 1], ['smash', 'who', 1], ['thump', 1], ['land', 9, true], ['stomp', 1], ['pop', 1], ['swish'], ['clank'], ['tap', 1], ...['clack', 'spin', 'ring', 'slosh', 'pop', 'shine', 'glug', 'moo', 'flap', 'rustle', 'tick', 'tap', 'strike', 'fwip', 'fan', 'whoosh', 'shake'].map(k => ['touch', k])]) heard(a.length ? `${what} ${a[0]}` : what, 'effects', () => s[what](...a));
+  // riding, stopping and muting all leave the sliders where they were put
+  s.level('music', .25); s.level('effects', .64); s.tick({ speed: 30, lean: .4, air: 1, zone: 2, boost: 1 }); s.rest(true); s.mute(true); s.mute(false); s.rest(false); clearTimeout(s.sleep); for (const [g, k] of of) assert.equal(g.gain.value, k === 'music' ? .25 : .64);
+});
+
+test('the volume sliders are in the pause menu, with the effects a little down to begin with', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), at = id => +page.match(new RegExp(`<input id="${id}" type="range" min="0" max="100"[^>]* value="(\\d+)"`))[1];
+  assert.equal(at('music'), 100); assert.ok(at('effects') >= 70 && at('effects') < 95, `effects start at ${at('effects')}`);
 });
 
 test('its files are deployed', () => {

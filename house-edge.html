@@ -118,7 +118,7 @@
         <button id="resume" class="main" autofocus>Resume</button>
         <button id="dials">Settings</button>
         <button id="leave">Main menu</button>
-        <p>Your run waits for you.</p>
+        <p>Your run is saved.</p>
     </dialog>
     <dialog id="settings" aria-labelledby="set-title">
         <h2 id="set-title">Settings</h2>
@@ -160,7 +160,7 @@
         'use strict';
         // ---------- screens
         const OPEN = ['fight', 'finale', 'over', 'pack', 'reveal'], META = ['lobby', 'tree', 'room', 'pusher', 'binder', 'board', 'dares'];    // where the table is on show, and where no run is going on
-        const say = (big, small = '') => { const s = $('say'); s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } if (big && !calm.matches && !OPEN.includes(mode)) s.animate([{ transform: 'translateY(-8px) rotate(-1.2deg)' }, { transform: 'translateY(2px)' }, { transform: 'none' }], { duration: 150, easing: 'steps(3)' }); };
+        const say = (big, small = '') => { const s = $('say'); peeked = null; s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } if (big && !peeking && !calm.matches && !OPEN.includes(mode)) s.animate([{ transform: 'translateY(-8px) rotate(-1.2deg)' }, { transform: 'translateY(2px)' }, { transform: 'none' }], { duration: 150, easing: 'steps(3)' }); };
         // {c} in a button's text is a chip. The third thing says how big it is: true for the main one, 'big' for the one that moves the game on.
         const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); chipped(b, text); b.className = main === 'big' ? 'main big' : main || ''; if (main === true) b.className = 'main'; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
         // A chip never ends up on a line by itself: it stays with the word before it.
@@ -183,14 +183,14 @@
         let leaf = 0, leafAt = 0; const perLeaf = () => W > HH * 1.05 ? H.KINDS.length : 16, onLeaf = i => Math.floor(i / perLeaf()) === leaf;
         function pocket(n) { const low = HH < 480, page = Math.floor(n / perLeaf()), i = n % perLeaf(), cols = W > HH * 1.05 ? low ? 12 : 8 : 4, rows = Math.ceil(perLeaf() / cols), top = low ? 78 : 146, bot = low ? 60 : 78, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (page - leafAt) * W + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
         function turnLeaf() { leaf = (leaf + 1) % Math.ceil(H.KINDS.length / perLeaf()); hiss(700, 3400, 0.16, 0.5); buzz(8); hover = [-999, -999]; binderButtons(); layPockets(); }
-        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Every card you open goes in here for good.'); binderButtons(); layPockets(); }
+        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Cards you open are kept here.'); binderButtons(); layPockets(); }
         function shut() { const b = leave; leave = null; $('pockets').replaceChildren(); b(); }
         function layPockets() {
             $('pockets').replaceChildren(...(zoom ? [] : H.KINDS.map((k, i) => { if (!onLeaf(i)) return null; const at = leafAt; leafAt = leaf; const [x, y, h] = pocket(i), b = document.createElement('button'), n = [0, 1, 2, 3, 4].filter(f => has(i, f)).length; leafAt = at; b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.disabled = !n; b.setAttribute('aria-label', n ? title(k.name) + ', ' + n + ' of 5 finishes' : 'Not found yet'); b.addEventListener('click', () => { wake(); hiss(1500, 3200, 0.08, 0.4); inspect(i, best(i)); }); return b; }).filter(Boolean)));
         }
         function inspect(kind, finish) {
             const from = zoom && zoom.kind === kind ? zoom : { a: 0, b: 0, va: zoom ? 0 : 9, vb: 0 }; zoom = { ...from, kind, finish }; describe({ kind, finish }); layPockets();
-            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'It starts every run with you.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
+            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'You start every run with it.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
         }
         function binderOver() {
             if (zoom) return;
@@ -222,7 +222,7 @@
             const p = document.createElement('p'); p.className = 'pairs'; p.append('Combos with '); list.slice(0, 4).forEach((k, i) => { if (i) p.append(', '); const b = document.createElement(had.has(k) ? 'em' : 'span'); b.textContent = title(H.KINDS[k].name); p.append(b); }); $('say').append(p);
         }
         const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, 'big']);
-        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
+        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; shot('keeper'); g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick cards at the dice. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
         // Puts a finished run in the book, and gives back how many tickets it was worth.
         function settleUp(won) {
             let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
@@ -234,7 +234,7 @@
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You got to wave ' + g.wave + (g.wave <= H.WIN ? ' of ' + H.WIN : '') + '. ' + (record ? 'New best!' : (g.daily ? "Today's best: " + book.dayBest : 'Best: ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ' (' + g.bonus + ' for the daily run).' : g.change() ? ' (' + g.change() + ' for leftover chips).' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -305,16 +305,29 @@
         }
 
         // ---------- the loop
+        // How many pixels are drawn: as many as the screen has, up to about three million. On a computer that still cannot keep up it goes down
+        // a step or two. If that did not help, the pixels were not the problem, and it goes back.
+        // Only fights are timed. They are the slowest to draw, and times from two different screens say nothing about each other. The size
+        // itself changes once the fight is over, since that can take a moment.
+        const PIXELS = 3.2e6; let sharp = 1, gaps = [], trial = null, sharpDone = false, refit = false;
+        function fitCanvas() { const d = clamp(Math.sqrt(PIXELS / (W * HH)), 1, Math.min(devicePixelRatio || 1, 2)), e = clamp(d * sharp, 1, 1.5), set = (c, k) => { const w = Math.round(W * k), h = Math.round(HH * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }; set(canvas, d * sharp); set(over, e); }
+        function keepUp(ms) {
+            if (mode !== 'fight') { gaps = []; if (refit) { refit = false; fitCanvas(); } return; } if (sharpDone || refit) return; if (document.hidden || ms > 250) { gaps = []; return; } if (gaps.push(ms) < 100) return;
+            const mid = gaps.sort((a, b) => a - b)[50]; gaps = []; if (trial) { if (mid > trial.ms * 0.88) { sharp = trial.sharp; sharpDone = refit = true; } trial = null; return; }
+            if (mid < 21) return; if (canvas.width / W * 0.75 < 0.7) { sharpDone = true; return; } trial = { ms: mid, sharp }; sharp *= 0.75; refit = true;
+        }
         function size() {
-            W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
+            W = innerWidth; HH = innerHeight; fitCanvas(); look();
             if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
-        let last = 0, spare = 0;
+        // The table moves by exactly as much time as has gone by, in steps no longer than this. With steps of one fixed length, a screen that
+        // shows 60 or 144 pictures a second gets one step for some of them and two for others, and everything on it jerks.
+        let last = 0; const STEP = 1 / 90;
         function frame(t) {
-            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); last = t; now += real; if (gl.isContextLost()) return;
-            tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
-            if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
+            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); keepUp(t - last); last = t; now += real; if (gl.isContextLost()) return;
+            slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { const n = Math.ceil(dt / STEP - 1e-6); for (let i = 0; i < n; i++) g.step(dt / n); }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
             watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
         }
