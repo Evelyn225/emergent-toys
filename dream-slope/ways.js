@@ -3,11 +3,12 @@
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
 import { tram, siding, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
-import { clamp, smooth } from './util.js';
+import { clamp, smooth, hash2 } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
 export const WAVE = 52, HIGH = 3.0; // a switchback: how far it is from one top to the next, and how high they are
 export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
+export const SLIDES = .88; // of the places a slide could go, how many get one
 const TUBE = 70, lerp = (a, b, k) => a + (b - a) * k;
 
 // a smooth line through points, however they are spaced, as points STEP apart
@@ -81,7 +82,7 @@ export class Ways {
     for (let i = 0; i < pts.length; i += 6) { if (i % 12 === 0) yield; const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {
-    if (k < 1) return null; yield* this.park.ask(k); for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
+    if (k < 1 || hash2(k + seed * 101, 59) > SLIDES) return null; yield* this.park.ask(k); for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
     const T = (k + .5) * CELL, o = this.park.find('pool', k), ways = this, no = function* (w) { const r = ways.clash(w) ? 'clash' : yield* ways.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!(yield* no(w))) return w; yield; } return null; }
     const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
