@@ -23,6 +23,7 @@ export const BRAKE = {
   rest: .87, // how far short of all the way round it waits, still braking, while you hold on
   push: .3, // how far over the stick, the phone or your finger has to be to mean it
   pace: 3.1, // how fast you bring it round, and
+  back: 2.2, // how many times that when you change your mind, or start from the other edge: either way round is as quick from wherever the board is
   look: 4.5, // how fast you come round after it
   line: .25, grip: .5, // how much you still steer, and still slow down, while it is coming round
 };
@@ -79,11 +80,12 @@ export class Ride {
   }
   // The brakes put the board across the hill, on your heels, facing down it, or on your toes with your back to it. Push left or right and it goes
   // on round that way, chest first or back first; past the middle you are riding the other way about, and letting go brings it into line.
-  // One push is one turn, however long you hold it, and with no push it only brakes. push: left or right as you see it, -1 to 1
+  // Left always swings it to the left and right to the right, from wherever it
+  // is, so you can change your mind half way. One push is one turn, however long you hold it, and with no push it only brakes. push: left or right as you see it, -1 to 1
   swing(dt, push, on) {
     const S = this, B = BRAKE, way = on && Math.abs(push) > (S.came ? B.push / 2 : B.push) ? -Math.sign(push) : 0; if (way !== S.came) S.came = 0;
     if (on && !S.wasD && S.skid < .2 && Math.abs(S.skew) < .06) { S.side = B.across * (way || (Math.abs(S.lean) > .35 ? -Math.sign(S.lean) : S.face ? -1 : 1)); S.sideV = 0; } S.wasD = on ? 1 : 0; // on the edge you are already on, or else your heels
-    const to = !on ? S.side : !way ? Math.sign(S.side) * B.across : S.came ? -way * B.rest : way * (PI - B.rest), w = way ? B.pace * (.6 + .4 * Math.abs(push)) * (S.side * way < 0 ? 1.45 : 1) : 8, q = (S.sideV + w * (S.side - to)) * dt, e = Math.exp(-w * dt), d = S.side - to; S.sideV = (S.sideV - w * q) * e; S.side = to + (d + q) * e;
+    const to = !on ? S.side : !way ? Math.sign(S.side) * B.across : S.came ? -way * B.rest : way * (PI - B.rest), w = way ? B.pace * (.6 + .4 * Math.abs(push)) * (S.side * way < B.across ? B.back : 1) : 8, q = (S.sideV + w * (S.side - to)) * dt, e = Math.exp(-w * dt), d = S.side - to; S.sideV = (S.sideV - w * q) * e; S.side = to + (d + q) * e;
     const going = way && !(S.came && Math.abs(S.side) < B.rest + .3); S.busy = damp(S.busy, going ? 1 : S.came ? .5 : 0, 7, dt);
     if (way && !S.came && S.skid > .9 && S.side * way > B.over) { S.side -= way * PI / S.skid; S.lag -= way * PI; S.face += way * PI; if (Math.abs(S.face) > 4) { S.face -= way * 2 * PI; S.spun -= way * 2 * PI; } S.came = way; S.meant = S.face ? 1 : 0; S.on('revert'); } // the same place, counted from the other end of the board
     { const was = S.lag, ahead = way && !S.came ? .35 * way * clamp((S.side * way - B.across) / (B.over - B.across)) : 0, d = was - ahead, q = (S.lagV + B.look * d) * dt, e = Math.exp(-B.look * dt); S.lagV = (S.lagV - B.look * q) * e; S.lag = ahead + (d + q) * e; S.spun += S.lag - was; }
