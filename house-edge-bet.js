@@ -6,11 +6,11 @@ const HARDER = ['A bit harder', 'Harder', 'Much harder'], betBit = (tag, text, c
 // The way in, on the screen before a wave.
 function betPanel() {
     const t = g.terms(), b = document.createElement('button'), top = t.levels[2]; b.className = 'stakes' + (g.bet ? ' on' : '');
-    b.append(...(g.bet ? [betBit('strong', 'Your bet: ' + g.bet.stake + '{c}'), betBit('span', g.bet.text + '. Lose no hearts and get ' + g.bet.win + '.')] : [betBit('strong', 'Side bet: ' + t.name.toLowerCase()), betBit('span', 'A harder wave, for up to ' + top.win + '{c} back.')]));
+    b.append(...(g.bet ? [betBit('strong', 'Your bet: ' + g.bet.stake + '{c}'), betBit('span', g.bet.text + '. Lose no hearts and get ' + g.bet.win + '.')] : [betBit('strong', 'Side bet: ' + t.name.toLowerCase()), betBit('span', 'Harder wave. Pays up to ' + top.win + '{c}.')]));
     b.addEventListener('click', () => { wake(); openBet(); }); return b;
 }
 function openBet() {
-    mode = 'bet'; hover = [-999, -999]; const t = g.terms(); say(t.name, 'Win by losing no hearts in wave ' + (g.wave + 1) + '. The more you bet, ' + t.more + '.');
+    mode = 'bet'; hover = [-999, -999]; const t = g.terms(); say(t.name, 'Lose no hearts in wave ' + (g.wave + 1) + ' to win. Bigger bets are harder.');
     buttons([g.bet ? 'Done' : 'No bet', () => breather(), 'big']); layBet();
 }
 // Three boxes on the felt, a bigger bet in each.

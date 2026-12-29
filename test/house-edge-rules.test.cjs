@@ -521,3 +521,10 @@ test('a kept run goes on with the upgrades it started with', () => {
   const g = H.create({ random: rng(3), perks: ['MORE'] }); g.wave = 3; g.stock(); const text = g.save(), seen = H.peek(text, 1); assert.deepStrictEqual(plain(seen.perks), plain(H.book(JSON.stringify({ perks: ['MORE'] })).perks));
   assert.strictEqual(H.peek('{"v":1}', 1).perks, undefined); assert.deepStrictEqual(plain(H.peek('{"perks":["<b>",4,"nope"]}', 1).perks), []);
 });
+
+test('the last dice of a wave do not hold it up', () => {
+  for (const [wave, type, most] of [[4, 'die', H.PACE.settle + 0.5], [5, 'boss', H.PACE.settle + H.PACE.boss + 0.5]]) {
+    const g = H.create({ random: rng(3), wide: 4 }); g.wave = wave - 1; g.startWave(); g.queue = []; g.enemies = []; const had = g.chips, e = g.spawn(type, 0, -6); e.hp = 0.5; g.hand[0] = g.make(KIND.BLAST); g.throwCard(0, [0, 4, 7], [0, 0, -6], 24);
+    let gone = 0; for (let i = 0; i < 900 && g.fighting; i++) { g.step(1 / 90); if (!gone && !g.enemies.some(x => !x.dead)) gone = g.time; } assert.ok(!g.fighting && g.time - gone < most, type + ' took ' + (g.time - gone)); assert.ok(g.chips > had, 'and it still pays');
+  }
+});

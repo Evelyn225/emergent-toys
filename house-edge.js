@@ -3,44 +3,44 @@
 // Units are about a card's length. x runs across the table, y up, z towards the player. house-edge.html draws it.
 const HouseEdge = (() => {
   const KINDS = [
-    { name: 'SLICE',  tag: 'PIERCE 3', does: 'Goes straight through the first three it hits, and hurts each one.' },
-    { name: 'BLAST',  tag: 'BOOM',    does: 'Explodes.' },
-    { name: 'FROST',  tag: 'FREEZE',  does: 'Freezes a group. Frozen ones take double.' },
-    { name: 'SPARK',  tag: 'CHAINS',  does: 'Lightning jumps to four more.' },
-    { name: 'SPLIT',  tag: 'X3',      does: 'Turns into three on the way.' },
+    { name: 'SLICE',  tag: 'PIERCE 3', does: 'Cuts through the first three dice it hits.' },
+    { name: 'BLAST',  tag: 'BOOM',    does: 'Explodes on impact.' },
+    { name: 'FROST',  tag: 'FREEZE',  does: 'Freezes a group. Frozen dice take double damage.' },
+    { name: 'SPARK',  tag: 'CHAINS',  does: 'Lightning jumps to four more dice.' },
+    { name: 'SPLIT',  tag: 'X3',      does: 'Splits into three in the air.' },
     { name: 'RETURN', tag: 'RETURNS', does: 'Flies out and back, and hits both ways.' },
-    { name: 'WELL',   tag: 'PULLS',   does: 'Drags everything together, then bursts.' },
-    { name: 'ANVIL',  tag: 'HEAVY',   does: 'Bowls them into the ones behind. Triple damage to big ones and bosses.' },
-    { name: 'RICOCHET', tag: 'RATTLES', does: 'Rattles around the table off everyone it hits.' },
-    { name: 'FUSE',   tag: 'STICKS',  does: 'Sticks to one. A second later, bang.' },
-    { name: 'WALL',   tag: 'BLOCKS',  does: 'Stands up on the table and holds them back.' },
-    { name: 'GUST',   tag: 'BLOWS',   does: 'Blows the whole horde back up the table.' },
-    { name: 'METEOR', tag: 'CRASHES', does: 'A giant one comes down where it lands.' },
-    { name: 'LOADED', tag: 'PAYS 6', does: 'For the money. Whatever it kills lands on six and pays 6 chips.' },
-    { name: 'PLAGUE', tag: 'SPREADS', does: 'Makes them sick, and they give it to each other.' },
-    { name: 'MIRROR', tag: 'COPIES',  does: 'Does whatever you threw last.' },
-    { name: 'JOKER',  tag: 'ANYTHING', does: 'Turns into any other card as you throw it.' },
-    { name: 'JACKPOT', tag: 'ROLLS',  does: 'Rolls a die. The higher it is, the bigger the bang and the pay. A six hits the whole table.' },
-    { name: 'GHOST',  tag: 'THROUGH', does: 'Flies straight through everyone, all the way to the back.' },
-    { name: 'TRAP',   tag: 'SNAPS',   does: 'Lies on the table and snaps at the next four to walk over it.' },
-    { name: 'OIL',    tag: 'SLOWS',   does: 'Spills a slick that slows them down. Set it on fire and it burns.' },
-    { name: 'ECHO',   tag: 'NEXT X2', does: 'The next card you throw goes twice.' },
-    { name: 'SAW',    tag: 'GRINDS',  does: 'Lands and rolls on up the table, cutting everyone in its way.' },
-    { name: 'ACE',    tag: 'HUNTS',   does: 'Hunts the three toughest. Triple damage to big ones and bosses.' },
-    { name: 'SKIP',   tag: 'HOPS',    does: 'Skips up the table like a stone. Three hops, and a bang at each.' },
-    { name: 'DRILL',  tag: 'DRILLS',  does: 'Stays on the one it hits and drills six times. If that one goes, it moves to the next.' },
-    { name: 'DOVES',  tag: 'FLOCK',   does: 'Bursts into four doves, and each finds somebody of its own.' },
-    { name: 'PICKUP', tag: 'RAINS',   does: 'Goes up in the air, and eight little cards come down all around.' },
-    { name: 'MIDAS',  tag: 'GILDS',   does: 'Turns a group to gold. They slow down, and pay three times as much.' },
-    { name: 'CLOCK',  tag: 'TIME OUT', does: 'The horde nearly stops for three seconds. Every Clock after that in a wave lasts half as long.' },
-    { name: 'SNOWBALL', tag: 'GROWS', does: 'Rolls on up the table and gets bigger with everyone it hits.' },
-    { name: 'CHARMER', tag: '+1 A CHARM', does: 'Hits one, and one harder for every charm you carry.' }
+    { name: 'WELL',   tag: 'PULLS',   does: 'Pulls dice together, then bursts.' },
+    { name: 'ANVIL',  tag: 'HEAVY',   does: 'Knocks dice into the ones behind. Triple damage to big dice and bosses.' },
+    { name: 'RICOCHET', tag: 'RATTLES', does: 'Bounces around the table off every die it hits.' },
+    { name: 'FUSE',   tag: 'STICKS',  does: 'Sticks to a die and explodes a second later.' },
+    { name: 'WALL',   tag: 'BLOCKS',  does: 'Stands on the table and blocks dice for five seconds.' },
+    { name: 'GUST',   tag: 'BLOWS',   does: 'Blows every die back up the table.' },
+    { name: 'METEOR', tag: 'CRASHES', does: 'A giant card crashes down where it lands.' },
+    { name: 'LOADED', tag: 'PAYS 6', does: 'Anything it kills lands on six and pays 6 chips.' },
+    { name: 'PLAGUE', tag: 'SPREADS', does: 'Infects three dice. It hurts them and spreads.' },
+    { name: 'MIRROR', tag: 'COPIES',  does: 'Copies the last card you threw.' },
+    { name: 'JOKER',  tag: 'ANYTHING', does: 'Turns into a random card when you throw it.' },
+    { name: 'JACKPOT', tag: 'ROLLS',  does: 'Rolls a die. Higher rolls explode bigger and pay more. A six hits the whole table.' },
+    { name: 'GHOST',  tag: 'THROUGH', does: 'Flies through every die to the back of the table.' },
+    { name: 'TRAP',   tag: 'SNAPS',   does: 'Snaps at the next four dice to walk over it.' },
+    { name: 'OIL',    tag: 'SLOWS',   does: 'Spills oil that slows dice. Lightning and explosions set it on fire.' },
+    { name: 'ECHO',   tag: 'NEXT X2', does: 'Your next card is thrown twice.' },
+    { name: 'SAW',    tag: 'GRINDS',  does: 'Rolls up the table and cuts every die in its way.' },
+    { name: 'ACE',    tag: 'HUNTS',   does: 'Hunts the three toughest dice. Triple damage to big dice and bosses.' },
+    { name: 'SKIP',   tag: 'HOPS',    does: 'Hops up the table three times and explodes at each hop.' },
+    { name: 'DRILL',  tag: 'DRILLS',  does: 'Drills one die six times. If the die is killed, it moves to the next.' },
+    { name: 'DOVES',  tag: 'FLOCK',   does: 'Bursts into four doves. Each one finds its own die.' },
+    { name: 'PICKUP', tag: 'RAINS',   does: 'Eight small cards rain down where it lands.' },
+    { name: 'MIDAS',  tag: 'GILDS',   does: 'Turns a group to gold. Gold dice are slow and pay triple.' },
+    { name: 'CLOCK',  tag: 'TIME OUT', does: 'Almost stops the dice for three seconds. Each extra Clock in a wave lasts half as long.' },
+    { name: 'SNOWBALL', tag: 'GROWS', does: 'Rolls up the table and grows with every hit.' },
+    { name: 'CHARMER', tag: '+1 A CHARM', does: 'Hits one die, with +1 damage for every charm you carry.' }
   ];
   const FINISHES = [
     { name: 'Plain', does: '' },
-    { name: 'Foil',  does: 'Foil: bounces to two more.' },
-    { name: 'Holo',  does: 'Holo: throws two copies as well.' },
-    { name: 'Gold',  does: 'Gold: everything it kills pays double.' },
+    { name: 'Foil',  does: 'Foil: bounces to two more dice.' },
+    { name: 'Holo',  does: 'Holo: throws two extra copies.' },
+    { name: 'Gold',  does: 'Gold: kills pay double.' },
     { name: 'Prism', does: 'Prism: much bigger, and goes off twice.' }
   ];
   const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15, JOKER = 16, JACKPOT = 17, GHOST = 18, TRAP = 19, OIL = 20, ECHO = 21, SAW = 22, ACE = 23, SKIP = 24, DRILL = 25, DOVES = 26, PICKUP = 27, MIDAS = 28, CLOCK = 29, SNOWBALL = 30, CHARMER = 31;
@@ -49,9 +49,9 @@ const HouseEdge = (() => {
   // Cards that hurt by hitting somebody. They crack steel, and send whoever they kill flying into the ones behind.
   const AIMED = [SLICE, SPLIT, RETURN, ANVIL, RICOCHET, GHOST, ACE, LOADED, DRILL, DOVES, CHARMER];
   const KEEN = [ANVIL, RETURN, GHOST], BIGGER = {
-    [SLICE]: 'huge, goes twice, and goes through everyone.', [ANVIL]: 'huge, goes twice, and hits much harder.', [RETURN]: 'huge, goes twice, and hits much harder.', [GHOST]: 'huge, goes twice, and hits much harder.', [LOADED]: 'huge, goes twice, and hits harder.', [ACE]: 'huge, goes twice, and hits much harder.',
+    [SLICE]: 'huge, goes twice, and cuts through every die.', [ANVIL]: 'huge, goes twice, and hits much harder.', [RETURN]: 'huge, goes twice, and hits much harder.', [GHOST]: 'huge, goes twice, and hits much harder.', [LOADED]: 'huge, goes twice, and hits harder.', [ACE]: 'huge, goes twice, and hits much harder.',
     [SPLIT]: 'huge, goes twice, and turns into five.', [RICOCHET]: 'huge, goes twice, and rattles for longer.', [WALL]: 'a much bigger wall.', [TRAP]: 'much bigger, and snaps at eight.', [OIL]: 'a much bigger slick.', [SAW]: 'much bigger, and cuts deeper.', [ECHO]: 'the next card goes three times.',
-    [SKIP]: 'much bigger, and hops five times.', [DRILL]: 'huge, goes twice, and hits harder.', [DOVES]: 'huge, goes twice, and hits harder.', [PICKUP]: 'sixteen of them, and bigger.', [MIDAS]: 'a much bigger group, and they pay five times as much.', [CLOCK]: 'lasts twice as long.', [SNOWBALL]: 'starts off huge, and hits harder.', [CHARMER]: 'huge, goes twice, and hits harder.'
+    [SKIP]: 'much bigger, and hops five times.', [DRILL]: 'huge, goes twice, and hits harder.', [DOVES]: 'huge, goes twice, and hits harder.', [PICKUP]: 'sixteen of them, and bigger.', [MIDAS]: 'a much bigger group, and they pay 5x.', [CLOCK]: 'lasts twice as long.', [SNOWBALL]: 'starts off huge, and hits harder.', [CHARMER]: 'huge, goes twice, and hits harder.'
   };
   // Foil makes a card bounce, but some never stop to do it. What it does for those, and how to say that it is gone.
   const FOILED = { [ANVIL]: ['hits harder.', 'hits harder'], [RETURN]: ['hits harder.', 'hits harder'], [GHOST]: ['hits harder.', 'hits harder'], [DRILL]: ['drills three more times.', 'drills for longer'], [DOVES]: ['two more doves.', 'has the two extra doves'], [SNOWBALL]: ['starts off bigger.', 'starts off bigger'] };
@@ -60,93 +60,96 @@ const HouseEdge = (() => {
   const upgradeDoes = card => card.finish >= PRISM ? '' : finishDoes(card.kind, card.finish + 1) + ['', ' No longer ' + (FOILED[card.kind] ? FOILED[card.kind][1] : 'bounces') + '.', ' No longer throws copies.', ' No longer pays double.'][card.finish];
   // Cards that set each other up. Leave one on the table, then throw the other at it.
   const COMBOS = [
-    { id: 'SHATTER', name: 'Shatter',   first: [FROST],  then: [ANVIL, METEOR, DRILL],          does: 'Something heavy or a Drill shatters a frozen one over its neighbours.' },
-    { id: 'CONDUCT', name: 'Conductor', first: [FROST],  then: [SPARK],                         does: 'Lightning runs through every frozen one.' },
-    { id: 'SKATE',   name: 'Clean cut', first: [FROST],  then: [SLICE],                         does: 'Slice goes through frozen ones and they do not count.' },
-    { id: 'CARRY',   name: 'Carrier',   first: [PLAGUE], then: [SLICE, RETURN, RICOCHET, GHOST], does: 'A card that goes through a sick one infects everyone it hits after.' },
-    { id: 'OUTBREAK', name: 'Outbreak', first: [PLAGUE], then: [BLAST, METEOR, FUSE, JACKPOT, SKIP], does: 'An explosion spreads the sickness to everyone it reaches.' },
-    { id: 'IMPLODE', name: 'Implosion', first: [WELL],   then: [BLAST, METEOR],                 does: 'An explosion in a Well sets all of it off.' },
-    { id: 'TOPPLE',  name: 'Timber',    first: [WALL],   then: [ANVIL, METEOR],                 does: 'Something heavy knocks the Wall over on top of them.' },
-    { id: 'SWEEP',   name: 'Swept in',  first: [TRAP],   then: [GUST],                          does: 'A Trap snaps at everyone who is blown over it, and is not used up.' },
-    { id: 'SETOFF',  name: 'Short fuse', first: [FUSE],  then: [SPARK, BLAST],                  does: 'Lightning or a Blast sets off every Fuse, half as big again.' },
-    { id: 'WILDFIRE', name: 'Wildfire', first: [OIL],    then: [SPARK, BLAST, METEOR, FUSE, JACKPOT, SKIP], does: 'Lightning or an explosion sets Oil on fire.' },
-    { id: 'AVALANCHE', name: 'Avalanche', first: [FROST], then: [SNOWBALL],                     does: 'A Snowball picks up frozen ones and grows three times as fast.' },
-    { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Something heavy, an Ace or a Drill breaks a gilded one open, and chips fall out.' }
+    { id: 'SHATTER', name: 'Shatter',   first: [FROST],  then: [ANVIL, METEOR, DRILL],          does: 'Heavy cards and Drills shatter frozen dice and hurt the ones next to them.' },
+    { id: 'CONDUCT', name: 'Conductor', first: [FROST],  then: [SPARK],                         does: 'Lightning hits every frozen die.' },
+    { id: 'SKATE',   name: 'Clean cut', first: [FROST],  then: [SLICE],                         does: "Frozen dice don't use up Slice's three hits." },
+    { id: 'CARRY',   name: 'Carrier',   first: [PLAGUE], then: [SLICE, RETURN, RICOCHET, GHOST], does: 'A card that goes through a sick die infects everything it hits after.' },
+    { id: 'OUTBREAK', name: 'Outbreak', first: [PLAGUE], then: [BLAST, METEOR, FUSE, JACKPOT, SKIP], does: 'Explosions spread the sickness to every die they reach.' },
+    { id: 'IMPLODE', name: 'Implosion', first: [WELL],   then: [BLAST, METEOR],                 does: 'An explosion inside a Well makes it burst much bigger.' },
+    { id: 'TOPPLE',  name: 'Timber',    first: [WALL],   then: [ANVIL, METEOR],                 does: 'Heavy cards knock a Wall over onto the dice behind it.' },
+    { id: 'SWEEP',   name: 'Swept in',  first: [TRAP],   then: [GUST],                          does: "A Trap snaps at every die blown over it, and doesn't wear out." },
+    { id: 'SETOFF',  name: 'Short fuse', first: [FUSE],  then: [SPARK, BLAST],                  does: 'Lightning or a Blast sets off nearby Fuses, 50% bigger.' },
+    { id: 'WILDFIRE', name: 'Wildfire', first: [OIL],    then: [SPARK, BLAST, METEOR, FUSE, JACKPOT, SKIP], does: 'Lightning and explosions set Oil on fire.' },
+    { id: 'AVALANCHE', name: 'Avalanche', first: [FROST], then: [SNOWBALL],                     does: 'A Snowball grows three times as fast on frozen dice.' },
+    { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Heavy cards, Aces and Drills break gold dice open for extra chips.' }
   ];
   const partners = kind => [...new Set(COMBOS.flatMap(c => c.first.includes(kind) ? c.then : c.then.includes(kind) ? c.first : []))];
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, REFILL = 1.2, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  // The pace of the game, in seconds. refill: how long a card you throw takes to be replaced. settle: how long the last dice of a wave get to
+  // come to rest and pay, and how much longer after a boss, which is full of chips. gap: from then to the next screen.
+  const PACE = { refill: 1.8, settle: 0.7, boss: 0.7, gap: 0.2 };
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
     bomb: { h: 0.46, hp: 1, speed: 1.15, mass: 1.2 }, hop: { h: 0.4, hp: 1, speed: 0.75, mass: 0.9 }, bouncer: { h: 1.45, hp: 22, speed: 0.42, mass: 20 }, magician: { h: 1.2, hp: 26, speed: 0.5, mass: 11 }, shark: { h: 1.35, hp: 30, speed: 0.45, mass: 15 } };
-  const BOSSES = { boss: ['boss', 'The Pit Boss', 'Brings friends.'], twin: ['twin', 'The Twins', 'Lose one and the other gets angry.'], house: ['house', 'The House', 'Rolls the dice when it is hurt.'],
-    bouncer: ['bouncer', 'The Bouncer', 'Blasts bounce off him. Hit him head on.'], magician: ['magician', 'The Magician', 'Never where you left him.'], shark: ['shark', 'The Loan Shark', 'Takes your chips until it is gone. Then you get double back.'] }, BOSS = Object.keys(BOSSES);
+  const BOSSES = { boss: ['boss', 'The Pit Boss', 'Keeps calling in more dice.'], twin: ['twin', 'The Twins', 'Kill one and the other gets twice as fast.'], house: ['house', 'The House', 'Rolls more dice onto the table when it is hurt.'],
+    bouncer: ['bouncer', 'The Bouncer', 'Blasts bounce off. Use direct hits.'], magician: ['magician', 'The Magician', 'Teleports, and leaves dice behind.'], shark: ['shark', 'The Loan Shark', 'Steals your chips. Kill it to get double back.'] }, BOSS = Object.keys(BOSSES);
   // Which boss a wave has. A run has a tour, 0 to 5, that says which ones it meets; the House always comes third. Tour 0 is the one to learn on.
   const TOURS = 6, bossOf = (wave, tour = 0) => { if (!wave || wave % 5) return null; const i = wave / 5 - 1, lap = Math.floor(i / 3); return BOSSES[i % 3 === 2 ? 'house' : i % 3 ? ['twin', 'magician', 'shark'][(Math.floor(tour / 2) + lap) % 3] : ['boss', 'bouncer'][(tour + lap) % 2]]; };
   const PAYS = { big: 3, boss: 12, twin: 8, house: 20, steel: 2, split: 1, gold: 8, bomb: 2, hop: 2, bouncer: 14, magician: 14, shark: 12 };
   // What a wave is the first to bring.
-  const NEWS = { 2: 'Chips roll in. They are quick.', 3: 'Big red ones take a few hits.', 4: 'Steel ones shrug off blasts. A direct hit cracks them open.', 6: 'Orange ones break in two.', 7: 'Black ones blow up, and take the others with them.', 9: 'Pink ones jump.' };
+  const NEWS = { 2: 'Chips roll faster than dice.', 3: 'Big red dice take a few hits.', 4: 'Steel dice shrug off blasts. Direct hits crack them.', 6: 'Orange dice split in two.', 7: 'Black dice explode and hurt the dice around them.', 9: 'Pink dice jump.' };
 
   // Charms last the whole run. Some are better the more packs you open, some the fewer.
   const CHARMS = [
-    { id: 'POCKET',  name: 'Deep pocket',   cost: 55, does: 'You hold a fourth card.' },
-    { id: 'SHOE',    name: 'Horseshoe',     cost: 40, does: 'Every third throw is holo, if it was plain.' },
-    { id: 'SNAKE',   name: 'Snake eyes',    cost: 25, does: 'Dice that land on one pay ten.' },
+    { id: 'POCKET',  name: 'Deep pocket',   cost: 55, does: 'Hold a fourth card.' },
+    { id: 'SHOE',    name: 'Horseshoe',     cost: 40, does: 'Every third throw is holo, if the card was plain.' },
+    { id: 'SNAKE',   name: 'Snake eyes',    cost: 25, does: 'Dice that land on one pay 10 chips.' },
     { id: 'ROLLER',  name: 'High roller',   cost: 35, does: 'Dice that land on six pay double.' },
-    { id: 'HANDS',   name: 'Quick hands',   cost: 40, does: 'A card you throw is replaced in half the time.' },
-    { id: 'SHARP',   name: 'Whetstone',     cost: 60, does: 'Every card hits harder.' },
-    { id: 'WIDE',    name: 'Wide brim',     cost: 40, does: 'Blasts, ice, lightning and the rest reach further.' },
+    { id: 'HANDS',   name: 'Quick hands',   cost: 40, does: 'Cards come back twice as fast.' },
+    { id: 'SHARP',   name: 'Whetstone',     cost: 60, does: '+1 damage on every card.' },
+    { id: 'WIDE',    name: 'Wide brim',     cost: 40, does: 'Anything that covers an area reaches 25% further.' },
     { id: 'CAT',     name: 'Black cat',     cost: 35, does: 'Every 13th kill explodes.' },
-    { id: 'DOMINO',  name: 'Domino',        cost: 35, does: 'Flying dice knock others out more easily, and harder.' },
-    { id: 'INSURE',  name: 'Insurance',     cost: 45, does: 'The first one to get through each wave is thrown back out.' },
-    { id: 'PENNY',   name: 'Lucky penny',   cost: 30, does: 'Shiny cards turn up twice as often in packs.' },
-    { id: 'COLD',    name: 'Cold snap',     cost: 35, does: 'Frozen ones shatter over their neighbours.' },
-    { id: 'PIGGY',   name: 'Piggy bank',    cost: 25, does: 'After each wave, one chip for every five you kept.' },
-    { id: 'RUBBER',  name: 'Rubber band',   cost: 45, does: 'Cards bounce to one more. Not Anvil, Return, Ghost or Drill.' },
-    { id: 'WEIGHT',  name: 'Paperweight',   cost: 40, does: 'The horde walks slower.' },
-    { id: 'STREAK',  name: 'Hot streak',    cost: 30, does: 'Every ten hits in a row pay eight chips.' },
-    { id: 'FEATHER', name: 'Feather',       cost: 35, does: 'With ten cards or fewer, they all hit twice as hard.' },
-    { id: 'LONER',   name: 'Lone wolf',     cost: 30, does: 'Leave the store without a pack and everything pays half as much again until the next one.' },
-    { id: 'HOARD',   name: 'Magpie',        cost: 40, does: 'With twenty cards or more, one throw in three goes double.' },
-    { id: 'LEECH',   name: 'Red ribbon',    cost: 45, does: 'Every 40 kills give you back a heart.' },
-    { id: 'CHEM',    name: 'Chemistry set', cost: 35, does: 'Every combo pays four chips.' },
+    { id: 'DOMINO',  name: 'Domino',        cost: 35, does: 'Dice you send flying hit other dice harder.' },
+    { id: 'INSURE',  name: 'Insurance',     cost: 45, does: 'The first die to get through each wave is thrown back.' },
+    { id: 'PENNY',   name: 'Lucky penny',   cost: 30, does: 'Shiny cards are twice as common in packs.' },
+    { id: 'COLD',    name: 'Cold snap',     cost: 35, does: 'Killing a frozen die hurts the dice next to it.' },
+    { id: 'PIGGY',   name: 'Piggy bank',    cost: 25, does: 'After each wave, get 1 chip for every 5 you have.' },
+    { id: 'RUBBER',  name: 'Rubber band',   cost: 45, does: 'Cards bounce to one more die. Not Anvil, Return, Ghost or Drill.' },
+    { id: 'WEIGHT',  name: 'Paperweight',   cost: 40, does: 'Dice walk 18% slower.' },
+    { id: 'STREAK',  name: 'Hot streak',    cost: 30, does: 'Every 10 kills in a row pay 8 chips.' },
+    { id: 'FEATHER', name: 'Feather',       cost: 35, does: '+1 damage on every card while your deck has 10 or fewer.' },
+    { id: 'LONER',   name: 'Lone wolf',     cost: 30, does: 'Leave the store without buying a pack and dice pay 50% more until the next store.' },
+    { id: 'HOARD',   name: 'Magpie',        cost: 40, does: 'With 20 or more cards in your deck, one throw in three is doubled.' },
+    { id: 'LEECH',   name: 'Red ribbon',    cost: 45, does: 'Every 40 kills heal one heart.' },
+    { id: 'CHEM',    name: 'Chemistry set', cost: 35, does: 'Every combo pays 4 chips.' },
     { id: 'ICEBOX',  name: 'Ice box',       cost: 30, does: 'Ice lasts twice as long.' },
-    { id: 'BANG',    name: 'Double bang',   cost: 60, does: 'Every card that explodes goes off again, smaller.' },
-    { id: 'SLEIGHT', name: 'Up the sleeve', cost: 45, does: 'A combo fills your hand back up at once.' },
-    { id: 'GIANT',   name: 'Giant killer',  cost: 50, does: 'Big ones and bosses take double.' },
-    { id: 'ALLIN',   name: 'All in',        cost: 30, does: 'On your last heart, every card hits much harder.' },
-    { id: 'STOP',    name: 'Hourglass',     cost: 35, does: 'For the first six seconds of a wave, the horde walks at half speed.' },
-    { id: 'TIP',     name: 'Tip jar',       cost: 30, does: 'A wave where nobody gets through pays 10 chips, times the number of the wave.' },
-    { id: 'SPUR',    name: 'Spurs',         cost: 45, does: 'Slice, Split, Loaded, Ace, Doves and Charmer go through one more.' },
-    { id: 'GLASS',   name: 'Magnifying glass', cost: 40, does: 'The first card you throw each wave is prism.' },
-    { id: 'APPLE',   name: 'Bad apple',     cost: 35, does: 'Sick ones burst when they go.' },
-    { id: 'MATCH',   name: 'Matchbook',     cost: 50, does: 'Every card that explodes leaves a fire behind.' },
-    { id: 'DUST',    name: 'Gold dust',     cost: 35, does: 'One die in ten turns up gilded. Those are slow, and pay three times as much.' },
-    { id: 'OPENER',  name: 'Can opener',    cost: 30, does: 'Steel ones cannot shrug anything off, and pay double.' },
-    { id: 'CACTUS',  name: 'Cactus',        cost: 30, does: 'When one gets through, everyone else on the table is hurt.' },
-    { id: 'CROWN',   name: 'Crown',         cost: 55, does: 'Every boss you beat while you carry it makes all your cards hit harder.' }
+    { id: 'BANG',    name: 'Double bang',   cost: 60, does: 'Cards that explode go off again, smaller.' },
+    { id: 'SLEIGHT', name: 'Up the sleeve', cost: 45, does: 'A combo refills your hand.' },
+    { id: 'GIANT',   name: 'Giant killer',  cost: 50, does: 'Double damage to big dice and bosses.' },
+    { id: 'ALLIN',   name: 'All in',        cost: 30, does: '+2 damage on every card while you have one heart left.' },
+    { id: 'STOP',    name: 'Hourglass',     cost: 35, does: 'Dice walk at half speed for the first six seconds of a wave.' },
+    { id: 'TIP',     name: 'Tip jar',       cost: 30, does: 'A wave where nothing gets through pays 10 chips times the wave number.' },
+    { id: 'SPUR',    name: 'Spurs',         cost: 45, does: 'Slice, Split, Loaded, Ace, Doves and Charmer go through one more die.' },
+    { id: 'GLASS',   name: 'Magnifying glass', cost: 40, does: 'Your first throw each wave is prism.' },
+    { id: 'APPLE',   name: 'Bad apple',     cost: 35, does: 'Sick dice burst when they are killed.' },
+    { id: 'MATCH',   name: 'Matchbook',     cost: 50, does: 'Cards that explode leave a fire behind.' },
+    { id: 'DUST',    name: 'Gold dust',     cost: 35, does: 'One die in ten is gold: slow, and pays triple.' },
+    { id: 'OPENER',  name: 'Can opener',    cost: 30, does: 'Steel dice have no armour and pay double.' },
+    { id: 'CACTUS',  name: 'Cactus',        cost: 30, does: 'When a die gets through, every other die takes 2 damage.' },
+    { id: 'CROWN',   name: 'Crown',         cost: 55, does: '+1 damage on every card for each boss you beat while carrying it.' }
   ];
 
   // What a pack can have in it. The store sells the ones you have enough kinds of card for.
   const PACKS = [
-    { id: 'ANY',   name: 'House pack', pays: 1,    kinds: null, does: 'Five cards of any kind. The last one is always shiny.' },
+    { id: 'ANY',   name: 'House pack', pays: 1,    kinds: null, does: 'Five random cards. The last one is shiny.' },
     { id: 'COLD',  name: 'Cold pack',  pays: 1.25, kinds: [FROST, ANVIL, SLICE, SPARK, METEOR, GUST, SNOWBALL] },
     { id: 'HOT',   name: 'Hot pack',   pays: 1.25, kinds: [BLAST, SPARK, METEOR, FUSE, OIL, WELL, JACKPOT, SKIP] },
     { id: 'TRICK', name: 'Trick pack', pays: 1.25, kinds: [SPLIT, RETURN, RICOCHET, GHOST, MIRROR, JOKER, ECHO, ACE, DOVES, PICKUP, CLOCK, CHARMER] },
     { id: 'HEAVY', name: 'Heavy pack', pays: 1.25, kinds: [ANVIL, METEOR, GUST, WALL, TRAP, PLAGUE, SAW, DRILL, SNOWBALL, MIDAS] },
-    { id: 'LUCKY', name: 'Lucky pack', pays: 1.6,  kinds: null, does: 'Five cards of any kind. The last two are shiny, and one of those is at least holo.' }
+    { id: 'LUCKY', name: 'Lucky pack', pays: 1.6,  kinds: null, does: 'Five random cards. The last two are shiny, and one is at least holo.' }
   ];
   // What a run starts with: a few cards, the pack that is opened before the first wave, and sometimes something else.
   const DECKS = [
-    { id: 'HOUSE', name: 'House deck', cards: [SLICE, SLICE, SLICE],   pack: 'ANY',   does: 'Three Slices and a House pack. A bit of everything.' },
-    { id: 'COLD',  name: 'Cold deck',  cards: [FROST, FROST, SLICE],   pack: 'COLD',  does: 'Two Frosts, a Slice and a Cold pack. Freeze them, then break them.' },
-    { id: 'HOT',   name: 'Hot deck',   cards: [BLAST, SPARK, OIL],     pack: 'HOT',   does: 'A Blast, a Spark, an Oil and a Hot pack. Set the table on fire.' },
-    { id: 'RICH',  name: 'Rich deck',  cards: [LOADED, LOADED, SLICE], pack: 'LUCKY', chips: 25, does: 'Two Loadeds, a Slice, a Lucky pack and 25 chips. Hits softly, buys a lot.' },
-    { id: 'SHORT', name: 'Short deck', cards: [],                      pack: 'ANY',   shiny: true, charms: ['FEATHER'], does: 'Nothing but five shiny cards, and the Feather: with ten cards or fewer, they hit twice as hard.' },
-    { id: 'BLADE', name: 'Blade deck', cards: [SLICE, SLICE, SLICE, SLICE, SLICE], pack: 'ANY', charms: ['SPUR'], does: 'Five Slices, a House pack, and the Spurs: they go through four.' },
-    { id: 'MAGIC', name: 'Magic deck', cards: [DOVES, RICOCHET, ECHO],   pack: 'TRICK', does: 'Doves, a Ricochet, an Echo and a Trick pack. Nothing goes where they expect.' },
-    { id: 'WILD',  name: 'Wild deck',  cards: [JOKER, JOKER, JOKER],   pack: 'TRICK', does: 'Three Jokers and a Trick pack. Nobody knows, not even you.' },
-    { id: 'GLASS', name: 'Glass deck', cards: [SLICE, BLAST, FROST],   pack: 'ANY',   shine: HOLO, shiny: true, fewer: 3, does: 'A holo Slice, Blast and Frost, and five shiny cards. Three hearts fewer.' },
-    { id: 'FULL',  name: 'Full deck',  cards: [SLICE, BLAST, SPARK, FROST, SPLIT], pack: 'ANY', packs: 3, charms: ['HOARD'], does: 'Five cards, three packs and the Magpie: with twenty cards or more, one throw in three goes double.' }
+    { id: 'HOUSE', name: 'House deck', cards: [SLICE, SLICE, SLICE],   pack: 'ANY',   does: 'Three Slices and a House pack.' },
+    { id: 'COLD',  name: 'Cold deck',  cards: [FROST, FROST, SLICE],   pack: 'COLD',  does: 'Two Frosts, a Slice and a Cold pack.' },
+    { id: 'HOT',   name: 'Hot deck',   cards: [BLAST, SPARK, OIL],     pack: 'HOT',   does: 'A Blast, a Spark, an Oil and a Hot pack.' },
+    { id: 'RICH',  name: 'Rich deck',  cards: [LOADED, LOADED, SLICE], pack: 'LUCKY', chips: 25, does: 'Two Loadeds, a Slice, a Lucky pack and 25 chips.' },
+    { id: 'SHORT', name: 'Short deck', cards: [],                      pack: 'ANY',   shiny: true, charms: ['FEATHER'], does: 'Five shiny cards and the Feather: +1 damage while your deck has 10 cards or fewer.' },
+    { id: 'BLADE', name: 'Blade deck', cards: [SLICE, SLICE, SLICE, SLICE, SLICE], pack: 'ANY', charms: ['SPUR'], does: 'Five Slices, a House pack and the Spurs: Slice goes through four dice.' },
+    { id: 'MAGIC', name: 'Magic deck', cards: [DOVES, RICOCHET, ECHO],   pack: 'TRICK', does: 'Doves, a Ricochet, an Echo and a Trick pack.' },
+    { id: 'WILD',  name: 'Wild deck',  cards: [JOKER, JOKER, JOKER],   pack: 'TRICK', does: 'Three Jokers and a Trick pack.' },
+    { id: 'GLASS', name: 'Glass deck', cards: [SLICE, BLAST, FROST],   pack: 'ANY',   shine: HOLO, shiny: true, fewer: 3, does: 'A holo Slice, Blast and Frost, and five shiny cards. Three fewer hearts.' },
+    { id: 'FULL',  name: 'Full deck',  cards: [SLICE, BLAST, SPARK, FROST, SPLIT], pack: 'ANY', packs: 3, charms: ['HOARD'], does: 'Five cards, three packs and the Magpie: with 20 or more cards, one throw in three is doubled.' }
   ];
   // What the backs of your cards look like. They change nothing else.
   const BACKS = [{ id: 'HOUSE', name: 'House back' }, { id: 'GOLD', name: 'Gold leaf' }, { id: 'PRISM', name: 'Stained glass' }, { id: 'CHIPS', name: 'High roller' }, { id: 'MOON', name: 'Night shift' }, { id: 'MOTH', name: 'Moth' }, { id: 'COMET', name: 'Comet' }, { id: 'BONES', name: 'Bones' }, { id: 'ROYAL', name: 'Royal' }, { id: 'DRAGON', name: 'Dragon' }];
@@ -154,27 +157,27 @@ const HouseEdge = (() => {
   // far() says how much of it is done, out of `of`. It is given the run and the book.
   const DARES = [
     { id: 'MERGE',  name: 'Three of a kind',  does: 'Merge three cards into one.', of: 1, far: g => g.tally.merged, tickets: 5 },
-    { id: 'ROLL',   name: 'On a roll',        does: 'Take down 30 in a row.', of: 30, far: g => g.top, kind: PICKUP },
-    { id: 'STEEL',  name: 'Can opener',       does: 'Crack open 30 steel dice in one run. Direct hits do it.', of: 30, far: g => g.tally.steel, kind: DRILL },
+    { id: 'ROLL',   name: 'On a roll',        does: 'Kill 30 dice in a row.', of: 30, far: g => g.top, kind: PICKUP },
+    { id: 'STEEL',  name: 'Can opener',       does: 'Crack 30 steel dice in one run with direct hits.', of: 30, far: g => g.tally.steel, kind: DRILL },
     { id: 'FIVE',   name: 'Fully charmed',    does: 'Carry four charms at once.', of: 4, far: g => g.charms.length, kind: CHARMER },
     { id: 'THREAD', name: 'By a thread',      does: 'Clear a wave after the fifth with one heart left.', of: 1, far: g => g.tally.thread, charm: 'CACTUS' },
     { id: 'BET',    name: 'High stakes',      does: 'Win a side bet at the highest stake.', of: 1, far: g => g.tally.high, tickets: 10 },
     { id: 'WIDE',   name: 'Pack rat',         does: 'Have 25 cards in your deck.', of: 25, far: g => g.deck.length, deck: 'FULL' },
-    { id: 'QUICK',  name: 'Quick work',       does: 'Beat a boss within 10 seconds of it turning up.', of: 1, far: g => g.tally.quick, charm: 'CROWN' },
+    { id: 'QUICK',  name: 'Quick work',       does: 'Beat a boss within 10 seconds of it showing up.', of: 1, far: g => g.tally.quick, charm: 'CROWN' },
     { id: 'CLEAN',  name: 'Untouched',        does: 'Clear six waves in a row without losing a heart.', of: 6, far: g => g.tally.clean, deck: 'GLASS' },
     { id: 'RICH',   name: 'Rolling in it',    does: 'Hold 2,000 chips at once.', of: 2000, far: g => g.wave ? g.chips : 0, back: 'CHIPS' },
     { id: 'MIX',    name: 'Mixologist',       does: 'Set off four different combos in one run.', of: 4, far: g => Object.keys(g.pulled).length, tickets: 12 },
-    { id: 'THROW',  name: 'One good throw',   does: 'Take down 25 with a single throw.', of: 25, far: g => g.feat.n, back: 'COMET' },
-    { id: 'WINDOW', name: 'Window shopping',  does: 'Clear wave nine without paying for anything.', of: 9, far: g => g.tally.bought ? 0 : cleared(g), tickets: 15 },
+    { id: 'THROW',  name: 'One good throw',   does: 'Kill 25 dice with one throw.', of: 25, far: g => g.feat.n, back: 'COMET' },
+    { id: 'WINDOW', name: 'Window shopping',  does: 'Clear wave nine without spending or betting any chips.', of: 9, far: g => g.tally.bought ? 0 : cleared(g), tickets: 15 },
     { id: 'THIN',   name: 'Travelling light', does: 'Clear wave ten with eight cards or fewer.', of: 10, far: g => g.tally.thin, tickets: 20 },
     { id: 'WIN',    name: 'Beat the house',   does: 'Clear wave 15.', of: 1, far: (g, b) => b.wins, back: 'GOLD' },
     { id: 'RAINBOW', name: 'Both ends of it', does: 'Have two prism cards in your deck.', of: 2, far: g => g.wave ? g.deck.filter(c => c.finish === PRISM).length : 0, back: 'PRISM' },
     { id: 'DAYS',   name: 'Regular',          does: "Play today's run three days in a row.", of: 3, far: (g, b) => b.days, back: 'MOON' },
     { id: 'FOUND',  name: 'Collector',        does: 'Find 60 different cards for the binder.', of: 60, far: (g, b) => found(b), back: 'MOTH' },
     { id: 'BETS',   name: 'The gambler',      does: 'Win four side bets in one run.', of: 4, far: g => g.tally.bets, tickets: 25 },
-    { id: 'KILLS',  name: 'Bone collector',   does: 'Take down 5,000 dice, over as many runs as you like.', of: 5000, far: (g, b) => b.kills + g.kills - g.counted, back: 'BONES' },
+    { id: 'KILLS',  name: 'Bone collector',   does: 'Kill 5,000 dice in total.', of: 5000, far: (g, b) => b.kills + g.kills - g.counted, back: 'BONES' },
     { id: 'FAR',    name: 'Overtime',         does: 'Clear wave 20.', of: 20, far: cleared, tickets: 40 },
-    { id: 'BARE',   name: 'Nothing up my sleeve', does: 'Beat the house without ever carrying a charm.', of: 15, far: g => g.tally.charmed || g.charms.length ? 0 : cleared(g), tickets: 60 },
+    { id: 'BARE',   name: 'Nothing up my sleeve', does: 'Beat the house without carrying a charm.', of: 15, far: g => g.tally.charmed || g.charms.length ? 0 : cleared(g), tickets: 60 },
     { id: 'DECKS',  name: 'Full set',         does: 'Beat the house with five different decks.', of: 5, far: (g, b) => b.beat.length, back: 'ROYAL' },
     { id: 'TABLE',  name: 'The high table',   does: 'Get to table four.', of: 4, far: (g, b) => b.table, back: 'DRAGON' }
   ];
@@ -199,7 +202,7 @@ const HouseEdge = (() => {
   const LATEST = { v: 2, kinds: [SKIP, DOVES, CLOCK, MIDAS, SNOWBALL], charms: ['STOP', 'TIP', 'SPUR', 'GLASS', 'APPLE', 'MATCH', 'DUST', 'OPENER'], decks: ['BLADE', 'MAGIC', 'WILD'] };
 
   // Beat the house and the next table opens. Each has the rules of every table before it.
-  const TABLES = ['', 'Dice are faster.', 'Big ones take two more hits.', 'You start with one heart fewer.', 'The store charges a quarter more.', 'Bosses are half as tough again.', 'Steel dice from the first wave.', 'The horde is a quarter bigger.'];
+  const TABLES = ['', 'Dice are 10% faster.', 'Big dice take two more hits.', 'You start with one less heart.', 'The store costs 25% more.', 'Bosses have 50% more health.', 'Steel dice from the first wave.', '25% more dice.'];
   // Numbers that always come out the same for the same seed, for the daily run.
   const seeded = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -208,32 +211,32 @@ const HouseEdge = (() => {
   // Side bets on the next wave. A bet makes that wave harder in one way, and the more is put down the harder it gets. It is won by
   // losing no hearts. Three sizes, and does() says exactly what each one changes.
   const BETS = [
-    { id: 'FAST',  name: 'Faster dice',   by: [0.25, 0.5, 0.8],  more: 'the faster they come',              does: k => 'Dice move ' + Math.round(k * 100) + '% faster' },
-    { id: 'CROWD', name: 'Bigger crowd',  by: [0.5, 1, 1.75],    more: 'the more of them come',             does: (k, w, n) => crowdOn(k, n) + ' more dice, on top of ' + n },
-    { id: 'TOUGH', name: 'Tougher dice',  by: [0.5, 1, 2],       more: 'the tougher they get',              does: (k, w) => { const n = tougher(k, w); return (k < 1 ? 'Every other die takes ' : 'Every die takes ') + n + ' more hit' + (n > 1 ? 's' : ''); } },
-    { id: 'CLOSE', name: 'Shorter table', by: [0.2, 0.4, 0.55],  more: 'the closer they start',             does: k => 'Dice start ' + Math.round(k * 100) + '% closer to you' },
-    { id: 'SLOW',  name: 'Slow hands',    by: [1, 2, 3],         more: 'the slower your cards come back',   does: k => 'Cards take ' + ['twice', 'three times', 'four times'][k - 1] + ' as long to come back' }
+    { id: 'FAST',  name: 'Faster dice',   by: [0.25, 0.5, 0.8], does: k => 'Dice move ' + Math.round(k * 100) + '% faster' },
+    { id: 'CROWD', name: 'Bigger crowd',  by: [0.5, 1, 1.75],   does: (k, w, n) => crowdOn(k, n) + ' more dice, on top of ' + n },
+    { id: 'TOUGH', name: 'Tougher dice',  by: [0.5, 1, 2],      does: (k, w) => { const n = tougher(k, w); return (k < 1 ? 'Every other die takes ' : 'Every die takes ') + n + ' more hit' + (n > 1 ? 's' : ''); } },
+    { id: 'CLOSE', name: 'Shorter table', by: [0.2, 0.4, 0.55], does: k => 'Dice start ' + Math.round(k * 100) + '% closer to you' },
+    { id: 'SLOW',  name: 'Slow hands',    by: [1, 2, 3],        does: k => 'Cards take ' + ['twice', 'three times', 'four times'][k - 1] + ' as long to come back' }
   ], BET_PAYS = [1.25, 1.5, 2], BET_PART = [0.25, 0.5, 1], OLD_BETS = ['CLEAN', 'FEW', 'STREAK', 'SIXES'];      // the old ones only asked for something
 
   // Upgrades are bought with tickets and last for good. Four branches; each one needs the one before it in its branch.
   const BRANCHES = ['Hand', 'House', 'Luck', 'Heart'];
   const PERKS = [
-    { id: 'BLAST',   cost: 6,   name: 'Better start',  does: 'Start with a Blast. It takes the place of a Slice, if there is one.' },
-    { id: 'QUICK',   cost: 30,  name: 'Quick fingers', does: 'A card you throw is replaced a quarter faster.' },
+    { id: 'BLAST',   cost: 6,   name: 'Better start',  does: 'Start with a Blast. It replaces a Slice.' },
+    { id: 'QUICK',   cost: 30,  name: 'Quick fingers', does: 'Cards come back 25% faster.' },
     { id: 'SHINE',   cost: 60,  name: 'Shiny start',   does: 'Your starting cards are foil.' },
     { id: 'FAVE',    cost: 100, name: 'Favourite',     does: 'Start every run with a card from your binder.' },
     { id: 'MONEY',   cost: 6,   name: 'Pocket money',  does: 'Start each run with 20 chips.' },
-    { id: 'HAGGLE',  cost: 35,  name: 'Haggling',      does: 'Everything in the store is a tenth cheaper.' },
+    { id: 'HAGGLE',  cost: 35,  name: 'Haggling',      does: 'Everything in the store is 10% cheaper.' },
     { id: 'REGULAR', cost: 60,  name: 'Regular',       does: 'The first restock in each store is free.' },
-    { id: 'SIXTH',   cost: 110, name: 'Sixth charm',   does: 'You can carry six charms.' },
-    { id: 'LUCK',    cost: 8,   name: 'Lucky hands',   does: 'Shiny cards turn up a third more often.' },
+    { id: 'SIXTH',   cost: 110, name: 'Sixth charm',   does: 'Carry six charms.' },
+    { id: 'LUCK',    cost: 8,   name: 'Lucky hands',   does: 'Shiny cards turn up 33% more often.' },
     { id: 'SECOND',  cost: 45,  name: 'Second pack',   does: 'Open two packs before the first wave.' },
-    { id: 'GIFT',    cost: 75,  name: 'House gift',    does: 'Choose one of three charms before the first wave.' },
+    { id: 'GIFT',    cost: 75,  name: 'House gift',    does: 'Pick one of three charms before the first wave.' },
     { id: 'BOW',     cost: 120, name: 'Top of the pack', does: 'The last card in every pack is at least holo.' },
     { id: 'MORE',    cost: 8,   name: 'Sixth heart',   does: 'Start with six hearts.' },
-    { id: 'LONG',    cost: 35,  name: 'Longer table',  does: 'The horde starts further away.' },
-    { id: 'AID',     cost: 60,  name: 'First aid',     does: 'Clearing every fifth wave gives you a heart.' },
-    { id: 'WIND',    cost: 100, name: 'Second wind',   does: 'Once a run, losing your last heart blows the horde away and leaves you with one.' }
+    { id: 'LONG',    cost: 35,  name: 'Longer table',  does: 'Dice start further away.' },
+    { id: 'AID',     cost: 60,  name: 'First aid',     does: 'Every fifth wave you clear heals a heart.' },
+    { id: 'WIND',    cost: 100, name: 'Second wind',   does: 'Once a run, losing your last heart blows the dice back and leaves you with one.' }
   ].map((p, i) => ({ ...p, branch: i >> 2, step: i % 4 }));
   const SPARE = [1, 2, 3, 5, 12];              // tickets for a spare card, by finish
 
@@ -255,11 +258,11 @@ const HouseEdge = (() => {
 
   // ---------- the back room: toys to keep between runs. One of them at a time brings its luck along.
   const TOYS = [
-    { id: 'BELL',   name: 'Counter bell', cost: 6,  does: 'Dice come at you a little slower.' },
-    { id: 'LAMP',   name: 'Desk lamp',    cost: 10, does: 'A card you throw is replaced a tenth faster.' },
-    { id: 'RADIO',  name: 'Radio',        cost: 14, does: 'Every combo pays two chips.' },
-    { id: 'CRADLE', name: 'Dice cradle',  cost: 18, does: 'Hits knock dice back further.' },
-    { id: 'BOBBLE', name: 'Bobblehead',   cost: 24, does: 'Bosses turn up with a tenth less health.' }
+    { id: 'BELL',   name: 'Counter bell', cost: 6,  does: 'Dice walk 5% slower.' },
+    { id: 'LAMP',   name: 'Desk lamp',    cost: 10, does: 'Cards come back 10% faster.' },
+    { id: 'RADIO',  name: 'Radio',        cost: 14, does: 'Every combo pays 2 chips.' },
+    { id: 'CRADLE', name: 'Dice cradle',  cost: 18, does: 'Hits knock dice back 40% further.' },
+    { id: 'BOBBLE', name: 'Bobblehead',   cost: 24, does: 'Bosses have 10% less health.' }
   ];
   function buyToy(b, id) { const t = TOYS.find(x => x.id === id); if (!t || b.toys.includes(id) || b.tickets < t.cost) return false; b.tickets -= t.cost; b.toys.push(id); return true; }
   // The coin pusher. Each run you finish leaves chips to play it with, and a capsule won from it holds one of these. They are small, they
@@ -269,8 +272,8 @@ const HouseEdge = (() => {
     { id: 'CHIPS',  name: 'Deep pockets',    most: 10, each: 2, does: n => 'Start each run with ' + n + ' more chips.' },
     { id: 'PRICE',  name: 'Friendly prices', most: 8,  each: 1, does: n => 'Everything in the store is ' + n + '% cheaper.' },
     { id: 'SHINY',  name: 'Extra polish',    most: 10, each: 3, does: n => 'Shiny cards turn up ' + n + '% more often.' },
-    { id: 'QUICK',  name: 'Quick feet',    most: 10, each: 1, does: n => 'A card you throw is replaced ' + n + '% faster.' },
-    { id: 'SLOW',   name: 'Snail pace',      most: 8,  each: 1, does: n => 'Dice come at you ' + n + '% slower.' },
+    { id: 'QUICK',  name: 'Quick feet',    most: 10, each: 1, does: n => 'Cards come back ' + n + '% faster.' },
+    { id: 'SLOW',   name: 'Snail pace',      most: 8,  each: 1, does: n => 'Dice walk ' + n + '% slower.' },
     { id: 'BOSS',   name: 'Loose screws',    most: 8,  each: 2, does: n => 'Bosses have ' + n + '% less health.' },
     { id: 'KNOCK',  name: 'Big hammer',      most: 8,  each: 2, does: n => 'Hits knock dice back ' + n + '% further.' },
     { id: 'STUBS',  name: 'Lucky stubs',     most: 10, each: 2, does: n => 'Runs pay ' + n + '% more tickets.' },
@@ -477,7 +480,7 @@ const HouseEdge = (() => {
       const card = g.hand[slot];
       if (!card || !g.fighting) return null;
       // Emptying the whole hand at once is slow to come back from: every other gap in it makes this one wait longer.
-      g.hand[slot] = null; g.took[slot] = (own('HANDS') ? REFILL / 2 : REFILL) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 - more('QUICK')) * (1 + twist('SLOW')) * (1 + HASTE * g.hand.filter((c, i) => !c && i !== slot && g.wait[i] > g.time).length); g.wait[slot] = g.time + g.took[slot]; g.throws++;
+      g.hand[slot] = null; g.took[slot] = PACE.refill * (own('HANDS') ? 0.5 : 1) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 - more('QUICK')) * (1 + twist('SLOW')) * (1 + HASTE * g.hand.filter((c, i) => !c && i !== slot && g.wait[i] > g.time).length); g.wait[slot] = g.time + g.took[slot]; g.throws++;
       let kind = card.kind === MIRROR ? g.last : card.kind; if (kind === JOKER) do kind = kinds[Math.floor(random() * kinds.length)]; while (kind === JOKER || kind === MIRROR); g.last = kind;
       let finish = card.finish;
       if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }
@@ -568,7 +571,7 @@ const HouseEdge = (() => {
     function march(e, dt) {
       e.flash = Math.max(0, e.flash - dt * 5);
       const pace = (own('WEIGHT') ? 0.82 : 1) * (g.toy === 'BELL' ? 0.95 : 1) * (1 - more('SLOW')) * (e.oil > g.time ? 0.35 : 1) * (g.clock > g.time ? 0.1 : 1) * (own('STOP') && g.next < 6 ? 0.5 : 1), tick = g.clock > g.time ? dt * 0.1 : dt;
-      if (e.ice > 0) { e.ice -= dt; e.v[0] *= 0.9; e.v[2] *= 0.9; }
+      if (e.ice > 0) { e.ice -= dt; const k = 0.9 ** (dt * 90); e.v[0] *= k; e.v[2] *= k; }
       else { e.beat += dt * e.speed * (e.type === 'chip' ? 3.2 : 5.2); e.p[2] += e.speed * dt * pace; }
       if (e.type === 'hop' && !(e.ice > 0)) { if (e.air > 0) { e.air = Math.max(0, e.air - dt * pace); e.p[2] += 4.4 * dt * pace; } else if ((e.leap -= dt * pace) <= 0) { e.leap = 1.7; e.air = 0.5; say('hop', { p: e.p.slice() }); } }
       if (e.type === 'gold' && !(e.ice > 0)) { e.p[2] -= e.speed * dt * pace; e.p[0] += e.dir * e.speed * tick; if (e.p[0] * e.dir > g.wide + 0.5) { e.gone = 1; return; } }
@@ -616,10 +619,12 @@ const HouseEdge = (() => {
       e.p[1] += deep * 0.7;
       if (deep) { const k = Math.exp(-dt * 1.6); e.w = e.w.map(n => n * k); e.v[0] *= k; e.v[2] *= k; }
       e.rest = deep && len(e.v) < 0.5 && len(e.w) < 1.1 && (e.type === 'chip' || FACES.some(f => turn(e.q, f)[1] > 0.93)) ? e.rest + dt : 0;      // still tipping over is not lying still
-      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
+      const late = hurry(); if (!e.paid && (e.rest > 0.12 || e.age > 3.5 || late && e.age > 0.25)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
       if (!e.paid && e.p[1] < -3) pay(e, 6 * (PAYS[e.type] || 1), true);
-      if (e.paid) { e.gone += dt * 1.8; if (e.p[1] < -9) e.gone = 1; }
+      if (e.paid) { e.gone += dt * (late ? 4 : 1.8); if (e.p[1] < -9) e.gone = 1; }
     }
+    // Nobody is left and nobody is coming, so the ones still rolling do not hold up the wave for long.
+    const hurry = () => g.fighting && g.emptyAt >= 0 && g.time - g.emptyAt > PACE.settle + (bossOf(g.wave, g.tour) ? PACE.boss : 0);
     function worth(n) { if (n === 1 && own('SNAKE')) { ring('SNAKE'); return 10; } if (n === 6 && own('ROLLER')) { ring('ROLLER'); return 12; } return n; }
     function pay(e, n, off = false) { e.paid = true; n = Math.round(n * e.pays * (g.alone ? 1.5 : 1)); g.chips += n; say('pay', { p: [e.p[0], Math.max(0, e.p[1]), e.p[2]], n, off, gold: e.pays > 1 || !!e.loaded, loaded: !!e.loaded }); }
 
@@ -674,6 +679,7 @@ const HouseEdge = (() => {
       g.traps = g.traps.filter(s => s.left > 0 || s.snap > 0);
       for (const w of g.walls) { w.t += dt; if (w.fall) w.fall += dt; w.bump = Math.max(0, (w.bump || 0) - dt * 4); }
       g.walls = g.walls.filter(w => w.t < w.life);
+      if (g.queue.length || g.enemies.some(e => !e.dead)) g.emptyAt = -1; else if (!(g.emptyAt >= 0)) g.emptyAt = g.time;
       for (const e of g.enemies) if (e.dead) { tumble(e, dt / 2); tumble(e, dt / 2); } else if (g.fighting) march(e, dt);
       crowd();
       g.enemies = g.enemies.filter(e => e.gone < 1);
@@ -702,7 +708,7 @@ const HouseEdge = (() => {
       g.shelf = [...someCharms(2).map(id => ({ what: 'charm', id })), pack(), pack(), { what: 'card', card: make(kinds[Math.floor(luck() * kinds.length)], finishRoll(luck() < 0.5 ? FOIL : 0)) }, { what: 'heart' }];
     }
     // ---------- side bets
-    const terms = () => { const b = BETS.find(x => x.id === g.offer), w = g.wave + 1, limit = 20 * Math.round(Math.ceil(Math.max(1, g.wave) / 2) * warm()); return { id: b.id, name: b.name, more: b.more, limit, levels: b.by.map((k, i) => { const stake = limit * BET_PART[i]; return { stake, win: Math.floor(stake * BET_PAYS[i]), text: b.does(k, w, heads(w)) }; }) }; };
+    const terms = () => { const b = BETS.find(x => x.id === g.offer), w = g.wave + 1, limit = 20 * Math.round(Math.ceil(Math.max(1, g.wave) / 2) * warm()); return { id: b.id, name: b.name, limit, levels: b.by.map((k, i) => { const stake = limit * BET_PART[i]; return { stake, win: Math.floor(stake * BET_PAYS[i]), text: b.does(k, w, heads(w)) }; }) }; };
     function wager(level) { const l = !g.fighting && !g.over && !g.bet && g.offer && terms().levels[level]; if (!l || l.stake > g.chips) return false; g.chips -= l.stake; g.bet = { id: g.offer, level, ...l }; return true; }
     function unbet() { if (!g.bet || g.fighting) return false; g.chips += g.bet.stake; g.bet = null; return true; }
     // Once it is lost the wave goes back to normal for whatever is still to come.
@@ -797,5 +803,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { PACE, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();
