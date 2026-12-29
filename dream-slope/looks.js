@@ -56,7 +56,7 @@ export function headOf(P, { hair, streak, frame = '#ffffff', lens = '#ff6fb0', g
   P.shape(scaled(mesh(capAt, [-.14, .03, -.12], [.13, .34, .12], .0078, () => [0, 0, 0, 0], true)), HEAD, v => { const p = [v.x / BIG, (v.y - .05) / BIG + .05, v.z / BIG], k = near(capAt, p); return [[H[0] * k, H[1] * k, H[2] * k, .52], 'hair', (p[0] + .15) / .30 * .95, .1 + Math.abs(p[2]) / .11 * .6]; });
   // goggles: the lens, a soft frame round it, and a strap over the hair
   const lensAt = ([x, y, z]) => { const az = Math.abs(z), l = sd.ell([x, y, z], [.036, .196, 0], [.104, .076, .100]); return Math.max(l, Math.abs(y - .197) - .040 + az * az * 1.2 - .010 * smooth(.030, 0, az) * (y < .19 ? -1 : 0), .050 - x); }, rimAt = ([x, y, z]) => { const az = Math.abs(z), l = sd.ell([x, y, z], [.036, .196, 0], [.104, .076, .100]), e = Math.max(Math.abs(y - .197) - .040 + az * az * 1.2 - .010 * smooth(.030, 0, az) * (y < .19 ? -1 : 0), .050 - x); return Math.hypot(Math.max(Math.abs(l + .006) - .008, 0), Math.max(Math.abs(e) - .003, 0)) - .0042; };
-  P.shape(scaled(mesh(lensAt, [.03, .14, -.11], [.15, .25, .11], .0048, () => [0, 0, 0, 0], true)), HEAD, v => { const k = clamp((v.y - .165) / .09); return [[...L.map((c, i) => lerp(c, G[i], k * .65)), .05]]; });
+  P.shape(scaled(mesh(lensAt, [.03, .14, -.11], [.15, .25, .11], .0048, () => [0, 0, 0, 0], true)), HEAD, v => { const k = clamp((v.y - .165) / .09); return [[...L.map((c, i) => lerp(c, G[i], k * .80)), .05]]; });
   P.shape(scaled(mesh(rimAt, [.02, .13, -.125], [.16, .265, .125], .0038, () => [0, 0, 0, 0], true)), HEAD, v => [[...F.map(c => c * .92), .30]]);
   // the strap lies on the hair, all the way round the back
   const out = (y, q) => { let r = .15; for (let i = 0; i < 24; i++) r -= capAt([Math.cos(q) * r, y, Math.sin(q) * r]) * .8; return r; }, strap = (lo, hi, up, tint, rough) => P.loft({ on: 'plain', n: 7, m: 72, rough, tint, bone: hd, at: (t, a) => { const q = a * TAU, y = .198 - Math.cos(q) * .006 + lerp(hi, lo, t), k = Math.sin(t * PI), r = out(y, q) + up * Math.sqrt(k) - .002; return big(V(Math.cos(q) * (Math.cos(q) > .55 ? r * .90 : r), y, Math.sin(q) * r)); } }); strap(-.0145, .0145, .0125, B, .85); strap(-.0045, .0045, .0138, F, .8);
@@ -105,12 +105,12 @@ const basics = (cl, o) => { warmer(cl, o); strands(cl); cl.on('knit', (c, h, W, 
 
 // ---- Bubblegum. Baby pink, chocolate and white, and it is all there for the jacket: short, soft, fur at the neck, and a heart across the back
 const PINK = '#f59cc2', HOT = '#ee4f94', CREAM = '#fff3f4', BROWN = '#5a3a37', SILVER = '#d5d9e6';
-const FLARE = { rise: -.022, hold: 1, foot: -TH - SH - .022, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.148, slouch: .8, over: .36, pinch: .44, waist: [.100, .112, .140] };
+const FLARE = { rise: -.022, hold: 1, foot: -TH - SH - .022, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.122, slouch: .8, over: .36, pinch: .44, waist: [.100, .112, .140] };
 const BLONDE = '#f8d0a0';
 export const bubblegum = {
-  frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.146, .318, 0], hang: [-.112, -.075, -.092], goes: { board: 'sweetheart', charm: 'heart' },
+  frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.140, .345, 0], hang: [-.118, -.052, -.030], goes: { board: 'sweetheart', charm: 'heart' },
   mitt: { glove: lin(HOT), cuff: lin('#fbeef0'), strap: lin(BROWN), tab: lin(CREAM), palm: lin(BROWN) },
-  charms: [.85, 1.0], kit: { glove: [lin('#fbe3ec'), .85], glove2: [lin('#f4d0de'), .82], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
+  charms: [.66, 1.0], kit: { glove: [lin('#fbe3ec'), .85], glove2: [lin('#f4d0de'), .82], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
   sew(P) {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
     top(P); jacket(P); for (const s of [-1, 1]) sleeve(P, s); this.trousers(P); belt(P);
@@ -120,7 +120,7 @@ export const bubblegum = {
     const round = t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.022 + (c > 0 ? .104 : .132) * c, .452 + .030 * -c + .010 * Math.cos(q * 2), .122 * d); }; trim(P, round, t => .026 + .007 * -Math.cos(t * TAU), on(CHEST), white, { n: 44, m: 12, long: .026 });
     for (const s of [-1, 1]) { const b = HAND - 3 + (s > 0 ? 2 : 0), y = -UA - FA + .004, c = t => { const q = t * TAU; return V(Math.cos(q) * .046, y, Math.sin(q) * .046); }; trim(P, c, .014, on(b), white, { n: 20, m: 8, long: .018, up: V(0, 1, .01) }); }
     for (const s of [-1, 1]) glove(P, s, { fingers: hot, back: pink, cuff: white, strap: hot });
-    headOf(P, { hair: BLONDE, lens: '#ff5fa6', band: HOT }); combed(P, BLONDE, '#f58cbb'); fringe(P, BLONDE, '#f58cbb'); bunch(P, BLONDE, '#f58cbb');
+    headOf(P, { hair: BLONDE, lens: '#7b2cbf', glare: '#ff7fc4', band: HOT }); combed(P, BLONDE, '#f58cbb'); fringe(P, BLONDE, '#f58cbb'); bunch(P, BLONDE, '#f58cbb');
     for (const [x, y, z, a, r, c] of [[.052, .286, .066, .7, .030, '#7fd4ff'], [.030, .296, -.070, -.9, .026, '#c9a2ff'], [-.092, .286, .030, 2.7, .030, '#ff7ab8'], [-.118, .236, -.036, 3.5, .034, '#7fd4ff'], [-.030, .300, -.048, -1.4, .024, '#ffe38a']]) for (const g of clipParts(r)) { g.rotateZ(.35).rotateY(-a).translate(...big(V(x, y, z)).toArray()); P.put(g, [...lin(c), .16], [HEAD, HEAD, 0]); }
     for (const s of [-1, 1]) trim(P, t => big(V(-.036 + Math.cos(t * TAU) * .021, .278 + Math.sin(t * TAU) * .021, s * .101)), .009, hd, hot, { n: 16, m: 7, long: .014, up: V(0, 0, 1) });
   },
