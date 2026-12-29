@@ -1,9 +1,9 @@
 // Where the camera may be when it rides behind you. Anywhere with a wall on both sides it is kept in there with you, however far round you look: it
 // slides along the wall in place of going through it. And whatever solid thing comes between it and you anywhere else, it comes in closer until it can
 // see you, and goes back out in its own time. Plain numbers, tested without a screen.
-import { hill, height, base, centre, tram, aside, nave, yarn, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
+import { hill, height, ground, built, base, centre, tram, aside, nave, yarn, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
 import { clamp, smooth } from './util.js';
-import { inside, touching } from './ride.js';
+import { inside, touching, GRAVITY } from './ride.js';
 import { spring } from './glide.js';
 import { HALF, LONG_, top } from './tramway.js';
 
@@ -26,7 +26,7 @@ const HEAD = 1.5, NEAR = .02, STEPS = 12, REACH = 13, SOLID = /^crag/; // where 
 // what there is near you that it can't be in: a list of questions, each about a place, x, t, y, and how much room is wanted round it. Posts, flags and
 // trees are left out: they melt away in front of it (shaders.js), and it would twitch at every one of them
 export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {}) {
-  const l = [(x, t, y, r) => y < (p && t > p.from && t < p.to ? p.floor(x, t) : height(x, t)) + r];
+  const l = [(x, t, y, r) => y < (p && t > p.from && t < p.to ? p.floor(x, t) : height(x, t)) - built(x, t) + r]; // the hill, but not the jumps on it: they are low, you are over one in a moment, and it goes over them after you
   for (const b of near) if (inside(b, S.x, S.t, S.y + 1, REACH) && !inside(b, S.x, S.t, S.y + HEAD, 0)) l.push((x, t, y, r) => inside(b, x, t, y, r));
   for (const o of hits) if (SOLID.test(o.kind) && !(o.of || o).gone && Math.hypot(o.x - S.x, o.t - S.t) < REACH + 6 * o.s) { const q = { ...o, s: o.s }; l.push((x, t, y, r) => { const h = touching(q, x, t, y - .8); return !!h && h.depth > .32 - r; }); }
   if (solid?.around(S.x, S.y + HEAD, -S.t, REACH)) l.push((x, t, y, r) => solid.hit(x, y, -t, r)); // what hangs over the drop, when you have left the slide for it
@@ -35,13 +35,15 @@ export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {
   return l;
 }
 // how much of the way from you to it is clear, with r metres to spare
-export function clear(S, l, x, t, y, r, dx = 0, dt = 0) { // dx, dt: with both of you moved over by that much
-  const X = S.x + dx, T = S.t + dt, Y = S.y + HEAD, at = u => { const a = X + (x + dx - X) * u, b = T + (t + dt - T) * u, c = Y + (y - Y) * u + (dt ? base(b) - base(b - dt) : 0), w = r * Math.min(1, u * 3); for (const f of l) if (f(a, b, c, w)) return true; return false; };
+export function clear(S, l, x, t, y, r, on) { // on: how far you will both have moved by then, across, down the run and up
+  const [dx, dt, dy] = on || [0, 0, 0], X = S.x + dx, T = S.t + dt, Y = S.y + HEAD + dy, end = on ? Math.max(y + dy, height(x + dx, t + dt) + .9) : y, at = u => { const a = X + (x + dx - X) * u, b = T + (t + dt - T) * u, c = Y + (end - Y) * u, w = r * Math.min(1, u * 3); for (const f of l) if (f(a, b, c, w)) return true; return false; };
   for (let i = 1; i <= STEPS; i++) if (at(i / STEPS)) { let a = (i - 1) / STEPS, b = i / STEPS; for (let j = 0; j < 4; j++) { const m = (a + b) / 2; at(m) ? b = m : a = m; } return a; } return 1;
 }
+// where you will be s seconds from now, going on as you are: up the jump with the snow, or through the air until you meet it
+const soon = (S, s) => { const dx = Math.sin(S.dir) * S.v * s, dt = Math.cos(S.dir) * S.v * s, low = ground(S.x + dx, S.t + dt), y = S.air ? Math.max(low, S.y + S.vy * s - GRAVITY * s * s / 2) : S.way || S.grind || S.roof ? S.y + S.vy * s : low; return [dx, dt, y - S.y]; };
 // the whole of it: from where it would like to be to where it is. o.reach: how far out it is now, as a part of that, and how fast it is moving. Without dt, only what is in the way counts
 export function behind(S, p, x, t, y, world, o = {}, dt) {
   const f = keep(p, x, t, y, o), low = Math.max(y, Math.min(f.y, y + 2.4)); if (!p) f.y = low; const l = solids(S, p, world), hard = clear(S, l, f.x, t, f.y, .28); let k = hard;
-  if (dt !== undefined) { let soft = hard > NEAR ? clear(S, l, f.x, t, f.y, .85) : hard; if (!p) for (const s of [.2, .4, .6]) if (soft > NEAR) soft = Math.min(soft, clear(S, l, f.x, t, f.y, .5, Math.sin(S.dir) * S.v * s, Math.cos(S.dir) * S.v * s)); /* and what will be in the way in a moment, or it would have to jump */ const to = Math.max(NEAR, soft); const a = o.reach ||= { x: 1, v: 0 }, from = a.x; spring(a, to, to < a.x ? 13 : 3.2, dt); a.x = Math.max(from - 16 * dt, Math.min(a.x, Math.max(NEAR, hard))); if (a.x < from - 15 * dt) a.v = 0; k = o.arm = a.x; } k = Math.max(NEAR, k);
-  o.x = S.x + (f.x - S.x) * k; o.t = S.t + (t - S.t) * k; o.over = 1 - smooth(NEAR, .5, k); const Y = S.y + HEAD + (f.y - S.y - HEAD) * k, free = [1.9, 1.2, .5].find(q => !l.some((g, i) => i && g(o.x, o.t, Y + q * o.over, .3))) || 0; o.lift = dt === undefined || o.lift === undefined ? free : o.lift + clamp(free - o.lift, -9 * dt, 2 * dt); o.y = Y + o.lift * o.over; if (!p) o.y = Math.max(o.y, height(o.x, o.t) + .3); /* right up against something it looks down on you from over your head */ return o;
+  if (dt !== undefined) { let soft = hard > NEAR ? clear(S, l, f.x, t, f.y, .85) : hard; if (!p) for (const s of [.2, .4, .6]) if (soft > NEAR) soft = Math.min(soft, Math.max(.42, clear(S, l, f.x, t, f.y, .5, soon(S, s)))); /* and what will be in the way in a moment, or it would have to jump. But that alone never takes it up over your head */ const to = Math.max(NEAR, soft); const a = o.reach ||= { x: 1, v: 0 }, from = a.x; spring(a, to, to < a.x ? 13 : 3.2, dt); a.x = Math.max(from - 16 * dt, Math.min(a.x, Math.max(NEAR, hard))); if (a.x < from - 15 * dt) a.v = 0; k = o.arm = a.x; } k = Math.max(NEAR, k);
+  o.x = S.x + (f.x - S.x) * k; o.t = S.t + (t - S.t) * k; { const up = 1 - smooth(NEAR, .5, k); o.over = dt === undefined || o.over === undefined ? up : o.over + clamp(up - o.over, -6 * dt, 6 * dt); } /* you see it tip over, it doesn't snap */ const Y = S.y + HEAD + (f.y - S.y - HEAD) * k, free = [1.9, 1.2, .5].find(q => !l.some((g, i) => i && g(o.x, o.t, Y + q * o.over, .3))) || 0; o.lift = dt === undefined || o.lift === undefined ? free : o.lift + clamp(free - o.lift, -9 * dt, 2 * dt); o.y = Y + o.lift * o.over; o.y = Math.max(o.y, (p && o.t > p.from && o.t < p.to ? p.floor(o.x, o.t) : height(o.x, o.t)) + .3); /* right up against something it looks down on you from over your head */ return o;
 }
