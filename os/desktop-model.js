@@ -26,6 +26,7 @@ const PROJECTS = [
   { name: 'keystave',           emoji: '🎹', file: 'evenet.fun/keystave.html' },
   { name: 'dream slope',        emoji: '🏂', file: 'evenet.fun/dream-slope.html' },
   { name: 'tree swing',         emoji: '🌳', file: 'evenet.fun/tree-swing.html' },
+  { name: 'house edge',         emoji: '🎲', file: 'evenet.fun/house-edge.html' },
 ];
 const RECYCLE_BIN_NAME = 'RECYCLE BIN';
 const RECYCLE_STORAGE_DIR = 'CACHE\\RECYCLE_BIN';

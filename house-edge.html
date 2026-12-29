@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#17100e">
+    <title>House Edge</title>
+    <meta name="description" content="Throw cards at a horde of angry dice. Open packs, build a deck, buy charms and try to beat the house.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Eve Net">
+    <meta property="og:title" content="House Edge">
+    <meta property="og:description" content="Throw cards at a horde of angry dice. Open packs, build a deck, buy charms and try to beat the house.">
+    <meta property="og:url" content="https://evenet.fun/house-edge">
+    <meta property="og:image" content="https://evenet.fun/images/previews/house-edge.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="House Edge">
+    <meta name="twitter:description" content="Throw cards at a horde of angry dice. Open packs, build a deck, buy charms and try to beat the house.">
+    <meta name="twitter:image" content="https://evenet.fun/images/previews/house-edge.jpg">
+    <style>
+        @font-face { font-family: House; src: url(Jersey20.woff2) format('woff2'); }
+        @font-face { font-family: HouseBig; src: url(Jersey10.woff2) format('woff2'); }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #17100e; color: #fff3d6; overscroll-behavior: none; }
+        body { font: 20px/1.1 House, Georgia, serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+        #stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+        #stage { cursor: grab; } #stage:active { cursor: grabbing; }
+        #over-canvas { pointer-events: none; }
+
+        /* the bar along the top */
+        header { position: fixed; inset: 0 0 auto; height: calc(env(safe-area-inset-top) + 48px); padding: env(safe-area-inset-top) 0 0 12px; display: flex; gap: 14px; align-items: center; white-space: nowrap; pointer-events: none; font-size: 24px; background: linear-gradient(#6b4c36 0 2px, #3d2a1e 2px calc(100% - 6px), #2a1c13 calc(100% - 6px) calc(100% - 2px), #1d1216 calc(100% - 2px)); }
+        header:not(.playing) { background: none; }
+        header > span:empty, header b:empty { display: none; }
+        header b { font-weight: 400; color: #ffce54; }
+        #hearts { display: flex; gap: 2px; } #hearts i { width: 18px; height: 18px; background: var(--i-heart) center / 100% 100%; image-rendering: pixelated; } #hearts i.gone { background-image: var(--i-gone); }
+        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
+        #mute { margin: 0 4px 0 auto; width: 44px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-gear) center / 18px 18px no-repeat; image-rendering: pixelated; } #credit:not([hidden]) + #mute { margin-left: 0; }
+        header > * { flex-shrink: 0; } #credit { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } @media (max-width: 400px) { header { gap: 8px; padding-left: 8px; } #credit { font-size: 14px; } }
+        #stop { margin: 0 4px 0 auto; width: 48px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-stop) center / 22px 22px no-repeat; image-rendering: pixelated; }
+        #pause, #settings { width: min(100% - 32px, 340px); color: #1d1216; background: none; text-align: center; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 8px 12px 10px; } dialog::backdrop { background: #17100eb8; }
+        #pause h2, #settings h2 { margin: 0; font: 400 44px/1 HouseBig, Georgia, serif; color: #a81c38; } #pause p { margin: 0 0 10px; color: #75553f; } #pause p:last-child { margin: 8px 0 0; font-size: 17px; } #pause button, #settings button { width: 100%; min-height: 50px; font-size: 22px; } #pause button + button, #settings button + button { margin-top: 6px; } #pause #resume { min-height: 60px; font: 400 32px/1 HouseBig, Georgia, serif; }
+        @media (max-height: 480px) { #pause { width: min(100% - 32px, 480px); display: none; } #pause[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #pause h2, #pause p, #pause #resume { grid-column: 1 / -1; margin: 0; } #pause button + button { margin-top: 0; } }
+        #settings { width: min(100% - 24px, 360px); max-height: calc(100% - 12px); } #settings h2 { margin-bottom: 4px; } #settings label { display: flex; justify-content: space-between; font-size: 22px; } #settings #set-done { min-height: 56px; font-size: 26px; }
+        #settings input { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 44px; margin: 0 0 4px; background: none; cursor: pointer; } #settings input:focus-visible { outline: 3px solid #a81c38; }
+        #settings input::-webkit-slider-runnable-track { height: 14px; background: #5a4232; border: 3px solid #1d1216; } #settings input::-moz-range-track { height: 8px; background: #5a4232; border: 3px solid #1d1216; } #settings input::-moz-range-progress { height: 8px; background: #a81c38; }
+        #settings input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 34px; margin-top: -13px; background: #ffce54; border: 3px solid #1d1216; box-shadow: inset 0 -5px #c8811a, inset 0 3px #fff0b0; } #settings input::-moz-range-thumb { width: 20px; height: 28px; border-radius: 0; background: #ffce54; border: 3px solid #1d1216; box-shadow: inset 0 -5px #c8811a, inset 0 3px #fff0b0; }
+        @media (max-height: 560px) { #settings { width: min(100% - 24px, 560px); } #settings[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; align-items: center; } #settings h2 { display: none; } #settings label { grid-column: 1; } #settings input { grid-column: 2; } #settings button + button { margin-top: 0; } #settings #set-done { grid-column: 1 / -1; min-height: 46px; } }
+        /* how far through the run you are, a square for each wave */
+        #road { position: fixed; top: calc(env(safe-area-inset-top) + 48px); left: 0; right: 0; height: 8px; display: flex; gap: 2px; padding: 0 2px 2px; background: #1d1216; pointer-events: none; } #road i { flex: 1; background: #5a4232; } #road i.boss { background: #8a2f26; } #road i.done { background: #ffce54; } #road i.done.boss { background: #ee3e4e; } #road i.now { background: #fff3d6; }
+
+        /* a plank for a button: it goes down when pressed */
+        button { font: inherit; color: #fff3d6; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--dark) 24 32 40 32 fill / 6px 8px 10px; background: none; min-height: 46px; min-width: 46px; padding: 0 8px; cursor: pointer; touch-action: manipulation; }
+        button:hover { filter: brightness(1.12); } button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+        button:active { transform: translateY(3px); filter: brightness(0.94); }
+        button.main { border-image-source: var(--gold); color: #1d1216; }
+        button.price { border-image-source: var(--dark); color: #ffce54; }
+        button:disabled { border-image-source: var(--off); color: #a09a8c; cursor: default; filter: none; transform: none; }
+        .chip, .ticket { display: inline-block; width: 0.9em; height: 0.9em; margin: 0 0 0 0.2em; vertical-align: -0.12em; background: var(--i-chip) center / 100% 100%; image-rendering: pixelated; } .ticket { width: 1.2em; height: 1em; background-image: var(--i-ticket); }
+        .keep { white-space: nowrap; }
+        button:disabled .chip { background-image: var(--i-dull); }
+
+        /* the sign: a printed card with what this screen is, or what you tapped */
+        #say { position: fixed; z-index: 1; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(100% - 16px, 560px); top: calc(env(safe-area-inset-top) + 66px); text-align: center; pointer-events: none; text-wrap: balance; color: #1d1216; font-size: 18px; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 1px 10px 2px; }
+        #say:empty { display: none; }
+        /* a strip of tape holds it up, unless somebody is saying it */
+        #say::before { content: ''; position: absolute; left: calc(50% - 32px); top: -15px; width: 64px; height: 17px; rotate: -2deg; background: linear-gradient(#f6eac2 2px, #e6d5a2 2px); clip-path: polygon(0 0, 3% 25%, 0 50%, 3% 75%, 0 100%, 100% 100%, 97% 75%, 100% 50%, 97% 25%, 100% 0); }
+        .open #say::before { display: none; }
+        .shopping #say { left: 112px; right: 8px; margin: 0; max-width: none; text-align: left; } .shopping #say::before { left: -20px; top: 38%; width: 16px; height: 18px; rotate: none; background: #f8e8c6; clip-path: polygon(100% 0, 0 60%, 100% 100%); }
+        @media (min-width: 700px) and (min-height: 481px) { .shopping #say { left: calc(50% - 215px); right: auto; max-width: 560px; } }
+        .beside #say { left: 12px; right: calc(50% + var(--half)); margin: 0 0 0 auto; top: 34%; max-width: 320px; }
+        #say strong { display: block; font: 400 32px/1 HouseBig, Georgia, serif; color: #a81c38; }
+        #say em { font-style: normal; color: #a81c38; }
+        #say .pairs { margin: 2px 0 0; font-size: 16px; color: #75553f; }
+        /* out on the table there is no card, only words */
+        .open #say { border-image: none; border-color: transparent; color: #fff3d6; font-size: 20px; top: calc(env(safe-area-inset-top) + 58px); text-shadow: 2px 0 #1d1216, -2px 0 #1d1216, 0 2px #1d1216, 0 -2px #1d1216, 2px 2px #1d1216, -2px 2px #1d1216, 2px -2px #1d1216, -2px -2px #1d1216, 0 4px #1d1216; }
+        .open #say strong { font-size: 40px; color: #ffce54; } .open #say em { color: #ffce54; } .open #say .pairs { color: #ecdfc4; }
+
+        /* the buttons */
+        #do { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; padding: 0 max(8px, 50% - 270px); pointer-events: none; }
+        #do button { pointer-events: auto; flex: 1 1 auto; }
+        #do button.big { order: 9; flex: 1 0 100%; min-height: 60px; font: 400 32px/1 HouseBig, Georgia, serif; }
+        #do .stakes { order: -1; flex: 1 0 100%; text-align: left; border-image-source: var(--red); padding: 1px 8px 2px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; } #do .stakes.on { border-image-source: var(--green); }
+        #do .stakes strong { font-weight: 400; font-size: 22px; color: #ffe08a; } #do .stakes span { grid-column: 1; font-size: 17px; } #do .stakes::after { content: ''; grid-area: 1 / 2 / 3; width: 18px; height: 18px; background: var(--i-up) center / 100% 100%; image-rendering: pixelated; rotate: 90deg; }
+        #do .next { order: -1; flex: 1 0 100%; margin: 0; padding: 7px 14px; text-align: center; font-size: 18px; color: #ffe08a; border: 6px solid; border-image: var(--night-in) 24 fill / 6px; padding: 3px 10px !important; display: grid; place-content: center; text-wrap: balance; }
+        #do button[aria-pressed=true] { border-image-source: var(--paper-in); color: #1d1216; }
+
+        #pockets button { position: fixed; border: 0; padding: 0; min-width: 0; min-height: 0; transform: none; filter: none; }
+        #pockets .spot { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; text-align: left; padding: 0 12px; color: #fff3d6; } #pockets .spot:disabled { color: #b0a894; } .spot i { font-style: normal; font-size: 16px; } .spot .l0 { color: #ffe08a; } .spot .l1 { color: #ffb066; } .spot .l2 { color: #ff9d8a; } .spot b { font-weight: 400; font-size: 21px; line-height: 1; text-wrap: balance; } .spot span { font-size: 18px; color: #ffce54; } #pockets .spot.roomy { gap: 8px; } .spot.roomy i { font-size: 20px; } .spot.roomy b { font-size: 28px; } .spot.roomy span { font-size: 21px; } #pockets .spot.tall { justify-content: flex-start; align-items: center; text-align: center; }
+        @media (min-width: 900px) and (min-height: 640px) { #do { padding: 0 calc(50% - 350px); } #do button { font-size: 22px; min-height: 50px; } #say { font-size: 21px; max-width: 700px; padding: 3px 16px 5px; } #say strong { font-size: 40px; } #say .pairs { font-size: 18px; } #do .next { font-size: 20px; } #do .stakes strong { font-size: 25px; } #do .stakes span { font-size: 20px; } }
+        @media (max-width: 359px) { header { gap: 9px; padding-left: 8px; font-size: 21px; } #hearts i { width: 15px; height: 15px; } #say { font-size: 16px; } #say .pairs { font-size: 15px; } #do button:not(.big) { font-size: 18px; padding: 0 2px; } #pockets .spot { gap: 1px; } .spot i { font-size: 14px; } .spot b { font-size: 18px; } .spot span { font-size: 16px; } }
+        /* a phone on its side: everything along the top is one row */
+        @media (max-height: 480px) {
+            header { right: auto; width: max-content; min-width: 256px; padding-right: 12px !important; height: 40px; padding: 0 0 0 10px; gap: 10px; font-size: 20px; } #hearts i { width: 14px; height: 14px; } #mute, #stop { position: fixed; top: 0; right: 4px; } #credit { position: fixed; right: 8px; bottom: 0; margin: 0; }
+            #road { top: 40px; right: auto; width: 256px; height: 7px; }
+            #say { top: 4px; left: 262px; right: 52px; max-width: calc(100% - 316px); font-size: 16px; padding: 0 6px; } #say strong { display: inline; font-size: 23px; margin-right: 6px; } .open #say { top: 4px; } .open #say strong { font-size: 27px; } .open #say { font-size: 17px; } #say .pairs { font-size: 14px; margin: 0; }
+            #say::before { display: none; } .shopping #say { left: 340px; right: 52px; }
+            .spot.tall b { font-size: 20px; } .spot.tall span { font-size: 16px; white-space: nowrap; }
+            #do { bottom: 6px; padding: 0 10px; flex-wrap: nowrap; align-items: stretch; } #do:has(.next) { flex-wrap: wrap; } #do button { font-size: 18px; padding: 0 4px; flex: 0 1 auto; } #do:has(button:nth-child(7)) button { font-size: 16px; padding: 0 2px; } #do button.big { flex: 0 0 auto; min-width: 150px; min-height: 48px; font-size: 25px; white-space: nowrap; } #do .stakes { flex: 1 1 200px; } #do .stakes strong { font-size: 19px; } #do .stakes span { font-size: 15px; } #do .next { font-size: 16px; padding: 4px 12px; flex: 0 1 auto; }
+        }
+    </style>
+</head>
+<body>
+    <main id="stage" aria-label="House Edge. In a fight, the number keys throw a card at the closest enemy."><canvas id="gl"></canvas><canvas id="over-canvas"></canvas></main>
+    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><a id="credit" href="audio/house-edge/CREDITS.txt" target="_blank" rel="noopener">Music: Kevin MacLeod</a><button id="mute" aria-label="Settings"></button><button id="stop" aria-label="Pause" hidden></button></header>
+    <div id="road" hidden></div>
+    <div id="say" role="status"></div>
+    <div id="pockets"></div>
+    <div id="do"></div>
+    <dialog id="pause" aria-labelledby="paused">
+        <h2 id="paused">Paused</h2>
+        <p id="where"></p>
+        <button id="resume" class="main" autofocus>Resume</button>
+        <button id="dials">Settings</button>
+        <button id="leave">Main menu</button>
+        <p>Your run waits for you.</p>
+    </dialog>
+    <dialog id="settings" aria-labelledby="set-title">
+        <h2 id="set-title">Settings</h2>
+        <label for="vol-music">Music <output id="at-music"></output></label><input id="vol-music" type="range" min="0" max="100" step="5">
+        <label for="vol-sound">Sounds <output id="at-sound"></output></label><input id="vol-sound" type="range" min="0" max="100" step="5">
+        <button id="set-song"></button>
+        <button id="set-lamp"></button>
+        <button id="set-buzz"></button>
+        <button id="set-shake"></button>
+        <button id="set-done" class="main" autofocus>Done</button>
+    </dialog>
+    <script src="house-edge.js"></script>
+    <script src="house-edge-draw.js"></script>
+    <script src="house-edge-ui.js"></script>
+    <script src="house-edge-fx.js"></script>
+    <script src="house-edge-fx2.js"></script>
+    <script src="house-edge-music.js"></script>
+    <script src="house-edge-prints.js"></script>
+    <script src="house-edge-art.js"></script>
+    <script src="house-edge-charms.js"></script>
+    <script src="house-edge-art2.js"></script>
+    <script src="house-edge-charms2.js"></script>
+    <script src="house-edge-backs.js"></script>
+    <script src="house-edge-pack.js"></script>
+    <script src="house-edge-shop.js"></script>
+    <script src="house-edge-tree.js"></script>
+    <script src="house-edge-bet.js"></script>
+    <script src="house-edge-board.js"></script>
+    <script src="house-edge-dares.js"></script>
+    <script src="house-edge-end.js"></script>
+    <script src="house-edge-sheet.js"></script>
+    <script src="house-edge-room.js"></script>
+    <script src="house-edge-push.js"></script>
+    <script src="house-edge-pusher.js"></script>
+    <script src="house-edge-den.js"></script>
+    <script src="house-edge-props.js"></script>
+    <script src="house-edge-pause.js"></script>
+    <script>
+        'use strict';
+        // ---------- screens
+        const OPEN = ['fight', 'finale', 'over', 'pack', 'reveal'], META = ['lobby', 'tree', 'room', 'pusher', 'binder', 'board', 'dares'];    // where the table is on show, and where no run is going on
+        const say = (big, small = '') => { const s = $('say'); s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } if (big && !calm.matches && !OPEN.includes(mode)) s.animate([{ transform: 'translateY(-8px) rotate(-1.2deg)' }, { transform: 'translateY(2px)' }, { transform: 'none' }], { duration: 150, easing: 'steps(3)' }); };
+        // {c} in a button's text is a chip. The third thing says how big it is: true for the main one, 'big' for the one that moves the game on.
+        const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); chipped(b, text); b.className = main === 'big' ? 'main big' : main || ''; if (main === true) b.className = 'main'; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
+        // A chip never ends up on a line by itself: it stays with the word before it.
+        const chipped = (el, text) => { const bits = String(text).split('{c}'); bits.forEach((t, i) => { if (i === bits.length - 1) return el.append(t); const at = t.lastIndexOf(' ') + 1, n = document.createElement('span'); n.className = 'keep'; n.append(t.slice(at), chipIcon()); el.append(t.slice(0, at), n); }); return el; };
+        const chipIcon = (what = 'chip') => { const i = document.createElement('i'); i.className = what; i.setAttribute('role', 'img'); i.setAttribute('aria-label', what + 's'); return i; };
+        const put1 = (el, key, ...parts) => { if (el.dataset.n !== key) { el.dataset.n = key; el.replaceChildren(...parts); } };
+        function hud() {
+            const meta = META.includes(mode), run = g.wave > 0 && !meta, some = !run && taught(), money = String(run ? g.chips : some ? book.tickets - owed : ''); document.body.classList.toggle('open', OPEN.includes(mode)); document.body.classList.toggle('shopping', mode === 'shop' && !g.picking()); $('hearts').parentNode.classList.toggle('playing', run || some);
+            const list = run || g.wave === 0 && mode === 'fight'; put1($('hearts'), list ? g.hearts + '/' + g.most : '', ...(list ? Array.from({ length: g.most }, (_, i) => { const h = document.createElement('i'); if (i >= g.hearts) h.className = 'gone'; return h; }) : [])); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts');
+            const w = run ? 'Wave ' + g.wave : some ? 'Level ' + myLevel() : ''; if ($('wave').textContent !== w) $('wave').textContent = w; put1($('chips'), money && (run ? 'c' : 't') + money, money, ...(money ? [chipIcon(run ? 'chip' : 'ticket')] : []));
+            const road = run && g.wave <= H.WIN, at = road ? g.wave + '/' + g.fighting : ''; if ($('road').hidden === road) $('road').hidden = !road; put1($('road'), at, ...(road ? Array.from({ length: H.WIN }, (_, i) => { const n = document.createElement('i'), on = g.fighting && i + 1 === g.wave; n.className = (H.bossOf(i + 1, g.tour) ? 'boss ' : '') + (on ? 'now' : i < g.wave ? 'done' : ''); return n; }) : []));
+        }
+        // ---------- the binder
+        const SAVE = 'house-edge-v1', RUN = 'house-edge-run', store = f => { try { return f(); } catch (e) { return null; } };
+        let book = H.book(store(() => localStorage.getItem(SAVE))), zoom = null, leave = null;
+        // Read again before every change, so two tabs do not wipe each other's cards.
+        function keep(change) { const saved = store(() => localStorage.getItem(SAVE)); if (saved) book = H.book(saved); const r = change(book); store(() => localStorage.setItem(SAVE, JSON.stringify(book))); return r; }
+        const has = (k, f) => book.got[H.KEY(k, f)], best = k => { for (let f = 4; f >= 0; f--) if (has(k, f)) return f; return -1; };
+        // On a phone held upright they would be too small all at once, so the binder has pages.
+        let leaf = 0, leafAt = 0; const perLeaf = () => W > HH * 1.05 ? H.KINDS.length : 16, onLeaf = i => Math.floor(i / perLeaf()) === leaf;
+        function pocket(n) { const low = HH < 480, page = Math.floor(n / perLeaf()), i = n % perLeaf(), cols = W > HH * 1.05 ? low ? 12 : 8 : 4, rows = Math.ceil(perLeaf() / cols), top = low ? 78 : 146, bot = low ? 60 : 78, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (page - leafAt) * W + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
+        function turnLeaf() { leaf = (leaf + 1) % Math.ceil(H.KINDS.length / perLeaf()); hiss(700, 3400, 0.16, 0.5); buzz(8); hover = [-999, -999]; binderButtons(); layPockets(); }
+        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Every card you open goes in here for good.'); binderButtons(); layPockets(); }
+        function shut() { const b = leave; leave = null; $('pockets').replaceChildren(); b(); }
+        function layPockets() {
+            $('pockets').replaceChildren(...(zoom ? [] : H.KINDS.map((k, i) => { if (!onLeaf(i)) return null; const at = leafAt; leafAt = leaf; const [x, y, h] = pocket(i), b = document.createElement('button'), n = [0, 1, 2, 3, 4].filter(f => has(i, f)).length; leafAt = at; b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.disabled = !n; b.setAttribute('aria-label', n ? title(k.name) + ', ' + n + ' of 5 finishes' : 'Not found yet'); b.addEventListener('click', () => { wake(); hiss(1500, 3200, 0.08, 0.4); inspect(i, best(i)); }); return b; }).filter(Boolean)));
+        }
+        function inspect(kind, finish) {
+            const from = zoom && zoom.kind === kind ? zoom : { a: 0, b: 0, va: zoom ? 0 : 9, vb: 0 }; zoom = { ...from, kind, finish }; describe({ kind, finish }); layPockets();
+            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'It starts every run with you.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
+        }
+        function binderOver() {
+            if (zoom) return;
+            H.KINDS.forEach((_, i) => { const [x, y, h] = pocket(i), none = best(i) < 0; o2.globalAlpha = 1; if (none) { const lock = lockOn('kinds', i), z = Math.round(h * (lock ? 0.16 : 0.34)); plank(o2, x - h * 0.36, y - h / 2, h * 0.72, h, ['#33424a', '#1c272c', '#4c626c'], 1); o2.fillStyle = lock ? '#b0c4cc' : '#6f8892'; o2.textAlign = 'center'; o2.font = z + 'px HouseBig, Georgia'; if (lock) lock.tag.split(' ').forEach((t, k, a) => o2.fillText(t, x, y + (a.length > 1 ? k * (z + 1) - 1 : z * 0.35))); else o2.fillText('?', x, y + z * 0.32); }
+                const p = h > 130 ? 6 : 4; for (let f = 0; f < 5; f++) { o2.fillStyle = has(i, f) ? ['#fbf1dc', '#c5d3ff', '#8fe9ff', '#ffce54', '#ff7fe0'][f] : '#48585f'; o2.fillRect(Math.round(x + (f - 2) * h * 0.125 - p / 2), Math.round(y + h * 0.5 + 5), p, p); } });
+        }
+
+        let pack = null, shown = [], hand = [], held = null, hover = [0, 0];
+        const title = n => n[0] + n.slice(1).toLowerCase();
+        let tableAt = 0;
+        const dated = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), today = () => dated(new Date()), dayBefore = n => dated(new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100 - 1));
+        // Today's run is the same for everyone, so upgrades are left out of it.
+        const newRun = ({ daily = 0, table = tableAt || book.table, perks = book.perks } = {}) => { const all = mine(); g = daily ? H.create({ wide: 4, daily, tour: daily % H.TOURS, start: H.DECKS[daily % H.DECKS.length].id }) : H.create({ wide: 4, pool: all, tour: book.runs < 3 ? 0 : Math.floor(Math.random() * H.TOURS), start: all.decks.includes(book.deck) ? book.deck : 'HOUSE', table: Math.min(table, book.table), perks, boosts: book.boosts, favourite: book.fave < 0 ? null : { kind: Math.floor(book.fave / 5), finish: book.fave % 5 } }); };
+        // The first screen. If a run was left in the store, that comes first.
+        function start() {
+            meetLatest();
+            const saved = store(() => localStorage.getItem(RUN)); newRun(saved ? H.peek(saved, book.table) : {});
+            if (saved && g.load(saved)) { size(); charmGlow = {}; hand = []; camp = false; lobby('Welcome back'); return; }
+            taught() ? basement() : begin();
+        }
+        // Whatever comes next before the first wave: another pack, a gift, or the fight.
+        const homeButtons = () => taught() ? [['Main menu', basement]] : [];
+        const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack(), deckOf(g.start).pack) : g.gift ? openGift() : fight();
+        function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; pour = []; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; lookNow(); showPack(g.openPack(), deckOf(g.start).pack); }
+        const describe = (c, fresh) => { say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c)); pairLine(c); };
+        // What a card goes well with. Ones you already hold are picked out.
+        function pairLine(c) {
+            const had = g.wave || g.deck.length ? new Set(g.deck.filter(x => x !== c).map(x => x.kind)) : new Set(), list = H.partners(c.kind).sort((a, b) => had.has(b) - had.has(a)); if (!list.length) return;
+            const p = document.createElement('p'); p.className = 'pairs'; p.append('Combos with '); list.slice(0, 4).forEach((k, i) => { if (i) p.append(', '); const b = document.createElement(had.has(k) ? 'em' : 'span'); b.textContent = title(H.KINDS[k].name); p.append(b); }); $('say').append(p);
+        }
+        const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, 'big']);
+        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
+        // Puts a finished run in the book, and gives back how many tickets it was worth.
+        function settleUp(won) {
+            let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
+            keep(b => {
+                b.best = Math.max(b.best, wave); if (first) { if (!b.runs++) b.seen = H.LATEST.v; } const more = H.chipsFor(wave - (won ? 0 : 1)) - g.fed; if (more > 0) { g.fed += more; b.tokens = Math.min(H.TOKENS, b.tokens + more); g.gave = more; } else g.gave = 0; if (won) { b.wins++; if (!g.daily && g.table === b.table && b.table < H.TABLES.length) { b.table++; g.opened = b.table; } }
+                if (g.daily) { if (b.day !== g.daily) { b.days = b.day === dayBefore(g.daily) ? b.days + 1 : 1; b.day = g.daily; b.dayBest = 0; g.bonus = 4 + Math.min(6, b.days); n += g.bonus; } b.dayBest = Math.max(b.dayBest, wave); }
+                b.tickets += n; b.xp += xp; b.kills += g.kills - g.counted; if (won && !g.daily && !b.beat.includes(g.start)) b.beat.push(g.start);
+            }); g.paid += due; g.xpaid += xp; g.counted = g.kills; g.gain = { from: book.xp - xp, to: book.xp }; g.news = [...(g.news || []), ...newThings(H.levelOf(book.xp - xp).n, H.levelOf(book.xp).n)]; g.earned = n; if (won && !g.daily) tableAt = 0; return n;
+        }
+        function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
+        function beaten() { dropRun(); settleUp(true); finale(); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
+
+        // ---------- hands
+        const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
+        const middle = () => (g.hand.length - 1) / 2, slotAt = i => { const h = cardH(), s = Math.min(h * 0.86, W / (g.hand.length + 0.1)); return [W / 2 + (i - middle()) * s, HH - h * 0.52 + Math.abs(i - middle()) * h * 0.05]; };
+        let trail = [];
+        stage.addEventListener('pointerdown', e => {
+            wake(); if (held || !e.isPrimary) return; const x = e.clientX, y = e.clientY; hover = [x, y]; try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+            if (mode === 'room') roomDown(e); else if (mode === 'pusher') pusherDown(e); else if (mode === 'pack') packDown(e); else if (mode === 'reveal') pileDown(e);
+            if (mode === 'binder' && zoom) { zoom.id = e.pointerId; zoom.at = [x, y, e.timeStamp]; }
+            if (mode === 'fight') { let best = -1, bd = cardH() * 0.95; hand.forEach((c, i) => { if (!c) return; const d = Math.hypot(x - c.x, (y - c.y) * 0.7); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { held = { i: best, id: e.pointerId, dx: hand[best].x - x, dy: hand[best].y - y, x, y }; trail = [[x, y, e.timeStamp]]; tone(500, 700, 0.04, 0.08, 'triangle'); } }
+        });
+        stage.addEventListener('pointermove', e => {
+            hover = [e.clientX, e.clientY];
+            if (mode === 'binder' && zoom && zoom.id === e.pointerId) { const dx = (e.clientX - zoom.at[0]) / 100, dy = (e.clientY - zoom.at[1]) / 100, t = Math.max(6, e.timeStamp - zoom.at[2]) / 1000; zoom.a += dx; zoom.b = clamp(zoom.b + dy, -0.9, 0.9); zoom.va = mix(zoom.va, clamp(dx / t, -14, 14), 0.5); zoom.vb = 0; zoom.at = [e.clientX, e.clientY, e.timeStamp]; }
+            if (mode === 'room') roomMove(e); else if (mode === 'pusher') pusherMove(e); else if (mode === 'pack') packMove(e); else if (mode === 'reveal') pileMove(e);
+            if (held && e.pointerId === held.id) { const all = e.getCoalescedEvents?.() || []; for (const c of all.length ? all : [e]) trail.push([c.clientX, c.clientY, c.timeStamp]); held.x = e.clientX; held.y = e.clientY; while (trail.length > 2 && e.timeStamp - trail[1][2] > 150) trail.shift(); }
+        });
+        $('pockets').addEventListener('pointermove', e => { hover = [e.clientX, e.clientY]; });
+        function release(e) {
+            if (zoom && zoom.id === e.pointerId) zoom.id = null;
+            roomUp(e); pusherUp(e); packUp(); pileUp(e);
+            if (!held || e.pointerId !== held.id) return; const { i } = held; held = null; if (e.type !== 'pointerup' || mode !== 'fight') return;
+            trail.push([e.clientX, e.clientY, e.timeStamp]); const end = trail[trail.length - 1], from = trail.findIndex(t => end[2] - t[2] <= 90), start = trail.slice(from).find(t => t[0] !== end[0] || t[1] !== end[1]) || trail.slice(0, from).reverse().find(t => end[2] - t[2] < 260) || end, dt = Math.max(8, end[2] - start[2]), vx = (end[0] - start[0]) / dt, vy = (end[1] - start[1]) / dt, sp = Math.hypot(vx, vy);
+            if (sp < 0.3 || vy > (sp > 0.6 ? -0.04 : -0.15)) return;
+            const a = trail[0], m = trail[Math.floor(trail.length / 2)], bend = Math.atan2(end[0] - m[0], -(end[1] - m[1])) - Math.atan2(m[0] - a[0], -(m[1] - a[1]));
+            throwAt(i, [vx / sp, vy / sp], sp, trail.length > 4 && Math.abs(bend) > 0.12 && Math.abs(bend) < 1.6 ? clamp(bend * 26, -22, 22) : 0);
+        }
+        stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
+        // The flick gives a direction. Whoever is closest to that line is what you meant; if nobody is, it goes where you pointed.
+        function throwAt(i, dir, sp, curve) {
+            const c = hand[i]; if (!c || !g.hand[i]) return; const home = slotAt(i), speed = clamp(15 + sp * 5, 17, 31); let from = [c.x, c.y], best = null, score = 0.3; const off = (o, s) => { const dx = s[0] - o[0], dy = s[1] - o[1], d = Math.hypot(dx, dy) || 1; return [Math.acos(clamp((dx * dir[0] + dy * dir[1]) / d, -1, 1)), d]; }, swept = Math.hypot(from[0] - home[0], from[1] - home[1]), close = HH < 480 ? -12 : -3;
+            for (const e of g.enemies) if (!e.dead && e.p[2] > -20) { const s = toScreen(e.p); let [a, d] = off(from, s);
+                // One close to you is easy to swipe right over, so it counts from where the card started, and is as big a target as it looks.
+                if (e.p[2] > close) { const [b, l] = off(home, s); if (l < swept + s[2] * e.h && b < a) { a = b; d = l; } a = Math.max(0, a - Math.min(0.4, Math.atan(s[2] * e.h / d) * 0.8)); }
+                const k = a + d / HH * 0.1; if (k < score) { score = k; best = e; } }
+            if (best && best.p[2] > close) from = home;
+            const r = ray(...from), rl = Math.hypot(...r), z = HH * cam.f / 2 / cardH(), at = cam.eye.map((n, k) => n + r[k] / 1 * z), reach = HH * clamp(0.22 + sp * 0.12, 0.25, 0.62);
+            let to = ground(from[0] + dir[0] * reach, from[1] + dir[1] * reach);
+            if (best) { const t = Math.hypot(best.p[0] - at[0], best.p[2] - at[2]) / speed; to = [best.p[0], 0, best.p[2] + (best.ice > 0 ? 0 : best.speed * t)]; }
+            if (g.throwCard(i, at, to, speed, curve)) { hand[i] = null; if (++thrown === 1) say(''); }
+        }
+        addEventListener('keydown', e => { const i = '1234'.indexOf(e.key); if (i < 0 || !e.key || e.repeat || mode !== 'fight' || document.querySelector('dialog[open]') || !hand[i]) return; wake(); const t = g.enemies.filter(x => !x.dead).sort((a, b) => b.p[2] - a.p[2])[0]; if (!t) return; const s = toScreen(t.p), dx = s[0] - hand[i].x, dy = s[1] - hand[i].y, d = Math.hypot(dx, dy) || 1; throwAt(i, [dx / d, dy / d], 1.6, 0); });
+        const setMute = () => { if (out) out.gain.value = loudness(); };
+
+        function ui(dt) {            // everything held up to the glass, in pixels from the middle
+            const list = [], put = (x, y, z, more) => list.push({ p: [x - W / 2, HH / 2 - y, z], ...more }), k = 1 - Math.exp(-dt * 16);
+            movePack(dt); if (mode === 'reveal') pileCards(put, dt);
+            if (mode === 'shop') shopCards(put, dt, k); if (mode === 'deck') deckCards(put, dt); if (mode === 'board') boardCards(put, dt); if (mode === 'over') endCards(put); if (mode === 'lobby') denCards(put);
+            if (mode === 'binder' && zoom) {
+                const z = zoom, h = Math.min(HH * (HH < 480 ? 0.56 : 0.46), W * 1.02, 440);
+                if (z.id == null) { const rest = Math.round(z.a / (Math.PI * 2)) * Math.PI * 2 + (calm.matches ? 0 : Math.sin(now * 1.1) * 0.22); z.va += ((rest - z.a) * 26 - z.va * 4.2) * dt; z.a += z.va * dt; z.vb += ((calm.matches ? 0 : Math.sin(now * 0.8) * 0.1) - z.b) * 40 * dt - z.vb * 7 * dt; z.b += z.vb * dt; } else z.va *= Math.exp(-dt * 9);
+                put(W / 2, HH * (HH < 480 ? 0.51 : 0.52), 60, { q: qm(qx(z.b), qy(z.a)), h, cell: z.kind, finish: z.finish });
+            } else if (mode === 'binder') { leafAt = calm.matches ? leaf : mix(leafAt, leaf, 1 - Math.exp(-dt * 13)); if (Math.abs(leafAt - leaf) < 0.002) leafAt = leaf; H.KINDS.forEach((_, i) => {
+                const f = best(i); if (f < 0) return; const [x, y, h] = pocket(i); if (x < -h || x > W + h) return; const dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.4 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i * 0.8) * 0.13;
+                put(x, y, near ? 30 : 0, { q: qm(qy(near ? dx * 1.1 : sway), qx(near ? dy * 0.8 : sway * 0.5)), h, cell: i, finish: f });
+            }); }
+            if (mode === 'fight') {
+                const h = cardH(); let top = null;
+                for (let i = 0; i < g.hand.length; i++) {
+                    const card = g.hand[i]; if (!card) { hand[i] = null; continue; } const [tx, ty] = slotAt(i); let c = hand[i]; if (!c || c.card !== card) c = hand[i] = { card, x: tx, y: HH + h, vx: 0, vy: 0, a: calm.matches ? 0 : Math.PI, b: 0 };
+                    const mine = held && held.i === i, gx = mine ? held.x + held.dx * 0.4 : tx, gy = mine ? held.y + held.dy * 0.4 - h * 0.12 : ty, kk = 1 - Math.exp(-dt * (mine ? 38 : 15)), px = c.x, py = c.y; c.x += (gx - c.x) * kk; c.y += (gy - c.y) * kk;
+                    const vx = clamp((c.x - px) / Math.max(dt, 0.004) / 1400, -1, 1), vy = clamp((c.y - py) / Math.max(dt, 0.004) / 1400, -1, 1), sway = calm.matches ? 0 : Math.sin(now * 1.6 + i * 2) * 0.07; c.a += ((mine ? vx * 1.1 : sway) - c.a) * k; c.b += ((mine ? vy * 0.9 : sway * 0.5) - c.b) * k;
+                    const it = [c.x, c.y, mine ? 70 : 0, { q: qm(qz(mine ? -vx * 0.3 : (middle() - i) * 0.09), qm(qy(c.a), qx(c.b))), h, cell: card.kind, finish: card.finish }]; if (mine) top = it; else put(...it);
+                }
+                if (top) put(...top);
+            }
+            return list;
+        }
+
+        // ---------- the loop
+        function size() {
+            W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
+            if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (mode === 'pack') fitPack();
+        }
+        let last = 0, spare = 0;
+        function frame(t) {
+            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); last = t; now += real; if (gl.isContextLost()) return;
+            tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
+            for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
+            watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
+        }
+        canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
+        if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
+        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); start(); build(); requestAnimationFrame(frame); });
+    </script>
+</body>
+</html>

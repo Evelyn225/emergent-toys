@@ -1,0 +1,12 @@
+House Edge: music by Kevin MacLeod (https://incompetech.com)
+
+"Soaring" (soaring.mp3)
+"Space 1990" (space.mp3)
+"Infinite Perspective" (infinite.mp3)
+
+All three: Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+
+Changed from the originals: silence trimmed from the start, volume evened out, and saved as smaller files.
+The game also softens the high notes while it plays them.
