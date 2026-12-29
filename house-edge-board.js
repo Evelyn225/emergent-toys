@@ -5,7 +5,7 @@ let board = null, melt = null;
 const PACK_CELL = Object.fromEntries(H.PACKS.map((p, i) => [p.id, PACK + i]));
 const packOf = id => H.PACKS.find(p => p.id === id) || H.PACKS[0], deckOf = id => H.DECKS.find(d => d.id === id) || H.DECKS[0], deckCell = id => DECK_CELL + H.DECKS.indexOf(deckOf(id));
 const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-const packDoes = id => packOf(id).does || 'Five cards, all from ' + listed(g.inPack(id).map(k => title(H.KINDS[k].name))) + '. The last one is always shiny.';
+const packDoes = id => packOf(id).does || 'Five cards from ' + listed(g.inPack(id).map(k => title(H.KINDS[k].name))) + '. The last one is shiny.';
 const mine = () => H.openTo(book.xp, book.early, book.dares), myLevel = () => H.levelOf(book.xp).n;
 
 function boardAt(i) {
@@ -29,13 +29,13 @@ function boardOver() {
 // ---------- what a run starts with
 // Given somewhere to go back to, it only sets the deck for next time, so a run that can still go on is not lost.
 function openDecks(back) {
-    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'It is what you start each run with.'],
+    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'The cards you start a run with.'],
         it => buttons(...(it && !it.lock ? [[back ? running() ? 'Use it next run' : 'Use the ' + it.name : 'Play the ' + it.name, () => { keep(b => { b.deck = it.id; }); [0, 5, 12].forEach((n, i) => tone(494 * 2 ** (n / 12), 496 * 2 ** (n / 12), 0.2, 0.14, 'triangle', i * 0.06)); hiss(900, 3600, 0.16, 0.5); back ? back() : begin(); }, true]] : []), ['Back', () => back ? back() : begin(), !(it && !it.lock)]));
 }
 // ---------- what the last run opened
 const newThings = (from, to) => H.LEVELS.slice(from - 1, to - 1).flatMap(l => [...l.decks.map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...l.kinds.filter(k => !book.early.includes(k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...l.charms.map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))]);
 function openNews(back) {
-    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'You were already past the levels these come in at. Tap one to read it.' : 'New in the game from now on. Tap one to read it.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
+    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'Added since you last played.' : 'You unlocked these.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
     openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', () => openNews(back), true]] : []), [back ? 'Back' : g.wave ? 'Play again' : 'Play', () => back ? back() : begin(), !more], ...(decks ? [['Pick a deck', () => openDecks(back)]] : [])));
 }
 
@@ -46,7 +46,7 @@ function fuse(d) {
 function meltCards(put, dt) {
     const m = melt, was = m.t; m.t += dt * (calm.matches ? 3 : 1); const T = 0.62, big = Math.min(HH * 0.46, W * 0.8, 340), cx = W / 2, cy = HH * 0.52;
     if (m.t < T) { const a = m.t / T, e = a * a * (3 - 2 * a), out = Math.sin(Math.min(1, a * 1.6) * Math.PI) * big * 0.5; for (const i of [-1, 1, 0]) put(mix(m.x, cx, e) + i * out, mix(m.y, cy, e), 40 + i, { q: qm(qz(-i * out / big * 0.5), qy(e * Math.PI * 2)), h: mix(m.h, big * 0.8, e), cell: m.card.kind, finish: m.from, glow: a * a * 0.6 }); return; }
-    if (was < T) { const n = m.card.finish; shake = 0.9; tone(120, 50, 0.3, 0.7); [0, 4, 7, 12, 16].slice(0, n + 2).forEach((x, i) => tone(587 * 2 ** (x / 12), 589 * 2 ** (x / 12), 0.45, 0.14, 'triangle', i * 0.07)); buzz([30, 20, 25 * n]); for (let i = 0; i < 3; i++) screenBurst(cx, cy, 26 + n * 8, [COLOR[m.card.kind], lightOf(n), '#fff'][i], 440 + i * 80); say(fullName(m.card), 'Three into one. ' + H.finishDoes(m.card.kind, n)); }
+    if (was < T) { const n = m.card.finish; shake = 0.9; tone(120, 50, 0.3, 0.7); [0, 4, 7, 12, 16].slice(0, n + 2).forEach((x, i) => tone(587 * 2 ** (x / 12), 589 * 2 ** (x / 12), 0.45, 0.14, 'triangle', i * 0.07)); buzz([30, 20, 25 * n]); for (let i = 0; i < 3; i++) screenBurst(cx, cy, 26 + n * 8, [COLOR[m.card.kind], lightOf(n), '#fff'][i], 440 + i * 80); say(fullName(m.card), H.finishDoes(m.card.kind, n)); }
     const a = m.t - T, pop = 1 + Math.exp(-a * 9) * 0.35; put(cx, cy, 60, { q: qy(Math.exp(-a * 4) * 2.4), h: big * pop, cell: m.card.kind, finish: m.card.finish, glow: Math.exp(-a * 5) });
     if (a > 1.15) { const c = m.card; melt = null; layDeck(); const d = deckSpots().list.find(x => x.card === c); if (d) work({ ...d, card: c }); }
 }

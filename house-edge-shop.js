@@ -1,7 +1,7 @@
 'use strict';
 // House Edge: the store between waves, the charms you have bought, and the view of your deck. Shares its names with house-edge.html.
 let cutting = false, shelfBot = 140, picked = -1, soldAt = {}, flying = [], charmGlow = {}, deckBack = null, deckPage = 0, camp = false, campBot = 200, chosen = null, landing = null;
-const GOODS = { heart: ['A heart', 'One heart back.'], chips: ['Chips', 'For the store.'] };
+const GOODS = { heart: ['A heart', 'Heals one heart.'], chips: ['Chips', 'Spend them in the store.'] };
 const charmOf = id => H.CHARMS.find(c => c.id === id), charmCell = id => CHARM + H.CHARMS.findIndex(c => c.id === id);
 const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.finishDoes(c.kind, c.finish) : '');
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
@@ -27,7 +27,7 @@ function shop(note) {
     if (!g.shelf.length) return breather(note);
     mode = 'shop'; camp = false; landing = chosen = null; pour = []; held = null; shown = []; pack = null; combo = 0; picked = -1; hover = [-999, -999]; $('stage').setAttribute('aria-label', 'The store');
     const pick = g.picking(); if (pick) soldAt = { 0: { in: 0.25 }, 1: { in: 0.33 }, 2: { in: 0.41 } };
-    say(pick ? 'Wave ' + g.wave + ' cleared' : 'The store', typeof note === 'string' ? note : pick ? 'Pick one to keep. It is free.' : quip()); if (!pick) keeper.talk = 0.9; fitShop();
+    say(pick ? 'Wave ' + g.wave + ' cleared' : 'The store', typeof note === 'string' ? note : pick ? 'Pick one, free.' : quip()); if (!pick) keeper.talk = 0.9; fitShop();
 }
 const keepRun = () => store(() => localStorage.setItem(RUN, g.save())), dropRun = () => store(() => localStorage.removeItem(RUN));
 function fitShop() { shopButtons(); if (picked < 0) shelfBot = $('do').offsetHeight + (HH < 480 ? 8 : 18) + (g.picking() && HH >= 480 ? 70 : 0); layShop(); }
@@ -42,22 +42,22 @@ function shopButtons() {
     buttons(...list); keepRun();
 }
 function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : it.free ? ', free' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold, () => tellOf(it)])); }
-function tellOf(it) { say(nameOf(it), full(it) ? doesOf(it) + ' You can only carry ' + g.slots + '. Sell one first.' : doesOf(it)); if (it.what === 'card') pairLine(it.card); }
+function tellOf(it) { say(nameOf(it), full(it) ? doesOf(it) + ' Your charms are full, so sell one first.' : doesOf(it)); if (it.what === 'card') pairLine(it.card); }
 function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); tellOf(it); shopButtons(); }
-function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.06 * i + 0.25 }; say('New stock', 'Tap one to see what it does.'); fitShop(); }
+function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.06 * i + 0.25 }; say('New stock'); fitShop(); }
 function purchase(i) {
-    const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
+    const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'Your charms are full, so sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
     const [x, y, h] = shelfAt(i), cost = g.cost(it), got = g.take(it); if (!got) return; keepRun();
     if (it.free) return took(it, got, x, y, h);
     pay(cost); clay(5); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
     if (it.what === 'pack') return showPack(got, it.id);
     if (it.what === 'charm') flying.push({ cell: charmCell(it.id), id: it.id, x, y, h, t: 0 }); else if (it.what === 'heart') happen({ what: 'heal' }); else { keep(b => H.collect(b, got)); flying.push({ cell: it.card.kind, finish: it.card.finish, x, y, h, t: 0 }); }
-    picked = -1; say(nameOf(it), it.what === 'charm' ? 'Yours for the rest of the run.' : it.what === 'card' ? 'It is in your deck.' : 'You have ' + g.hearts + ' hearts.'); layShop(); shopButtons();
+    picked = -1; say(nameOf(it), it.what === 'charm' ? 'Added to your charms.' : it.what === 'card' ? 'Added to your deck.' : 'You have ' + g.hearts + ' hearts.'); layShop(); shopButtons();
 }
 function took(it, got, x, y, h) {
     [0, 5, 9].forEach((n, i) => tone(620 * 2 ** (n / 12), 622 * 2 ** (n / 12), 0.18, 0.14, 'triangle', i * 0.06)); hiss(1200, 4200, 0.12, 0.5); buzz([15, 25, 30]); screenBurst(x, y, 24, '#ffce54', 340);
     if (it.what === 'charm') flying.push({ cell: charmCell(it.id), id: it.id, x, y, h, t: 0 }); else if (it.what === 'card') { keep(b => H.collect(b, got)); flying.push({ cell: it.card.kind, finish: it.card.finish, x, y, h, t: 0 }); } else { flying.push({ cell: it.what === 'heart' ? HEART : PURSE, x, y, h, t: 0 }); if (it.what === 'heart') happen({ what: 'heal' }); }
-    if (g.shelf.length) { for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.3 + i * 0.07 }; return shop('You took ' + nameOf(it) + '. Now spend some chips.'); }
+    if (g.shelf.length) { for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.3 + i * 0.07 }; return shop('You took ' + nameOf(it) + '.'); }
     if (it.what === 'card') { flying = []; landing = { card: it.card, x, y, h, t: 0 }; } breather();
 }
 function shopCards(put, dt, k) {
@@ -116,15 +116,15 @@ function deckGrid(n) {
 }
 function deckSpots() { const all = deckRows(), G = deckGrid(all.length), per = G.cols * G.rows, pages = Math.ceil(all.length / per); deckPage = Math.min(deckPage, pages - 1); const some = all.slice(deckPage * per, deckPage * per + per), rows = Math.ceil(some.length / G.cols); return { pages, list: some.map((d, i) => ({ ...d, x: W / 2 + (i % G.cols - (Math.min(G.cols, some.length - Math.floor(i / G.cols) * G.cols) - 1) / 2) * G.cw, y: G.top + (G.room - rows * G.h * 1.16) / 2 + (Math.floor(i / G.cols) + 0.5) * G.h * 1.16, h: G.h })) }; }
 // A free charm before the first wave.
-function openGift() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('A gift from the house', 'Choose one to start with.'); layCharms(); buttons(); }
+function openGift() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('House gift', 'Pick one charm to start with.'); layCharms(); buttons(); }
 // The last stop before a wave: the whole deck laid out to merge and upgrade, the side bet, and the button that starts it.
 function breather(note) {
     mode = 'deck'; camp = true; cutting = false; deckBack = chosen = null; shown = []; pour = []; held = null; pack = null; combo = 0; picked = -1; hover = [-999, -999]; keepRun(); $('stage').setAttribute('aria-label', 'Your deck');
     const n = g.wave + 1, boss = H.bossOf(n, g.tour); say('Wave ' + n + ' is next', typeof note === 'string' ? note : g.heads(n) + ' dice' + (boss ? ', and ' + boss[1] : '') + '. ' + (boss ? '' : H.NEWS[n] || ''));
-    const p = document.createElement('p'); p.className = 'pairs'; p.textContent = g.merges() ? 'Three the same can be merged. Tap them.' : 'Tap a card to upgrade it.'; $('say').append(p); layDeck();
+    const p = document.createElement('p'); p.className = 'pairs'; p.textContent = g.merges() ? 'You can merge three matching cards.' : 'Pick a card to upgrade it.'; $('say').append(p); layDeck();
 }
 const home = note => camp ? breather(note) : shop(note);
-function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'It costs ' + g.cutCost() + ' chips, and more each time.'); else say('Your deck', g.deck.length + ' cards. ' + (g.merges() ? 'Three the same can be merged into a shinier one.' : 'Tap one to change it.')); layDeck(); }
+function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'Costs ' + g.cutCost() + ' chips. The price goes up each time.'); else say('Your deck', g.deck.length + ' cards.' + (g.merges() ? ' You can merge three matching cards.' : '')); layDeck(); }
 function layDeck() {
     if (deckBack === 'charms') return layCharms(); if (camp) { const more = Math.ceil(deckRows().length / (deckGrid(deckRows().length).cols * deckGrid(deckRows().length).rows)) > 1; campButtons(more); campBot = Math.max($('do').offsetHeight + (HH < 480 ? 12 : 30), HH >= 480 && W < 700 ? 238 : 0); if (landing && !landing.t) { const all = deckRows(), G = deckGrid(all.length); deckPage = Math.max(0, Math.floor(all.findIndex(d => d.card === landing.card) / (G.cols * G.rows))); } } const { pages, list } = deckSpots();
     layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (g.canMerge(d.card) ? ', can be merged' : ''), () => work(d), false, () => describe(d.card)]));
@@ -139,13 +139,13 @@ function work(d) {
     const three = g.canMerge(c); buttons(...(three ? [['Merge three into one ' + next.name.toLowerCase(), () => fuse(d), true]] : []), ...(next ? [['Upgrade to ' + next.name.toLowerCase() + ', ' + g.polishCost(c) + '{c}', () => shine(d), three ? 'price' : true, !g.canPolish(c)]] : []), [g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove it for ' + g.cutCost() + '{c}', () => snip(d), false, !g.canCut()], ['Back', () => home()]);
     if (next) { const p = document.createElement('p'); p.className = 'next'; p.textContent = H.upgradeDoes(c); $('do').prepend(p); }
 }
-function snip(d) { if (!g.cut(d.card)) return; const again = cutting; keepRun(); hiss(5200, 2400, 0.09, 0.9, 2); hiss(3600, 1500, 0.14, 0.7, 2); buzz([20, 30, 20]); screenBurst(d.x, d.y, 30, COLOR[d.card.kind], 340); if (camp) breather(); else openDeck(again); say('Removed', fullName(d.card) + ' is gone. ' + g.deck.length + ' cards left.' + (g.canCut() ? ' The next costs ' + g.cutCost() + '.' : '')); }
+function snip(d) { if (!g.cut(d.card)) return; const again = cutting; keepRun(); hiss(5200, 2400, 0.09, 0.9, 2); hiss(3600, 1500, 0.14, 0.7, 2); buzz([20, 30, 20]); screenBurst(d.x, d.y, 30, COLOR[d.card.kind], 340); if (camp) breather(); else openDeck(again); say(fullName(d.card) + ' removed', g.deck.length + ' cards left.' + (g.canCut() ? ' The next one costs ' + g.cutCost() + '.' : '')); }
 function shine(d) {
     if (!g.polish(d.card)) return; keepRun(); const n = d.card.finish; keep(b => H.collect(b, [d.card])); [0, 4, 7, 11, 14].slice(0, n + 1).forEach((x, i) => tone(660 * 2 ** (x / 12), 662 * 2 ** (x / 12), 0.35, 0.13, 'triangle', i * 0.07)); buzz(20 * n); screenBurst(d.x, d.y, 24 + n * 14, n === 3 ? '#ffce54' : SHINE[n], 400); layDeck();
     const now2 = deckSpots().list.find(x => x.card === d.card); if (now2) work({ ...now2, card: d.card }); say(fullName(d.card), H.finishDoes(d.card.kind, n));
 }
 // The charms you carry, to read or to sell.
-function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', 'You can carry ' + g.slots + '. Tap one to read it or sell it.'); layCharms(); }
+function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', g.charms.length + ' of ' + g.slots + '. Pick one to sell it.'); layCharms(); }
 const charmSpots = () => { const ids = g.gift || g.charms, n = ids.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 74 : underSign(), room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return ids.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
 function layCharms() {
     layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell for ' + g.worthOf(d.id) + '{c}', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }, false, () => say(charmOf(d.id).name, charmOf(d.id).does)]));

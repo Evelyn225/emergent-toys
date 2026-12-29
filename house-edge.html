@@ -118,7 +118,7 @@
         <button id="resume" class="main" autofocus>Resume</button>
         <button id="dials">Settings</button>
         <button id="leave">Main menu</button>
-        <p>Your run waits for you.</p>
+        <p>Your run is saved.</p>
     </dialog>
     <dialog id="settings" aria-labelledby="set-title">
         <h2 id="set-title">Settings</h2>
@@ -183,14 +183,14 @@
         let leaf = 0, leafAt = 0; const perLeaf = () => W > HH * 1.05 ? H.KINDS.length : 16, onLeaf = i => Math.floor(i / perLeaf()) === leaf;
         function pocket(n) { const low = HH < 480, page = Math.floor(n / perLeaf()), i = n % perLeaf(), cols = W > HH * 1.05 ? low ? 12 : 8 : 4, rows = Math.ceil(perLeaf() / cols), top = low ? 78 : 146, bot = low ? 60 : 78, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (page - leafAt) * W + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
         function turnLeaf() { leaf = (leaf + 1) % Math.ceil(H.KINDS.length / perLeaf()); hiss(700, 3400, 0.16, 0.5); buzz(8); hover = [-999, -999]; binderButtons(); layPockets(); }
-        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Every card you open goes in here for good.'); binderButtons(); layPockets(); }
+        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Cards you open are kept here.'); binderButtons(); layPockets(); }
         function shut() { const b = leave; leave = null; $('pockets').replaceChildren(); b(); }
         function layPockets() {
             $('pockets').replaceChildren(...(zoom ? [] : H.KINDS.map((k, i) => { if (!onLeaf(i)) return null; const at = leafAt; leafAt = leaf; const [x, y, h] = pocket(i), b = document.createElement('button'), n = [0, 1, 2, 3, 4].filter(f => has(i, f)).length; leafAt = at; b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.disabled = !n; b.setAttribute('aria-label', n ? title(k.name) + ', ' + n + ' of 5 finishes' : 'Not found yet'); b.addEventListener('click', () => { wake(); hiss(1500, 3200, 0.08, 0.4); inspect(i, best(i)); }); return b; }).filter(Boolean)));
         }
         function inspect(kind, finish) {
             const from = zoom && zoom.kind === kind ? zoom : { a: 0, b: 0, va: zoom ? 0 : 9, vb: 0 }; zoom = { ...from, kind, finish }; describe({ kind, finish }); layPockets();
-            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'It starts every run with you.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
+            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'You start every run with it.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
         }
         function binderOver() {
             if (zoom) return;
@@ -222,7 +222,7 @@
             const p = document.createElement('p'); p.className = 'pairs'; p.append('Combos with '); list.slice(0, 4).forEach((k, i) => { if (i) p.append(', '); const b = document.createElement(had.has(k) ? 'em' : 'span'); b.textContent = title(H.KINDS[k].name); p.append(b); }); $('say').append(p);
         }
         const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, 'big']);
-        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
+        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick cards at the dice. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
         // Puts a finished run in the book, and gives back how many tickets it was worth.
         function settleUp(won) {
             let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
@@ -234,7 +234,7 @@
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You got to wave ' + g.wave + (g.wave <= H.WIN ? ' of ' + H.WIN : '') + '. ' + (record ? 'New best!' : (g.daily ? "Today's best: " + book.dayBest : 'Best: ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ' (' + g.bonus + ' for the daily run).' : g.change() ? ' (' + g.change() + ' for leftover chips).' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);

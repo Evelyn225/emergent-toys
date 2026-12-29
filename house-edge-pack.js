@@ -46,7 +46,7 @@ const crinkle = (v = 0.3) => { hiss(rand(3200, 8000), rand(1800, 4200), rand(0.0
 function showPack(got, id = 'ANY') {
     mode = 'pack'; $('pockets').replaceChildren(); shown = []; pile = null; const order = got.slice().sort((a, b) => a.finish - b.finish);      // the best one is always at the bottom
     pack = { id, got: order, best: order[order.length - 1].finish, x: W / 2, y: 0, ox: 0, oy: -HH * 0.7, vx: 0, vy: 0, h: 300, t: 0, open: 0, tear: 0, side: 1, tx: 0, ty: 0, press: 0, crush: 0, at: [0.5, 0.5], grab: null, auto: false, gone: false, body: { x: W / 2, y: -999, q: [0, 0, 0, 1] }, strip: { x: W / 2, y: -999, q: [0, 0, 0, 1] } };
-    say(g.wave ? packOf(id).name : !g.first ? 'Second pack' : g.daily ? "Today's run" : g.start === 'HOUSE' ? '' : deckOf(g.start).name, g.first && g.daily ? 'Everyone plays the ' + deckOf(g.start).name + ' with the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Pull a finger across the top to tear it open.');
+    say(g.wave ? packOf(id).name : !g.first ? 'Second pack' : g.daily ? "Today's run" : g.start === 'HOUSE' ? '' : deckOf(g.start).name, g.first && g.daily ? deckOf(g.start).name + '. Same cards for everyone, no upgrades.' + (book.day === g.daily ? ' Best: wave ' + book.dayBest + '.' : '') : 'Drag across the top to tear it open.');
     buttons(['Tear it open', tear, true], ...(g.first ? homeButtons([got, id]) : [])); fitPack();
 }
 function fitPack() { if (pack && !pack.open) { const [a, b] = packRoom(); pack.x = W / 2; pack.h = packH(); pack.y = (a + b) / 2; } }
@@ -98,7 +98,7 @@ function deal() {
 }
 const front = () => pile && !pile.done ? shown[pile.at] : null;
 function topCard() {
-    const s = front(); if (!s) return finishPile(); if (s.up) describe(s.card, s.isNew); else say(s.card.finish > 2 ? 'Something is glowing' : 'A shiny one', 'Drag it over to turn it.');
+    const s = front(); if (!s) return finishPile(); if (s.up) describe(s.card, s.isNew); else say(s.card.finish > 2 ? 'A very shiny one' : 'A shiny one', 'Drag it to turn it over.');
     const lastOne = pile.at === shown.length - 1; buttons([s.up ? lastOne ? 'See all five' : 'Next card' : 'Turn it over', () => s.up ? toss(s, rand(-1, 1), -1) : turnOver(s), true], ...(lastOne && s.up ? [] : [['Skip', finishPile]]));
 }
 function toss(s, dx = 0, dy = -1) {
