@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bottomless</title>
+<link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="description" content="Nine fractals you can fly into forever. Aim for a gap and keep going: there is always more inside.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eve Net">
+<meta property="og:title" content="Bottomless">
+<meta property="og:description" content="Nine fractals you can fly into forever. Aim for a gap and keep going: there is always more inside.">
+<meta property="og:url" content="https://evenet.fun/bottomless">
+<meta property="og:image" content="https://evenet.fun/images/previews/bottomless.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bottomless">
+<meta name="twitter:description" content="Nine fractals you can fly into forever. Aim for a gap and keep going: there is always more inside.">
+<meta name="twitter:image" content="https://evenet.fun/images/previews/bottomless.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1322;color:#fff8ee;font:500 16px/1.4 "Familjen Grotesk",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}
+canvas:active{cursor:grabbing}
+.hud{position:fixed;inset:auto 0 0;padding:20px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;pointer-events:none;text-shadow:0 1px 10px #0009}
+h1{font-size:15px;font-weight:500;margin:0}
+#depth{font-size:34px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+sup{font-size:.55em;line-height:0;margin-left:1px}
+.ctl{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+label{display:flex;align-items:center;gap:12px;pointer-events:auto}
+input{width:180px;height:44px;margin:0;accent-color:#fff8ee;cursor:pointer}input:focus-visible{outline:3px solid #fff8ee;outline-offset:2px;border-radius:8px}
+.btns{display:flex;gap:8px;pointer-events:auto}
+button{min-width:44px;height:44px;padding:0 16px;border:0;border-radius:22px;background:#1b1016b8;color:inherit;font:inherit;cursor:pointer}
+button:hover{background:#1b1016e6}button:focus-visible{outline:3px solid #fff8ee;outline-offset:2px}
+#hint{position:fixed;top:24px;left:44px;right:44px;margin:0;text-align:center;text-shadow:0 1px 10px #000a;transition:opacity 1s;pointer-events:none}
+.touch{display:none}@media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
+button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}button[aria-pressed=true],button:active{background:#fff8ee;color:#1b1016;text-shadow:none}
+@media(pointer:coarse){#in{display:none}}
+#ring{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border:2px solid #fff8ee;border-radius:50%;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008;opacity:0;transition:opacity .15s;pointer-events:none}
+#ring.on{opacity:.9}
+#aim{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8ee;box-shadow:0 0 0 1px #0009;pointer-events:none}
+#aim[hidden]{display:none}
+@media(max-width:560px){.hud{flex-direction:column;align-items:stretch;gap:10px;padding:16px}.ctl{align-items:stretch}label{display:grid;grid-template-columns:64px 1fr}input{width:auto}.btns button{flex:1 1 auto;padding:0 8px;font-size:15px}}
+#home{position:fixed;top:0;right:0;padding:10px;line-height:0;z-index:1}#home img{width:22px;height:22px;image-rendering:pixelated;transition:transform .2s cubic-bezier(.68,-.55,.265,1.55)}#home:hover img{transform:scale(1.2)}#home:focus-visible{outline:3px solid #fff8ee;outline-offset:-3px}
+#hint.off{opacity:0}
+#load{position:fixed;inset:0;margin:auto;height:1.4em;text-align:center;opacity:0;transition:opacity .5s;pointer-events:none;text-shadow:0 1px 10px #000a}#load.on{opacity:1}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#7d2c1c}
+#fail[hidden]{display:none}
+</style></head><body>
+<canvas id="c" tabindex="0" aria-label="Endless fall through a 3D fractal. Click to look with the mouse. W and S fly in and out, A and D sideways, Space and C up and down, Q and E roll, arrow keys look, Shift goes faster, T toggles autopilot, square brackets change the draw distance, minus and plus the detail."></canvas>
+<a id="home" href="/"><img src="/images/go-home.png" alt="home"></a>
+<div id="ring"></div><div id="aim" hidden></div>
+<p id="hint"><span class="mouse">Click to fly. The mouse looks around, W goes where you look.</span><span class="touch">Hold the spot you want to fly to. Slide to steer.<br>Two fingers look around and pinch.</span></p>
+<p id="load" role="status"></p>
+<div class="hud"><div><h1 id="name"></h1><div id="depth">1×</div></div>
+<div class="ctl"><label for="far">Distance<input id="far" type="range" min="3" max="7" step=".1"></label>
+<label for="det">Detail<input id="det" type="range" min="-2" max="3" step=".1"></label>
+<div class="btns"><button id="snd" aria-pressed="false">Wind</button><button id="auto" aria-pressed="false">Autopilot</button><button id="shape">Next fractal</button><button id="out">Out</button><button id="in">In</button></div></div></div>
+<div id="fail" hidden>This needs WebGL 2, which this browser or device has turned off.</div>
+<script>
+/* HOW THE ZOOM IS ENDLESS
+   Each world is a rule that folds space like paper, turns it, and enlarges it. Repeating the
+   rule draws the fractal. We only keep where the camera is inside the last few repeats
+   ("Z", as seen from repeat number "b"). When the camera has shrunk enough, the rule is
+   applied to Z once and the outermost repeat is forgotten; going out undoes that from
+   "past". Numbers therefore stay near 1 at any depth, and precision never runs out.
+   The GPU works on small differences from the camera's own path, for the same reason.   */
+const N=26, RATIO=3, LN=Math.log(RATIO), DEEP=1/7200; // DEEP leaves room for the longest draw distance
+const $=i=>document.getElementById(i);
+const add=(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const len=a=>Math.hypot(a[0],a[1],a[2]);
+const norm=a=>mul(a,1/(len(a)||1));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+const rotate=(v,ax,an)=>{const c=Math.cos(an),s=Math.sin(an),k=dot(ax,v)*(1-c),x=cross(ax,v);
+  return [v[0]*c+x[0]*s+ax[0]*k,v[1]*c+x[1]*s+ax[1]*k,v[2]*c+x[2]*s+ax[2]*k]};
+const turn=(ax,an)=>{ax=norm(ax);return[[1,0,0],[0,1,0],[0,0,1]].map(v=>rotate(v,ax,-an))}; // rows
+const app=(R,v)=>[dot(R[0],v),dot(R[1],v),dot(R[2],v)];
+const rnd=Math.random;
+
+/* ---------- worlds ----------
+   folds: mirrors [normal, offset]; whatever is behind a mirror is flipped to its front.
+   Then turn by rot(k), enlarge by K, shift by -c. hull: size of the starting block.
+   rot changes slowly with depth k, so no two depths look the same. */
+const G=(1+Math.sqrt(5))/2, X=[[1,0,0],0],Y=[[0,1,0],0],Zp=[[0,0,1],0];
+const XY=[norm([1,-1,0]),0],XZ=[norm([1,0,-1]),0],YZ=[norm([0,1,-1]),0];
+const I1=[norm([-1,1-G,G]),0],I2=[norm([-G,1,G-1]),0];
+const wave=(k,a,b,f,p)=>a+b*Math.sin(k*f+p);
+const BX=[X,Y,Zp].concat([X,Y,Zp].map(([n])=>[mul(n,-1),-1]));
+const TET=[[norm([1,1,0]),0],[norm([1,0,1]),0],[norm([0,1,1]),0]];
+const WORLDS=[
+  // hollow ones: 'look' marks a start inside, facing the way that is open, 'deep' levels below the outside
+  {name:'Hall',mood:0,folds:[X,Y,Zp,XY,XZ,YZ,[[0,0,-1],-0.43]],K:2.79,c:[1.68,1.87,0.21],hull:[1.1,1.06,1.18],at:[-0.8281771933723884,0.8739398008200362,0.13393778281103205],look:[-0.816,-0.559,-0.15],deep:3.9,
+    rot:k=>turn([1,.3,.6],k%2?0.19:0)},
+  {name:'Cavern',mood:2,folds:[X,Y,Zp,XY,XZ,YZ,[[0,0,-1],-0.34]],K:2.96,c:[1.51,0.62,0.23],hull:[1.2,0.93,0.91],at:[0.2643712145466301,-0.03168811361167091,-0.23515412676029068],look:[-0.695,0.383,-0.609],deep:4.2,
+    rot:k=>turn([1,.3,.6],k%2?0.17:0)},
+  {name:'Geode',mood:3,folds:[X,Y,Zp,I1,I2,I1,I2],K:2.54,c:[0.04,0.89,1.45],hull:[1.04,1.04,1.04],at:[-0.26520272502279046,-0.03646877805328993,-0.34718835510832186],look:[-0.669,-0.334,-0.664],deep:4.5,
+    rot:k=>turn([1,.3,.6],k%2?0.31:0)},
+  {name:'Loom',mood:1,folds:BX,K:2.65,c:[0.92,2.39,2.33],hull:[0.65,1.02,0.99],at:[0.9225252177395414,0.6337242070710309,-0.1484375363632343],look:[-0.782,-0.079,-0.618],deep:5.9,
+    rot:k=>turn([1,.3,.6],k%2?0.25:0)},
+  // and these you start outside of
+  {name:'Citadel',mood:0,folds:[X,Y,Zp,XY,XZ,YZ,[[0,0,-1],-1/3]],K:3,c:[2,2,0],hull:[1,1,1],at:[1.45,1.15,1.7],
+    rot:k=>turn([0,0,1],k%3==1?.35:0)},
+  {name:'Reef',mood:1,folds:[X,Y,Zp,XY,XZ,YZ,[[0,0,-1],-.38]],K:2.6,c:[1.9,.9,0],hull:[1.15,.7,.8],at:[1.4,1.2,1.7],
+    rot:k=>turn([1,0,0],wave(k,.0,.12,.9,0))},
+  {name:'Lattice',mood:3,folds:TET,K:2,c:[1,1,1],hull:[.8,.8,.8],at:[1.3,.9,2],
+    rot:k=>turn([1,.2,.5],k%3==2?.45:.04)},
+  {name:'Star',mood:2,folds:[X,Y,Zp,I1,I2,I1,I2],K:G*G,c:mul(norm([0,1,G]),1.618),hull:[.72,.72,.72],at:[1,.8,1.5],
+    rot:k=>turn([0,1,G],wave(k,.1,.12,.8,.5))},
+  {name:'Mosaic',mood:5,folds:BX,ball:[1,.25],K:3,c:[2,2,2],hull:.8,at:[4.3,3.5,4.9],step:'.8',rot:k=>turn([1,1,0],0)},
+];
+
+let world=WORLDS[0];
+// one application of the rule to P; M's columns (camera axes) are turned along with it
+function apply(w,k,P,cols){
+  for(const [n,o] of w.folds){const h=P[0]*n[0]+P[1]*n[1]+P[2]*n[2]-o;
+    if(h<0){P[0]-=2*h*n[0];P[1]-=2*h*n[1];P[2]-=2*h*n[2];
+      if(cols)for(const c of cols){const e=2*dot(c,n);c[0]-=n[0]*e;c[1]-=n[1]*e;c[2]-=n[2]*e}}}
+  let K=w.K;
+  if(w.ball){ // points inside a ball are thrown outward, as in the Mandelbox
+    const [f,m]=w.ball,r=Math.max(dot(P,P),1e-12),g=clamp(f/r,1,f/m);
+    if(cols&&r>m&&r<f)for(const c of cols){const e=2*dot(c,P)/r;c[0]-=P[0]*e;c[1]-=P[1]*e;c[2]-=P[2]*e}
+    P[0]*=g;P[1]*=g;P[2]*=g;K*=g}
+  const R=rotOf(w,k),q=app(R,P),B=w.K;P[0]=q[0]*B-w.c[0];P[1]=q[1]*B-w.c[1];P[2]=q[2]*B-w.c[2];
+  if(cols)for(const c of cols){const v=app(R,c);c[0]=v[0];c[1]=v[1];c[2]=v[2]}
+  return K}
+const rots=new Map();
+function rotOf(w,k){let R=rots.get(k);if(!R){if(rots.size>400)rots.clear();rots.set(k,R=w.rot(k))}return R}
+const hull=(w,P)=>{if(w.ball)return Math.max(len(P)-w.hull,0)*.8;const h=w.hull,x=Math.abs(P[0])-h[0],y=Math.abs(P[1])-h[1],z=Math.abs(P[2])-h[2];
+  return Math.hypot(Math.max(x,0),Math.max(y,0),Math.max(z,0))+Math.min(Math.max(x,y,z),0)};
+
+/* ---------- camera ---------- */
+let b=0,Z=[0,0,0],M=[[1,0,0],[0,1,0],[0,0,1]],Lb=0; // M: columns. Lb: log of the enlargement up to repeat b
+let past=[];
+// detail, in doublings: how small the carving goes, up close (fine) and against a pixel (lod)
+let detail=0,fine=420;const fineFor=d=>420*2**(d*(d<0?.4:1.25)); // much coarser and the shapes bulge into the camera
+try{detail=clamp(+localStorage.getItem('bottomless-detail')||0,-2,3);fine=fineFor(detail)}catch(_){}
+let z=0,z0=0,F=[0,0,1],U=[0,1,0],W=[0,0,0],Q=[0,0,0],bank=0;
+let speed=0,near=.12,zv=0,boost=0,auto=false,plan=null;
+const place=(p,s)=>[Z[0]+(M[0][0]*p[0]+M[1][0]*p[1]+M[2][0]*p[2])*s,Z[1]+(M[0][1]*p[0]+M[1][1]*p[1]+M[2][1]*p[2])*s,Z[2]+(M[0][2]*p[0]+M[1][2]*p[1]+M[2][2]*p[2])*s];
+const S=()=>Math.exp(Lb-z*LN); // size of one camera unit, seen from repeat b
+function slide(){
+  for(let g=0;g<40&&S()<DEEP;g++){const from=Z.slice(),m0=M.map(c=>c.slice());
+    const K=apply(world,b,Z,M);past.push({from,m0,to:Z.slice(),m1:M.map(c=>c.slice()),K});if(past.length>6000)past.shift();
+    Lb+=Math.log(K);b++}
+  for(let g=0;g<40&&past.length&&S()>DEEP*30;g++){const h=past.pop(),d=add(Z,h.to,-1);
+    const l=[dot(h.m1[0],d)/h.K,dot(h.m1[1],d)/h.K,dot(h.m1[2],d)/h.K];
+    // turn anything the camera did meanwhile back through the same mirrors
+    M=h.m0.map(c=>c.slice());Z=h.from.slice();Z=place(l,1);Lb-=Math.log(h.K);b--}}
+function dist(p){const w=world;let s=S();const P=place(p,s);
+  for(let i=0;i<N-1&&s<fine;i++)s*=apply(w,b+i,P);return hull(w,P)/s}
+function gradient(p){const e=Math.max(1e-5,Math.min(.002,Math.abs(dist(p))*.2)),g=[0,0,0];
+  for(let i=0;i<3;i++){const a=p.slice(),c=p.slice();a[i]+=e;c[i]-=e;g[i]=dist(a)-dist(c)}return norm(g)}
+// how far along d until rock, up to max
+function clear(d,max){let m=0;for(let i=0;i<48&&m<max;i++){const h=dist(mul(d,m));if(h<.0012+m*.001)break;m+=h*.95}return Math.min(m,max)}
+// what the GPU needs: the camera's own path through the repeats still in view
+function path(){const w=world,P=Z.slice(),m=M.map(c=>c.slice());let s=S(),k=b;const o={k:0,m:null,Z:[],R:[],s:[],fr:1};
+  while(o.Z.length<N){
+    // outer repeats whose mirrors are all out of sight only turn the picture: skip them
+    if(!o.Z.length&&!w.ball){let rigid=true;const q=P.slice();
+      for(const [n,off] of w.folds){const h=dot(q,n)-off;if(Math.abs(h)<far*s){rigid=false;break}if(h<0)for(let i=0;i<3;i++)q[i]-=2*h*n[i]}
+      if(rigid&&s<.2){s*=apply(w,k++,P,m);continue}}
+    if(!o.Z.length){o.k=k;o.m=m.map(c=>c.slice())}
+    o.Z.push(P.slice());o.R.push(rotOf(w,k));o.s.push(s);
+    if(s>fine)break;const K=apply(w,k++,P);
+    if(s*K>fine)o.fr=clamp(Math.log(fine/s)/Math.log(K),0,1);
+    s*=K}
+  return o}
+// distance to rock along d, or -1 for open sky
+function hit(d,max){let m=0;for(let i=0;i<90&&m<max;i++){const h=dist(mul(d,m));if(h<.001+m*.001)return m;m+=h}return -1}
+
+// start a world: just outside it, looking in
+function enter(w){world=w;rots.clear();b=0;Lb=0;past=[];Z=w.at.slice();M=[[1,0,0],[0,1,0],[0,0,1]];
+  F=norm(w.look||mul(Z,-1));U=norm(add([0,1,0],F,-F[1]));W=[0,0,0];Q=[0,0,0];V=[0,0,0];bank=speed=dive=boost=zv=roll=0;plan=null;
+  horizon=U.slice();trail.length=0;exit=null;look.x=look.y=0;go=null;near=.12;z=0;for(let i=0;i<4;i++)z+=Math.log(near/Math.max(dist([0,0,0]),1e-3))/LN;z0=z; // again and again: finer detail shows as we shrink
+  shots=0;
+  sunDir=norm(add(add(mul(F,-.45),U,.8),cross(F,U),.7))}
+
+// a direction that leads back to rock: the object's middle from outside, else the nearest wall
+const home=()=>past.length||b?mul(gradient([0,0,0]),-1):norm(M.map(c=>-dot(c,Z)));
+
+/* ---------- autopilot: glance around ahead and pick something worth flying at ---------- */
+const FAR=6;
+const ALL=Array.from({length:10},(_,i)=>{const y=.9-i*.2,a=i*2.4,r=Math.sqrt(1-y*y);return[r*Math.cos(a),y,r*Math.sin(a)]});
+// how much of the view from point p is rock rather than sky
+const walled=p=>ALL.filter(d=>{let m=0;for(let i=0;i<24&&m<8;i++){const h=dist(add(p,d,m));if(h<.004+m*.01)return true;m+=h}return m<8}).length/ALL.length;
+function glance(axis,cone,tries){const u=norm(cross(axis,Math.abs(axis[1])<.9?[0,1,0]:[1,0,0])),v=cross(axis,u),found=[];
+  for(let i=0;i<tries;i++){const an=rnd()*6.283,t=Math.sqrt(rnd())*cone;
+    const d=add(add(mul(axis,Math.cos(t)),u,Math.sin(t)*Math.cos(an)),v,Math.sin(t)*Math.sin(an)),m=hit(d,FAR);
+    if(m<0)continue; // sky
+    const open=Math.min(1,dist(mul(d,m*.55))/(m*.35+1e-6));
+    found.push({m:mul(d,m),age:0,sc:dot(d,F)*.9+open*.5-Math.abs(Math.log(m/.75+.01))*.35})}
+  // of the best few, take the one that leads furthest inside
+  found.sort((a,b)=>b.sc-a.sc);found.length=Math.min(found.length,6);
+  for(const f of found)f.sc+=walled(mul(f.m,.85))*1.6;
+  return found.sort((a,b)=>b.sc-a.sc)[0]||null}
+const makePlan=()=>glance(F,1.25,18)||glance(home(),.35,18)||{m:past.length||b?home():mul(home(),len(Z)/S()),age:0};
+
+/* ---------- motion ---------- */
+const keys={},look={x:0,y:0},hold={in:0,out:0};
+let V=[0,0,0], dive=0, aimDir=null; // V: velocity. dive: scroll/pinch momentum, toward aimDir
+const key=(a,b)=>(keys[a]?1:0)-(keys[b]?1:0);
+// how far we can go along d before rock, up to max
+function clear(d,max,maxK){let m=0;for(let i=0;i<24&&m<max;i++){const h=dist(mul(d,m),maxK);if(h<.002)break;m+=h}return Math.min(m,max)}
+// The route in, as points relative to the camera. Out retraces it, so it always leads back out.
+const trail=[];
+let exit=null,seek=0;
+function retreat(d,dt){
+  while(trail.length&&len(trail[trail.length-1].p)<.07)trail.pop();
+  if(trail.length&&(seek-=dt)<=0){seek=.12;
+    const sees=c=>clear(norm(c.p),len(c.p))>=len(c.p)*.96;let hit=-1;
+    for(let i=Math.max(0,trail.length-90);i<trail.length;i++)if(sees(trail[i])){hit=i;break}
+    trail.length=hit<0?Math.max(0,trail.length-90):hit+1}
+  if(trail.length){exit=null;return norm(trail[trail.length-1].p)}
+  // no route left: head for wherever there is most room
+  if(!exit||(exit.age+=dt)>.7||clear(exit.d,.2)<.1){let best=-1e9;const old=exit?exit.d:d;
+    for(let i=0;i<40;i++){const c=norm([rnd()-.5,rnd()-.5,rnd()-.5]),l=clear(c,3);
+      const sc=dist(mul(c,l*.6))*3+l*.25+dot(c,old)*.25+(past.length?0:-dot(c,F)*.6);if(sc>best){best=sc;exit={d:c,age:0}}}}
+  return exit.d}
+function mark(){const l=trail[trail.length-1];exit=null;
+  if(trail.length&&z<low-.3)trail.length=0; // now further out than the whole route
+  if(!trail.length)low=z;low=Math.min(low,z);
+  if(!l||len(l.p)>.09)trail.push({p:[0,0,0]});if(trail.length>1500)trail.shift()}
+let low=0;
+// go: a heading picked by touch. d is where to fly; p is a spot to stop at (a tap), or null (a hold).
+let go=null;
+// Speed follows the gap ahead, so closing in on anything never ends in a bump: you shrink instead.
+const pace=(d,v,here,k=1)=>Math.min(v,(.002+clear(d,1.2)*1.25)*k,(.12+here*5)*k);
+const turnTo=(v,to,most)=>{const x=cross(v,to),s=len(x);return s<1e-6?null:[mul(x,1/s),Math.min(most,Math.atan2(s,dot(v,to)))]};
+function pick(d,tap){setAuto(false);look.x=look.y=0;dive=0;
+  go={d,p:null,age:0};if(tap){const m=clear(d,2.5);go.p=mul(d,m*.86)}}
+function fly(dt,here,g){
+  const rt=cross(F,U),fast=keys.shift?2.8:1;
+  // look: the view chases your hand, then glides to rest
+  look.x+=key('arrowleft','arrowright')*1.5*dt;look.y+=key('arrowup','arrowdown')*1.3*dt;
+  if(follow&&!auto){look.x-=edge[0]*1.6*dt;look.y-=edge[1]*1.3*dt} // cursor near the rim keeps turning
+  const e=1-Math.exp(-dt*(locked||follow?45:14)),yaw=look.x*e;let pitch=look.y*e;look.x-=yaw;look.y-=pitch;
+  if(locked||follow){ // like any first-person camera: turn about the horizon, stop short of straight up or down
+    F=rotate(F,horizon,yaw);U=rotate(U,horizon,yaw);
+    const at=Math.asin(clamp(dot(F,horizon),-1,1));pitch=clamp(at+pitch,-1.5,1.5)-at}
+  else F=rotate(F,U,yaw);
+  const r2=cross(F,U);F=rotate(F,r2,pitch);U=rotate(U,r2,pitch);
+  roll+=(key('e','q')*1.3-roll)*(1-Math.exp(-dt*7));U=rotate(U,F,roll*dt);if(locked||follow)horizon=rotate(horizon,F,roll*dt);
+  // the view swings round to face the picked heading
+  if(go){go.age+=dt;if(go.p)go.d=norm(go.p);
+    const a=turnTo(F,go.d,9);if(a){const s=Math.min(a[1]*3.4,1.9)*Math.min(1,go.age*5)*dt;F=rotate(F,a[0],s);U=rotate(U,a[0],s)}}
+  F=norm(F);U=norm(add(U,F,-dot(U,F)));W=[0,0,0];Q=[0,0,0];bank*=Math.exp(-dt*4);
+  // move
+  const fwd=clamp(key('w','s')+hold.in-hold.out,-1,1),d0=dive;dive*=Math.exp(-dt*3.2);
+  if(Math.abs(dive)<.004)dive=0;
+  let want=add(mul(rt,key('d','a')*.42*fast),U,clamp(key('r','f')+key(' ','c'),-1,1)*.42*fast);
+  if(fwd)want=add(want,fwd>0?F:mul(retreat(mul(F,-1),dt),-1),fwd>0?.55*fast:-.55*fast);
+  if(d0){const a=aimDir?norm(add(add(mul(F,aimDir[2]),rt,aimDir[0]),U,aimDir[1])):F;want=add(want,d0>0?a:mul(retreat(mul(a,-1),dt),-1),d0)}
+  if(go){if(go.p){const l=len(go.p);
+      if(l<.03||go.age>6||(go.age>.7&&len(drift)<.02))go=null;
+      else want=add(want,go.d,Math.max(.4,l*1.7)*smooth(0,.12,l+.03))}
+    else if(go.age>.07)want=add(want,go.d,Math.max(.55,clear(go.d,2.4)*.6))}
+  let v=len(want);backing=fwd<0||d0<0;
+  if(v>1e-5){const d=mul(want,1/v);v=pace(d,v,here,fast);
+    // outside the whole object: circle it freely, but do not drift off into nothing
+    if(!past.length&&z<z0-.3){const o=dot(d,g);if(o>0)d.splice(0,3,...add(d,g,-o*smooth(z0-.3,z0-.8,z)))}
+want=mul(d,v)}
+  V=add(mul(V,Math.exp(-dt*7)),want,1-Math.exp(-dt*7));speed=len(V);
+  return mul(V,dt)}
+let drift=[0,0,0]; // drift: net movement over about the last second
+let roll=0,backing=false,locked=false,follow=false,edge=[0,0],horizon=[0,1,0];
+function step(dt){
+  slide();
+  const gas=auto?Math.exp(boost)*(keys.shift?2.6:1):1+Math.max(0,speed-.5)*2;boost*=Math.exp(-dt*.75);
+  const here=dist([0,0,0]);
+  const g=gradient([0,0,0]);let mv;
+  if(!auto)mv=fly(dt,here,g);else{
+  // a spring drives turn rate, never the angle, so every turn eases in and out
+  let want=[0,0,0];
+  if(plan){plan.age+=dt*gas;if(plan.age>5||len(plan.m)<Math.min(.17,here*.9))plan=null}
+  if(!plan)plan=makePlan();
+  {const aim=norm(plan.m),x=cross(F,aim),sn=len(x),an=Math.atan2(sn,dot(F,aim));
+    if(sn>1e-6)want=mul(x,an/sn*2.3*Math.sqrt(gas))}
+  // lean away from rock before touching it
+  want=add(want,cross(F,g),clamp(1-here/.05,0,1)*.8);
+  const wl=len(want);if(wl>2.6*Math.sqrt(gas))want=mul(want,2.6*Math.sqrt(gas)/wl);
+  const eq=1-Math.exp(-dt*11),ew=1-Math.exp(-dt*8);
+  Q=add(mul(Q,1-eq),want,eq);W=add(mul(W,1-ew),Q,ew);
+  const w=len(W);if(w>1e-6){const ax=mul(W,1/w);F=norm(rotate(F,ax,w*dt));U=rotate(U,ax,w*dt)}
+  U=norm(add(U,F,-dot(U,F)));
+  bank+=(clamp(-dot(W,U)*.34,-.6,.6)-bank)*(1-Math.exp(-dt*3));
+  // speed is a share of the local tunnel size: constant feel at every scale
+  // only as fast as we are facing the target, so it can be overshot but never circled
+  const v=pace(F,Math.max(.55,Math.min(1,len(plan.m)*.3))*gas*(1-.3*clamp(w/2,0,1)),here)*(.03+.97*smooth(.2,.9,dot(F,norm(plan.m))));
+  speed+=(v-speed)*(1-Math.exp(-dt*(v<speed?10:2.4)));V=mul(F,speed);mv=mul(V,dt)}
+  // slip along edges; there is no body to catch on them
+  if(here<.01)mv=add(mv,g,(.01-here)*(1-Math.exp(-dt*6)));
+  let nd=dist(mv);if(nd<.001){mv=add(mv,gradient(mv),.0015-nd);if(dist(mv)<.0002)mv=mul(g,.0006)}
+  if(here<=0)mv=mul(g,.004);else if(dist(mv)<=0)mv=[0,0,0]; // never stay in rock
+  Z=place(mv,S());
+  drift=add(mul(drift,Math.exp(-dt/.8)),mv);
+  if(go&&go.p)go.p=add(go.p,mv,-1);if(plan)plan.m=add(plan.m,mv,-1);
+  for(const {p:c} of trail){c[0]-=mv[0];c[1]-=mv[1];c[2]-=mv[2]}if(auto||!backing)mark();
+  // shrink to fit the space we are in
+  near+=(here-near)*(1-Math.exp(-dt*6*Math.min(gas,2)));
+  const zt=clamp(Math.log(.12/Math.max(near,1e-5))/LN,-1.3,2.4);
+  zv+=(zt*2*Math.min(gas,2)-zv)*(1-Math.exp(-dt*6));
+  const dz=zv*dt;z+=dz;const f=Math.exp(dz*LN);near*=f;
+  if(go&&go.p)go.p=mul(go.p,f);if(plan)plan.m=mul(plan.m,f);
+  for(const {p:c} of trail){c[0]*=f;c[1]*=f;c[2]*=f}}
+
+/* ---------- picture ---------- */
+const cv=$('c'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+const VS=`#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+const f1=x=>`(${x.toFixed(7)})`,f3=v=>`vec3(${v.map(x=>x.toFixed(7)).join(',')})`;
+// writes the shader for one world, in "difference from the camera's path" form
+function shader(w){
+  const ax='xyz',fold=w.folds.map(([n,o])=>{const on=[0,1,2].filter(i=>n[i]);
+    const D=v=>on.length>2?`dot(${v},${f3(n)})`:'('+on.map(i=>`${f1(n[i])}*${v}.${ax[i]}`).join('+')+')';
+    const take=(v,a)=>on.length>2?`${v}-=${a}*${f3(n)};`:on.map(i=>`${v}.${ax[i]}-=${a}*${f1(n[i])};`).join('');
+    return `
+    h=${D('q')}-${f1(o)};e=${D('d')};g=2.*(h<0.?(h+e<0.?e:-h):min(h+e,0.));${take('d','g')}h=2.*min(h,0.);${take('q','h')}`}).join('')+(w.ball?`
+    {vec3 u=q+d;float r=max(dot(u,u),1e-9),v=max(dot(q,q),1e-9),f=${f1(w.ball[0])},m=${f1(w.ball[1])},a=clamp(f/r,1.,f/m),b=clamp(f/v,1.,f/m);
+    float y=(r<f&&r>m&&v<f&&v>m)?-f*(2.*dot(q,d)+dot(d,d))/(r*v):a-b;d=d*a+q*y;s*=a;}`:'')+`
+    d=rot[i]*d*${f1(w.K)};s*=${f1(w.K)};`;
+  return `#version 300 es
+precision highp float;precision highp int;
+#define N ${N}
+#define STEP ${w.step||'.99'}
+#define AOK ${w.aok||'1.1'}
+uniform vec2 res,jit;uniform mat3 cam,pose;uniform float fov,s0,frac;uniform int cnt;
+uniform vec3 Zk[N],col[N];uniform mat3 rot[N];
+uniform vec3 fogA,fogB,shade,sun,ember;uniform float open,far,lodk;uniform int steps;out vec4 o;float pix;
+float hull(vec3 P){${w.ball?`return max(length(P)-${f1(w.hull)},0.)*.8;`:`vec3 a=abs(P)-${f3(w.hull)};return length(max(a,0.))+min(max(a.x,max(a.y,a.z)),0.);`}}
+float map(vec3 p,float t){vec3 d=pose*p*s0;float s=s0,h,e,g,last=0.,lod=lodk/(pix*t+1e-6);
+  for(int i=0;i<N;i++){vec3 q=Zk[i];
+    if(i==cnt-1||s>lod){float f=hull(q+d)/s;return i==cnt-1&&cnt>1?mix(last,f,frac):f;}
+    if(i==cnt-2)last=hull(q+d)/s;${fold}}
+  return 0.;}
+// colour: every repeat has its own, and stains the places its mirrors meet
+vec3 paint(vec3 p,float t){vec3 d=pose*p*s0,c=vec3(0);float s=s0,h,e,g,tot=0.,lod=lodk/(pix*t+1e-6);
+  for(int i=0;i<N;i++){vec3 q=Zk[i],P=q+d;
+    float w=smoothstep(.15,1.5,s)*(1.-smoothstep(60.,260.,s))*exp(-3.*min(abs(P.x),min(abs(P.y),abs(P.z))))*(.35+dot(P,P)*.4);
+    c+=col[i]*w;tot+=w;if(i==cnt-1||s>lod)break;${fold}}
+  return tot>1e-5?c/tot:col[0];}
+vec3 air(vec3 d){float g=max(dot(d,sun),0.);
+  // open sky outside, a dim cave haze once you are in
+  return mix(fogA*(.3+.15*g),fogA*(.6+.4*g+.25*dot(d,cam[1]))+fogB*(pow(g,6.)*.4+pow(g,80.)*1.4),open);}
+void main(){
+  vec2 uv=((gl_FragCoord.xy+jit)*2.-res)/min(res.y,res.x*1.35);
+  vec3 rd=normalize(cam*vec3(uv*fov,1.));
+  pix=.8*fov/res.y;
+  float t=0.,h;
+  for(int n=0;n<steps;n++){h=map(rd*t,t);if(h<pix*t*.6+2e-5||t>far)break;t+=h*STEP;}
+  vec3 bg=air(rd),c=bg;
+  if(t<far){
+    vec3 p=rd*t;float e=max(pix*t*.7,1e-5);vec2 k=vec2(1,-1);
+    vec3 n=vec3(0); // a loop, not four calls: every call is another copy of the fractal to compile
+    for(int i=min(cnt,0);i<4;i++){vec3 a=i==0?k.xyy:i==1?k.yyx:i==2?k.yxy:k.xxx;n+=a*map(p+a*e,t);}
+    n=normalize(n);
+    vec3 base=paint(p,t);
+    // darkness in the hollows, measured at several sizes
+    float ao=0.,w=1.,wt=0.,u=.006+t*.004;
+    for(int i=0;i<5;i++){ao+=w*clamp(map(p+n*u,t)/u*AOK,0.,1.);wt+=w;w*=.8;u*=2.4;}
+    ao/=wt;ao=.04+.96*ao*ao;
+    float sh=1.;u=e*3.+.002;
+    if(dot(n,sun)<=0.)sh=0.; // faces away from the light: no need to look for a shadow
+    else for(int i=0;i<30;i++){float m=map(p+n*e*2.+sun*u,t);sh=min(sh,60.*m/u);if(sh<.01||u>3.)break;u+=clamp(m,.004,.35);}
+    sh=clamp(sh,0.,1.);
+    vec3 v=-rd,hf=normalize(v+sun),rf=reflect(rd,n);
+    float nl=max(dot(n,sun),0.),nv=max(dot(n,v),.02),nh=max(dot(n,hf),0.),rough=.34,a2=rough*rough*rough*rough;
+    float D=a2/(3.1416*pow(nh*nh*(a2-1.)+1.,2.));
+    vec3 F0=mix(vec3(.05),base,.45),fr=F0+(1.-F0)*pow(1.-nv,5.)*.7;
+    float sky=.5+.5*dot(n,cam[1]);
+    c=base*.8*(shade*(.3+.7*sky)*ao+fogB*nl*sh*2.7);
+    c+=fr*(fogB*min(D,10.)*.3*nl*sh*2.4+air(rf)*ao*.7);
+    c+=base*vec3(1.,.92,.82)*ao*nv*mix(1.5/(1.+t*t*2.5),.75/(1.+t*t*10.),open);
+    c+=ember*base*pow(1.-ao,4.)*.35;
+    c=mix(c,bg,1.-exp(-pow(t*mix(1.84,2.56,open)/far,1.7)));
+  }
+  c+=fogB*pow(max(dot(rd,sun),0.),24.)*.05*open;
+  c*=1.15;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  o=vec4(pow(c,vec3(.4545)),1);}
+`}
+const PS=`#version 300 es
+precision highp float;uniform sampler2D tx;uniform vec2 res;uniform float time,show,fov,open;uniform vec3 fogA,fogB,sun;out vec4 o;
+// the same sky as in the fractal's own shader, so one can fade into the other
+vec3 sky(){vec3 d=normalize(vec3((gl_FragCoord.xy*2.-res)/min(res.y,res.x*1.35)*fov,1.));float g=max(dot(d,sun),0.);
+  vec3 c=mix(fogA*(.3+.15*g),fogA*(.6+.4*g+.25*d.y)+fogB*(pow(g,6.)*.4+pow(g,80.)*1.4+pow(g,24.)*.05),open);
+  c*=1.15;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);return pow(c,vec3(.4545));}
+vec3 hot(vec2 u,float l){vec3 c=textureLod(tx,u,l).rgb;return c*c*smoothstep(.35,.95,max(c.r,max(c.g,c.b)));}
+void main(){vec2 u=gl_FragCoord.xy/res;
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+time));
+  // sharpen, held inside the range of the neighbours so edges get no halo
+  vec2 p=1./vec2(textureSize(tx,0));
+  vec3 m=textureLod(tx,u,0.).rgb,n=textureLod(tx,u+vec2(0,p.y),0.).rgb,s=textureLod(tx,u-vec2(0,p.y),0.).rgb,
+    e=textureLod(tx,u+vec2(p.x,0),0.).rgb,w=textureLod(tx,u-vec2(p.x,0),0.).rgb;
+  vec3 lo=min(m,min(min(n,s),min(e,w))),hi=max(m,max(max(n,s),max(e,w)));
+  vec3 c=clamp(m+(m*4.-n-s-e-w)*.5,lo-(hi-lo)*.12,hi+(hi-lo)*.12);c=max(c,0.);
+  vec2 q=(j-.5)*vec2(1,-1)/vec2(textureSize(tx,0));
+  vec3 b=hot(u+q*4.,2.5)*.3+hot(u+q*8.,4.)*.3+hot(u+q*16.,5.5)*.35+hot(u+q*32.,7.)*.3;
+  c=1.-(1.-c)*(1.-min(b*.2,1.));if(show<1.)c=mix(sky(),c,show);
+  vec2 v=u-.5;c*=1.-dot(v,v)*.75;c+=(j-.5)/200.;o=vec4(c,1);}`;
+// Compiling can take seconds. Start it, let the browser work in the background, and ask
+// for the result only once it is there: asking early freezes the page.
+let bg=null;
+function program(fs){const p=gl.createProgram(),sh=[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]].map(([ty,src])=>{
+    const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);return s});
+  gl.linkProgram(p);const u={};return{p,sh,polls:0,u:n=>u[n]??(u[n]=gl.getUniformLocation(p,n))}}
+function ready(w){const m=mainFor(w);if(m.ok)return true;
+  if(bg?!gl.getProgramParameter(m.p,bg.COMPLETION_STATUS_KHR):m.polls++<4)return false;
+  if(!gl.getProgramParameter(m.p,gl.LINK_STATUS)&&!gl.isContextLost()){console.error(m.sh.map(s=>gl.getShaderInfoLog(s)).join());$('fail').textContent='This device could not build the fractal.';$('fail').hidden=false;return false}
+  return m.ok=true}
+let post,tex,fbo,rw=0,rh=0,quality=.35,shots=0,f16=null;
+const mains=new Map(),mainFor=w=>{if(!mains.has(w))mains.set(w,program(shader(w)));return mains.get(w)};
+function setup(){bg=gl.getExtension('KHR_parallel_shader_compile');shown=false;show=0;f16=gl.getExtension('EXT_color_buffer_float');shots=0;mains.clear();post=program(PS);mainFor(world);gl.bindVertexArray(gl.createVertexArray());tex=gl.createTexture();fbo=gl.createFramebuffer();rw=0}
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2),w=Math.max(1,Math.round(innerWidth*d)),h=Math.max(1,Math.round(innerHeight*d));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  // 'quality' 1 means about 4.2 million raymarched pixels
+  const most=1+Math.max(0,detail)/6,top=Math.min(1,most*most*w*h/4.2e6);if(quality>top)quality=top; // no use going past this
+  const k=Math.min(most,Math.sqrt(4.2e6*quality/(w*h))),a=Math.max(1,Math.round(w*k)),b=Math.max(1,Math.round(h*k));
+  if(a!==rw||b!==rh){rw=a;rh=b;shots=0;gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,f16?gl.RGBA16F:gl.RGBA8,a,b,0,gl.RGBA,f16?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+    for(const [x,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,x,v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0)}}
+const hex=h=>[16,8,0].map(b=>((parseInt(h,16)>>b&255)/255)**2.2);
+// far air, sunlight, shadow light, glow in the hollows, four stones. Each world starts on its own set.
+const MOODS=[
+['2c1f3a','ffc27a','6a6a96','ff5a1e',['e8d2ac','a8492c','f2e2c2','4a4460']],
+['0f3a44','ffe6b4','4f8f9c','ff8a3c',['e2d6b4','2f7f80','d08a50','1f4a58']],
+['41203a','ffb870','7a5a86','ffd060',['e8b078','8a2f38','f4dcb0','5a3a5c']],
+['241f52','ffc8b4','6a6cb8','ff4f8a',['ecd8dc','7a3f86','f0a890','3f4a92']],
+['1f4058','fff0d0','6f9cc0','4fd0ff',['f2f2ee','5f8cb0','d8a878','34506e']],
+['3a2c28','ffe2b8','7c86a0','ff7a50',['f4e6d8','b86a58','dcc4a0','56687c']]
+].map(m=>[hex(m[0]),hex(m[1]),hex(m[2]),hex(m[3]),m[4].map(hex)]);
+const mixv=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+const mod=(a,n)=>((a%n)+n)%n;
+const fovNow=()=>.95+.16*smooth(.3,1.8,speed)+(calm?0:.3*(1-show)**3);
+const openNow=()=>world.look?1-smooth(-world.deep,1.5-world.deep,z-z0):1-.92*smooth(.6,2.6,z-z0);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let far=24;try{far=clamp(+localStorage.getItem('bottomless-far')||24,8,128)}catch(_){}
+let clock=0,show=0,shown=false,pending=null,wait=0,sky=null;
+function mood(){const x=Math.max(0,z-z0)/9+world.mood,i=Math.floor(x),t=smooth(.7,1,x-i),n=MOODS.length;return[MOODS[i%n],MOODS[(i+1)%n],t]}
+function draw(){resize();if(show>0)trace();
+  if(show<1||fresh)finish();fresh=false}
+let fresh=false;
+function trace(){
+  const main=mainFor(world),o=path(),n=o.Z.length,at=i=>Math.min(i,n-1),all=f=>Array.from({length:N},(_,i)=>f(i)).flat();
+  // Holding still: keep adding sub-pixel samples to the same picture until edges are clean,
+  // then stop drawing altogether.
+  const still=speed<.0015&&Math.abs(look.x)+Math.abs(look.y)+Math.abs(roll)<2e-4&&Math.abs(zv)<.004&&!auto&&!go&&show===1,max=f16?24:6;
+  if(!still)shots=0;else if(shots>=max)return;
+  const ha=(i,b)=>{let f=1,r=0;while(i){f/=b;r+=f*(i%b);i=i/b|0}return r-.5};
+  const [A,B,t]=mood(),m=[0,1,2,3].map(i=>mixv(A[i],B[i],t));
+  const rr=rotate(cross(F,U),F,bank),uu=rotate(U,F,bank);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,rw,rh);gl.useProgram(main.p);
+  const u=main.u;gl.uniform2f(u('res'),rw,rh);gl.uniformMatrix3fv(u('cam'),false,[...rr,...uu,...F]);
+  gl.uniform1f(u('fov'),fovNow());
+  gl.uniform1f(u('s0'),o.s[0]);gl.uniform1f(u('frac'),o.fr);gl.uniform1i(u('cnt'),n);
+  gl.uniformMatrix3fv(u('pose'),false,o.m.flat());gl.uniform3fv(u('Zk'),all(i=>o.Z[at(i)]));
+  gl.uniformMatrix3fv(u('rot'),false,all(i=>{const R=o.R[at(i)];return[R[0][0],R[1][0],R[2][0],R[0][1],R[1][1],R[2][1],R[0][2],R[1][2],R[2][2]]}));
+  gl.uniform3fv(u('col'),all(i=>mixv(A[4][(o.k+i)%4],B[4][(o.k+i)%4],t)));
+  gl.uniform3fv(u('fogA'),m[0]);gl.uniform3fv(u('fogB'),m[1]);gl.uniform3fv(u('shade'),m[2].map(x=>x*2.4));gl.uniform3fv(u('ember'),m[3]);
+  // the light drifts to stay loosely ahead and above, so there is always something to fall toward
+  gl.uniform3fv(u('sun'),sunDir);gl.uniform1f(u('open'),openNow());gl.uniform1f(u('far'),far);gl.uniform1f(u('lodk'),.34*2**Math.min(detail*(detail<0?.9:.5),.5));gl.uniform1i(u('steps'),Math.round(130*Math.max(1,far/16)**.4));
+  gl.uniform2f(u('jit'),shots?ha(shots,2):0,shots?ha(shots,3):0);
+  if(shots){gl.enable(gl.BLEND);gl.blendColor(0,0,0,1/(shots+1));gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)}
+  gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);shots++;fresh=true}
+// sharpen, add the bloom, and fade between bare sky and fractal
+function finish(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(post.p);
+  gl.bindTexture(gl.TEXTURE_2D,tex);gl.generateMipmap(gl.TEXTURE_2D);gl.uniform2f(post.u('res'),cv.width,cv.height);gl.uniform1f(post.u('time'),clock%1);
+  if(show<1){const [A,B,t]=mood(),rr=rotate(cross(F,U),F,bank),uu=rotate(U,F,bank),now=[mixv(A[0],B[0],t),mixv(A[1],B[1],t),[dot(sunDir,rr),dot(sunDir,uu),dot(sunDir,F)],[openNow()]];
+    // the next world's sky takes over gradually
+    sky=sky&&!(pending&&show>0)?sky.map((v,i)=>mixv(v,now[i],.09)):now;
+    gl.uniform3fv(post.u('fogA'),sky[0]);gl.uniform3fv(post.u('fogB'),sky[1]);gl.uniform3fv(post.u('sun'),norm(sky[2]));gl.uniform1f(post.u('open'),sky[3][0]);gl.uniform1f(post.u('fov'),fovNow())}
+  gl.uniform1f(post.u('show'),show*show*(3-2*show));
+  gl.drawArrays(gl.TRIANGLES,0,3)}
+let sunDir=[0,1,0];
+
+/* ---------- readout, sound, input ---------- */
+const NAMES=['','','','thousand','','','million','','','billion','','','trillion'];
+function readout(){const e=(z-z0)*Math.log10(RATIO),el=$('depth');
+  if(e<0&&e>-3)el.textContent=(10**e).toPrecision(2)+'×';else if(e>=0&&e<15){const g=Math.floor(e/3)*3,v=10**(e-g);el.textContent=(v<10?v.toFixed(1):Math.round(v))+(g?' '+NAMES[g]:'')+'×'}
+  else{el.textContent='10';const s=document.createElement('sup');s.textContent=e.toFixed(1);el.append(s,'×')}}
+let ac,wind,filt;
+$('snd').onclick=()=>{
+  try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();
+      const b=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate),d=b.getChannelData(0);let l=0;
+      for(let i=0;i<d.length;i++){l=l*.97+(Math.random()*2-1)*.03;d[i]=l*5}
+      const f=ac.sampleRate/4;for(let i=0;i<f;i++){const t=i/f;d[i]=d[i]*Math.sqrt(t)+d[d.length-f+i]*Math.sqrt(1-t)}
+      const s=ac.createBufferSource();s.buffer=b;s.loop=true;s.loopEnd=(d.length-f)/ac.sampleRate;
+      filt=ac.createBiquadFilter();filt.type='bandpass';filt.Q.value=.8;wind=ac.createGain();wind.gain.value=0;
+      s.connect(filt).connect(wind).connect(ac.destination);s.start();ac.on=false}
+    ac.on=!ac.on;ac.resume();$('snd').setAttribute('aria-pressed',ac.on)}catch(e){$('snd').hidden=true}};
+function sound(){if(!ac)return;const c=clamp(1-dist([0,0,0])/.16,0,1),t=ac.currentTime;
+  wind.gain.setTargetAtTime(ac.on&&!document.hidden?clamp(.04+speed*.6+c*.3*Math.min(1,speed*3),0,.9):0,t,.12);
+  filt.frequency.setTargetAtTime(180+speed*420+c*700,t,.1)}
+function setAuto(on){if(on===auto)return;auto=on;plan=go=null;boost=0;dive=0;look.x=look.y=0;
+  if(on)speed=Math.max(0,dot(V,F));else{horizon=U.slice();nudge=0}$('auto').setAttribute('aria-pressed',on)}
+$('auto').onclick=()=>{setAuto(!auto);hideHint();$('auto').blur()};
+const after=w=>WORLDS[(WORLDS.indexOf(w)+1)%WORLDS.length];
+function next(){pending=after(pending||world);wait=0;$('name').textContent=pending.name}
+$('shape').onclick=()=>{next();hideHint();$('shape').blur()};
+// draw distance: the slider moves in doublings, 8 to 128 times the room you are in
+function setFar(v){far=clamp(v,8,128);$('far').value=Math.log2(far);$('far').setAttribute('aria-valuetext',Math.round(far)+' of 128');shots=0;cap=1;try{localStorage.setItem('bottomless-far',far)}catch(_){}}
+$('far').value=Math.log2(far);$('far').oninput=e=>setFar(2**e.target.value);
+function setDetail(v){detail=clamp(v,-2,3);fine=fineFor(detail);$('det').value=detail;$('det').setAttribute('aria-valuetext',Math.round((detail+2)*20)+' percent');shots=0;cap=1;try{localStorage.setItem('bottomless-detail',detail)}catch(_){}}
+$('det').value=detail;$('det').oninput=e=>setDetail(+e.target.value);
+for(const id of ['far','det'])$(id).addEventListener('pointerup',()=>$(id).blur());
+const hideHint=()=>$('hint').classList.add('off');
+for(const id of ['in','out']){const b=$(id),end=()=>hold[id]=0;
+  b.addEventListener('pointerdown',e=>{try{b.setPointerCapture(e.pointerId)}catch(_){}setAuto(false);go=null;hold[id]=1;hideHint()});
+  for(const n of ['pointerup','pointercancel','lostpointercapture','blur'])b.addEventListener(n,end);
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setAuto(false);hold[id]=1}});b.addEventListener('keyup',end)}
+// a screen point as a direction in camera space: right, up, forward
+const toDir=(x,y)=>{const m=Math.min(innerHeight,innerWidth*1.35),f=fovNow();return norm([(x*2-innerWidth)/m*f,(innerHeight-y*2)/m*f,1])};
+const push=(v,x,y)=>{hideHint();go=null;setAuto(false);if(v*dive<0)dive=0;aimDir=locked||follow?[0,0,1]:toDir(x,y);dive=clamp(dive+v,-2.5,2.5)};
+const toWorld=d=>norm(add(add(mul(F,d[2]),cross(F,U),d[0]),U,d[1]));
+/* Mouse: a click captures it, and from then on it only looks. Esc lets go.
+   If the browser refuses, the view follows the cursor instead. */
+let everLocked=false,noLock=!cv.requestPointerLock,nudge=0,hintTimer=0;
+const say=(s,ms)=>{const h=$('hint');h.textContent=s;h.classList.remove('off');clearTimeout(hintTimer);hintTimer=setTimeout(hideHint,ms)};
+const lockFail=()=>{if(everLocked||noLock)return;noLock=follow=true;horizon=U.slice();say('Move the mouse to look; hold it near an edge to keep turning. W flies where you look.',7000)};
+const capture=()=>{try{const q=cv.requestPointerLock();if(q&&q.catch)q.catch(lockFail)}catch(_){lockFail()}};
+document.addEventListener('pointerlockerror',lockFail);
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;$('aim').hidden=!locked;hold.in=hold.out=0;look.x=look.y=0;nudge=0;
+  if(locked){everLocked=true;go=null;horizon=U.slice();cv.focus();say('W or left button: fly. S or right button: back out. Shift: faster. N: next fractal. T: autopilot. [ and ]: distance. - and +: detail. Esc: free the mouse.',7000)}});
+document.addEventListener('mousemove',e=>{
+  if(follow){const q=v=>Math.sign(v)*clamp((Math.abs(v)-.7)/.3,0,1);edge=e.target===cv?[q(e.clientX/innerWidth*2-1),q(e.clientY/innerHeight*2-1)]:[0,0]}
+  if(!locked&&!(follow&&e.target===cv))return;const dx=clamp(e.movementX,-300,300),dy=clamp(e.movementY,-300,300);
+  if(auto){nudge+=Math.abs(dx)+Math.abs(dy);if(nudge<40)return;setAuto(false)}
+  look.x-=dx*.0022;look.y-=dy*.0022});
+document.documentElement.addEventListener('mouseleave',()=>edge=[0,0]);
+document.addEventListener('mousedown',e=>{if(!locked&&!(follow&&e.target===cv))return;e.preventDefault();if(e.button===0)hold.in=1;if(e.button===2)hold.out=1;if(e.button!==1)setAuto(false)});
+document.addEventListener('mouseup',e=>{if(!locked&&!follow)return;if(e.button===0)hold.in=0;if(e.button===2)hold.out=0});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+const pts=new Map();let pinch=0,press=null;
+cv.addEventListener('pointerdown',e=>{if(e.button||locked||follow&&e.pointerType==='mouse')return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;setAuto(false);hideHint();go=null;look.x=look.y=0;
+  press=pts.size===1?{t:performance.now(),x:e.clientX,y:e.clientY,d:toWorld(toDir(e.clientX,e.clientY)),moved:false}:null;
+  if(press&&e.pointerType!=='mouse')pick(press.d)});
+cv.addEventListener('pointermove',e=>{const o=pts.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>9)press.moved=true;
+  const k=1.9/Math.min(innerHeight,innerWidth*1.35);
+  if(go&&!go.p&&pts.size===1){ // one finger: slide the heading, up to 75 degrees off the view
+    const d=rotate(rotate(go.d,U,-dx*k*1.6),cross(F,U),-dy*k*1.6),a=turnTo(F,d,1.3);go.d=a?norm(rotate(F,a[0],a[1])):d;return}
+  // mouse, or two fingers: grab the scene
+  look.x+=dx*k/pts.size;look.y+=dy*k/pts.size;
+  if(pts.size===2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinch&&d)push(Math.log(d/pinch)*3,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch=d}});
+const up=e=>{if(!pts.delete(e.pointerId))return;pinch=0;go=null;
+  // a quick tap or click: fly to that exact spot and stop
+  if(e.type==='pointerup'&&press&&!press.moved&&performance.now()-press.t<260){if(e.pointerType==='mouse'&&!noLock)capture();else pick(press.d,true)}press=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+function ring(){const el=$('ring');el.classList.toggle('on',!!go);if(!go)return;
+  const z=dot(go.d,F),m=Math.min(innerHeight,innerWidth*1.35)/fovNow()/2;if(z<.1)return;
+  el.style.transform=`translate(${innerWidth/2+dot(go.d,cross(F,U))/z*m}px,${innerHeight/2-dot(go.d,U)/z*m}px)`}
+cv.addEventListener('wheel',e=>{e.preventDefault();push(-clamp(e.deltaY*(e.deltaMode?30:1)*(e.ctrlKey?6:1),-120,120)*.01,e.clientX,e.clientY)},{passive:false});
+const FLY=new Set([' ','c','w','a','s','d','q','e','r','f','arrowleft','arrowright','arrowup','arrowdown']);
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(e.target.tagName==='BUTTON'&&(k===' '||k==='enter'))return;
+  if(e.target.tagName==='INPUT'&&k.startsWith('arrow'))return;
+  if(k==='['||k===']'){setFar(far*(k===']'?1.15:1/1.15));say('Distance '+Math.round(far)+' of 128',1200);return}
+  if(k==='-'||k==='='||k==='+'){setDetail(detail+(k==='-'?-.25:.25));say('Detail '+Math.round((detail+2)*20)+'%',1200);return}
+  if(k==='t'&&!e.repeat){setAuto(!auto);hideHint();return}
+  if(k==='n'&&!e.repeat)next();
+  if(FLY.has(k)){e.preventDefault();setAuto(false);go=null;if(!locked)hideHint()}keys[k]=true});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;hold.in=hold.out=0});
+
+/* ---------- loop ---------- */
+let last=0,ema=16,tick=0;
+function advance(dt){const gas=1+speed,n=Math.ceil(dt*gas/.012);for(let i=0;i<n;i++)step(dt/n);
+  const want=norm(add(add(F,U,.6),cross(F,U),.55));sunDir=norm(add(sunDir,want,1-Math.exp(-dt*.7)))}
+/* Sharpness: a new world is timed while still hidden, so it appears at a resolution this
+   device can hold. After that it only creeps, and does not climb back to where it stuttered. */
+let cap=1,saved={};try{saved=JSON.parse(localStorage.getItem('bottomless-q'))||{}}catch(_){}
+const keep=()=>{saved[world.name]=+quality.toFixed(3);try{localStorage.setItem('bottomless-q',JSON.stringify(saved))}catch(_){}};
+function tune(){const px=new Uint8Array(4),go=()=>{shots=0;resize();trace();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.finish();
+    if(f16)gl.readPixels(0,0,1,1,gl.RGBA,gl.HALF_FLOAT,new Uint16Array(4));else gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
+  const s=+saved[world.name];cap=1;quality=s?clamp(s,.14,1):.14;go(); // the first draw also finishes the driver's own set-up
+  if(!s){const t=performance.now();go();quality=clamp(.14*8/Math.max(1,performance.now()-t),.14,1);keep()}
+  ema=16;tick=0;last=0}
+// fade the old world into its sky, wait there if need be, fade the new one in
+function stage(dt){
+  if(pending&&show>0)show=Math.max(0,show-dt/.35);
+  else if(!ready(pending||world)){wait+=dt;if(wait>.8){$('load').textContent='Building '+(pending||world).name;$('load').classList.add('on')}}
+  else if(pending||!shown){if(pending)enter(pending);pending=null;shown=true;wait=0;$('load').classList.remove('on');tune()}
+  else if(show<1)show=Math.min(1,show+dt/1.1);
+  else if(bg&&(wait+=dt)>1){const n=after(world);if(!mains.has(n))mainFor(n);else ready(n)}} // get the next one ready early
+function frame(now){requestAnimationFrame(frame);
+  const raw=last?now-last:16;last=now;if(document.hidden||gl.isContextLost())return;
+  const dt=Math.min(Math.max(raw,0),50)/1000;clock+=dt;stage(dt);
+  if(show>0)advance(dt*(calm&&auto?.45:1));
+  if(raw<250&&show===1){ema+=(raw-ema)*.06;
+    if(++tick%40===0){const q=quality;cap=Math.min(1,cap*1.004);
+      if(ema>21){cap=quality*.92;quality=Math.max(Math.min(.14,quality),quality*.8)}else if(ema<17.5&&quality<cap)quality=Math.min(cap,quality*1.06);
+      if(q!==quality)keep()}}
+  draw();ring();sound();if(tick%4===0)readout()}
+enter(world);$('name').textContent=world.name;
+if(gl){setup();cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',setup);
+  requestAnimationFrame(frame)}else $('fail').hidden=false;
+</script></body></html>
