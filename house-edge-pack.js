@@ -140,7 +140,7 @@ function pileCards(put, dt) {
         s.glow *= Math.exp(-dt * 3.4); const near = (pile.done || s === topOne) && !q && Math.abs(hover[0] - s.x) < s.h * 0.4 && Math.abs(hover[1] - s.y) < s.h * 0.55, sway = calm.matches || !(pile.done || s === topOne) ? 0 : Math.sin(now * 1.4 + i * 1.7) * 0.09, tense = !s.up && s === topOne && !calm.matches ? s.card.finish * (0.004 + s.face * 0.03) : 0;
         s.a += ((mine ? clamp(s.vx / 1100, -0.75, 0.75) : near ? (hover[0] - s.x) / s.h * 1.1 : sway) - s.a) * k; s.b += ((mine ? clamp(s.vy / 1100, -0.6, 0.6) + q.gy * 0.3 : near ? (hover[1] - s.y) / s.h * 0.8 : sway * 0.6) - s.b) * k;
         const lean = pile.done || i < pile.at ? 0 : s === topOne ? (mine ? clamp(s.vx / 4000, -0.25, 0.25) * -(q.gy * 2 || 0.3) : 0) : s.lean, z = Math.sin(clamp(s.face, 0, 1) * Math.PI) * (s === topOne ? 130 : 0) + (mine ? 40 : 0);
-        draws.push([i < pile.at || pile.done ? i : 20 - i, () => put(s.x + rand(-1, 1) * tense * 60, s.y + rand(-1, 1) * tense * 60, z, { q: qm(qz(lean + s.off), qm(qy(-(1 - s.face) * Math.PI * (s.way || 1) + s.a), qx(s.b))), h: s.h, cell: s.card.kind, finish: s.card.finish, glow: s.glow + (i > pile.at && !pile.done ? -0.1 * Math.min(2, i - pile.at) : 0) })]);
+        draws.push([i < pile.at || pile.done ? i : 20 - i, () => put(s.x + rand(-1, 1) * tense * 60, s.y + rand(-1, 1) * tense * 60, z, { q: qm(qz(lean + s.off), qm(qy(-(1 - s.face) * Math.PI * (s.way || 1) + s.a), qx(s.b))), h: s.h, cell: s.card.kind, finish: s.card.finish, glow: s.glow + (near ? LIFT9 : 0) + (i > pile.at && !pile.done ? -0.1 * Math.min(2, i - pile.at) : 0) })]);
     });
     draws.sort((a, b) => a[0] - b[0]).forEach(d => d[1]());
 }

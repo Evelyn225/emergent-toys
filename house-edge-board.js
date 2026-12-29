@@ -19,7 +19,7 @@ function boardCards(put, dt) {
     board.items.forEach((it, i) => {
         const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0;
         if (it.in > 0) { const was = it.in; it.in -= dt; turn = clamp(it.in / 0.35, 0, 1) * Math.PI; if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); } }
-        put(x, y - (board.on === i ? h * 0.04 : 0), near || board.on === i ? 30 : 0, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h, cell: it.cell, finish: it.finish || 0, glow: it.lock ? -0.32 : 0 });
+        put(x, y - (board.on === i ? h * 0.04 : 0), near || board.on === i ? 30 : 0, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h, cell: it.cell, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : 0) });
     });
 }
 function boardOver() {
