@@ -144,7 +144,7 @@ function denPlan() {
 const running = () => g.wave > 0;
 let denFoot = 1e9;       // where the buttons start, when there are two rows of them
 function denSpots() {
-    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Dares ' + book.dares.length + '/' + H.DARES.length, hot: n > 0, act: () => openDares(back) });
+    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Challenges', hot: n > 0, act: () => openDares(back) });
     if (book.runs) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
     if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) });
     list.push({ ...px('binder'), id: 'binder', text: 'Binder ' + H.found(book) + '/' + H.POCKETS(), act: () => openBinder(back) });
@@ -177,7 +177,7 @@ function denOver() {
 }
 
 // ---------- who runs the store
-let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead' }, paying = [], gaze = null;
+let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead', flip: false }, paying = [], gaze = null;
 const QUIPS = ['No refunds.', 'Chips only. No credit.', 'I am not a rat.', "Keep it down. Mom's asleep.", 'You break it, you buy it.', 'Nice hat. Want another?'];
 let quipAt = Math.floor(Math.random() * QUIPS.length); const quip = () => QUIPS[quipAt++ % QUIPS.length];
 // The picture is 104 across and 104 down, and row 90 of it is the edge of the shelf: the arms lie over that, and the rest is behind it.
@@ -189,7 +189,7 @@ for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { gaze 
 // What they look at: the pointer, or on a phone the thing you tapped. Across and down, from -1 to 1.
 function watching(z) {
     const at = picked >= 0 && !matchMedia('(hover: hover)').matches ? shelfAt(picked) : gaze; if (!at) return [0.1, 0.35];
-    return [clamp((at[0] - z.x - 6 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
+    return [clamp((at[0] - z.x - 3 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
 }
 // A head turned a little further than it was drawn. What is closest to you, the snout above all, moves furthest, and the ears hardly at all.
 // How far each point goes is worked out once for each way of facing, and each head is read from the picture once, so a new turn is only looking things up.
@@ -204,19 +204,22 @@ function bendOf(side) {
 function readHeads(art) {
     if (bentFrom === art) return; bentFrom = art; bent.clear(); bentTo = ''; bentOn = document.createElement('canvas'); bentOn.width = KEEP; bentOn.height = CHIN9; const c = document.createElement('canvas'); c.width = art.width; c.height = CHIN9; const d = c.getContext('2d', { willReadFrequently: true }); d.drawImage(art, 0, 0); headsAt = new Uint32Array(d.getImageData(0, 0, c.width, CHIN9).data.buffer);
 }
-function bentHead(name, yaw, pitch) {
+// The heads that face you were drawn with the snout a little to the right of the middle, FRONT is how far they turn to undo that, and flip is
+// the same head the other way round, for looking left.
+const FRONT = 0.85, MIDDLE = 100;
+function bentHead(name, yaw, pitch, flip = false) {
     const art = shot('keeper'); if (!art) return null;
-    readHeads(art); yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6; const key = name + yaw + '/' + pitch; if (key === bentTo) return bentOn; let out = bent.get(key); const c = bentOn.getContext('2d', { willReadFrequently: true });
+    readHeads(art); yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6; const key = name + yaw + '/' + pitch + flip; if (key === bentTo) return bentOn; let out = bent.get(key); const c = bentOn.getContext('2d', { willReadFrequently: true });
     if (!out) {
         bent.set(key, out = c.createImageData(KEEP, CHIN9)); const to = new Uint32Array(out.data.buffer), [across, down] = bendOf(name === 'left' ? -1 : name === 'right' ? 1 : 0), wide = art.width, from = HEADS[name] * KEEP;
-        for (let y = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; for (let i = 0; i < 4; i++) { const at = (b < 0 ? 0 : b > CHIN9 - 1 ? CHIN9 - 1 : b + 0.5 | 0) * KEEP + (a < 0 ? 0 : a > KEEP - 1 ? KEEP - 1 : a + 0.5 | 0); a = x - yaw * across[at]; b = y - pitch * down[at]; } a = Math.round(a); b = Math.round(b); if (a >= 0 && b >= 0 && a < KEEP && b < CHIN9) to[y * KEEP + x] = headsAt[b * wide + from + a]; }
+        for (let y = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; const put = flip ? MIDDLE - x : x; for (let i = 0; i < 4; i++) { const at = (b < 0 ? 0 : b > CHIN9 - 1 ? CHIN9 - 1 : b + 0.5 | 0) * KEEP + (a < 0 ? 0 : a > KEEP - 1 ? KEEP - 1 : a + 0.5 | 0); a = x - yaw * across[at]; b = y - pitch * down[at]; } a = Math.round(a); b = Math.round(b); if (put >= 0 && a >= 0 && b >= 0 && a < KEEP && b < CHIN9) to[y * KEEP + put] = headsAt[b * wide + from + a]; }
     } c.putImageData(out, 0, 0); bentTo = key; return bentOn;
 }
 function keeperFace(dt, z) {
     const k = keeper, [x, y] = watching(z), e = 1 - Math.exp(-dt * 11); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (x - k.look[0]) * e; k.look[1] += (y - k.look[1]) * e;
     // It takes a bit more to turn all the way round than to stay there, or they would flicker between the two.
     const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.56 : 0.48; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (1 - Math.abs(u)) * 1.7 * -Math.sign(u), v];
-    return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', u / 0.56, v];
+    if (Math.abs(u) > 0.04) k.flip = u < 0; return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', Math.abs(u) / 0.56 * (1 + FRONT) - FRONT, v, k.flip];
 }
 function keeperOver(dt) {
     const z = keeperAt(), art = shot('keeper'), was = o2.imageSmoothingEnabled, face = keeperFace(Math.min(dt, 0.05), z), x = Math.round(z.x - 47 * z.k), top = z.y - SILL * z.k; o2.imageSmoothingEnabled = false; o2.globalAlpha = 1;

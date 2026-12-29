@@ -39,14 +39,14 @@ const musicNow = () => quiet || muted ? 0 : dials.music;
 const keepDials = () => store(() => { localStorage.setItem('house-edge-dials', JSON.stringify(dials)); localStorage.setItem('house-edge-mute', muted ? '1' : '0'); localStorage.setItem('house-edge-music', quiet ? '0' : '1'); });
 function setMusic(v) { v = clamp(Math.round(v * 20) / 20, 0, 1); quiet = v === 0; if (v) { dials.music = v; if (muted) { muted = false; dials.sound ||= 1; } } wake(); setMute(); keepDials(); wakeMusic(); showDials(); }
 function setSound(v) { v = clamp(Math.round(v * 20) / 20, 0, 1); dials.sound = v; if (v && muted) muted = false; wake(); setMute(); keepDials(); showDials(); }
-function nextSong() { station = (station + 1) % STATIONS.length; keep(b => { b.station = station; }); if (!musicNow()) setMusic(dials.music || 0.7); toy9.song = 2.6; showDials(); }
+function nextSong() { station = (station + 1) % SONGS.length; if (!musicNow()) setMusic(dials.music || 0.7); toy9.song = 2.6; showDials(); }
 const setDark = on => { keep(b => { b.dark = on; }); click(1.2, 0.8); tone(on ? 300 : 500, on ? 180 : 700, 0.07, 0.2, 'square'); buzz([18, 10, 8]); showDials(); };
 
 // ---------- the plain panel
 const percent = v => Math.round(v * 100) + '%', ON = v => v ? 'on' : 'off';
 function showDials() {
     $('vol-music').value = musicNow() * 100; $('vol-sound').value = (muted ? 0 : dials.sound) * 100; $('at-music').textContent = percent(musicNow()); $('at-sound').textContent = percent(muted ? 0 : dials.sound);
-    $('set-song').textContent = 'Song: ' + STATIONS[station][1]; $('set-lamp').textContent = 'Lamp: ' + ON(!book.dark); $('set-buzz').textContent = 'Vibration: ' + ON(dials.buzz); $('set-shake').textContent = 'Screen shake: ' + ON(dials.shake);
+    $('set-song').textContent = 'Song: ' + SONGS[songNow()].name; $('set-song').disabled = !inMenus(); $('set-lamp').textContent = 'Lamp: ' + ON(!book.dark); $('set-buzz').textContent = 'Vibration: ' + ON(dials.buzz); $('set-shake').textContent = 'Screen shake: ' + ON(dials.shake);
 }
 function openDials() { if ($('settings').open) return; wake(); showDials(); $('settings').showModal(); click(1, 0.75); buzz(8); }
 $('mute').addEventListener('click', openDials); $('dials').addEventListener('click', openDials);
@@ -185,5 +185,5 @@ function nightOver() {
 }
 function propWords() {
     const say2 = (id, text, a, more) => { const b = propBox(id); if (!b) return; const z = HH < 480 ? 14 : W < 700 ? 15 : 19; o2.globalAlpha = Math.min(1, a * 3); o2.font = z + 'px House, Georgia'; const half = o2.measureText(text).width / 2 + 14; label(text, clamp(b.x + b.w / 2, half, W - half), Math.max(b.y - z * 0.4, 70), z, 'gold', more); o2.globalAlpha = 1; };
-    if (toy9.show > 0) say2('radio', musicNow() ? 'Music ' + percent(musicNow()) : 'Music off', toy9.show); if (toy9.song > 0) say2('juke', STATIONS[station][1], toy9.song);
+    if (toy9.show > 0) say2('radio', musicNow() ? 'Music ' + percent(musicNow()) : 'Music off', toy9.show); if (toy9.song > 0) say2('juke', SONGS[station].name, toy9.song);
 }
