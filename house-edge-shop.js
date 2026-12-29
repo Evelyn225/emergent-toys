@@ -21,7 +21,7 @@ function shop(note) {
     if (!g.shelf.length) return breather(note);
     mode = 'shop'; camp = false; landing = chosen = null; pour = []; held = null; shown = []; pack = null; combo = 0; picked = -1; hover = [-999, -999]; $('stage').setAttribute('aria-label', 'The store');
     const pick = g.picking(); if (pick) soldAt = { 0: { in: 0.25 }, 1: { in: 0.33 }, 2: { in: 0.41 } };
-    say(pick ? 'Wave ' + g.wave + ' cleared' : 'The store', typeof note === 'string' ? note : pick ? 'Pick one to keep. It is free.' : 'Tap something to see what it does.'); fitShop();
+    say(pick ? 'Wave ' + g.wave + ' cleared' : 'The store', typeof note === 'string' ? note : pick ? 'Pick one to keep. It is free.' : quip()); if (!pick) keeper.talk = 0.9; fitShop();
 }
 const keepRun = () => store(() => localStorage.setItem(RUN, g.save())), dropRun = () => store(() => localStorage.removeItem(RUN));
 function fitShop() { shopButtons(); if (picked < 0) shelfBot = $('do').offsetHeight + (HH < 480 ? 8 : 18) + (g.picking() && HH >= 480 ? 70 : 0); layShop(); }
@@ -40,9 +40,9 @@ function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i
 function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.06 * i + 0.25 }; say('New stock', 'Tap one to see what it does.'); fitShop(); }
 function purchase(i) {
     const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
-    const [x, y, h] = shelfAt(i), got = g.take(it); if (!got) return; keepRun();
+    const [x, y, h] = shelfAt(i), cost = g.cost(it), got = g.take(it); if (!got) return; keepRun();
     if (it.free) return took(it, got, x, y, h);
-    clay(5); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
+    pay(cost); clay(5); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
     if (it.what === 'pack') return showPack(got, it.id);
     if (it.what === 'charm') flying.push({ cell: charmCell(it.id), id: it.id, x, y, h, t: 0 }); else if (it.what === 'heart') happen({ what: 'heal' }); else { keep(b => H.collect(b, got)); flying.push({ cell: it.card.kind, finish: it.card.finish, x, y, h, t: 0 }); }
     picked = -1; say(nameOf(it), it.what === 'charm' ? 'Yours for the rest of the run.' : it.what === 'card' ? 'It is in your deck.' : 'You have ' + g.hearts + ' hearts.'); layShop(); shopButtons();
@@ -65,18 +65,19 @@ function flyBy(put, dt) {
     for (const f of flying) { f.t += dt; const a = clamp(f.t / 0.55, 0, 1), e = a * a * (3 - 2 * a), [tx, ty] = f.id ? charmSpot(g.charms.indexOf(f.id)) : [W / 2, HH + 40]; put(mix(f.x, tx, e), mix(f.y, ty, e) - Math.sin(a * Math.PI) * 60, 80, { q: qy(a * Math.PI * 4), h: mix(f.h, 34, e), cell: f.cell, finish: f.finish }); if (a >= 1 && f.id) { charmGlow[f.id] = 1; tone(1050, 2100, 0.2, 0.15, 'triangle'); } }
     flying = flying.filter(f => f.t < 0.55);
 }
-function shopOver() {
+function shopOver(real) {
+    if (!g.picking()) keeperOver(real);
     g.shelf.forEach((it, i) => { if (it.what !== 'card' || it.sold || soldAt[i] || picked === i) return; const have = new Set(g.deck.map(c => c.kind)); if (it.card.finish < 4 && g.alike(it.card).length > 1) { const [x, y, h] = shelfAt(i); tag('Makes 3', x + h * 0.14, y - h * 0.54, clamp(h * 0.1, 15, 22), 'mint'); } else if (H.partners(it.card.kind).some(k => have.has(k))) { const [x, y, h] = shelfAt(i); tag('Combo', x + h * 0.18, y - h * 0.54, clamp(h * 0.1, 15, 22), 'sky'); } });
     storeTrack(); if (g.picking()) { g.shelf.forEach((it, i) => { if (it.what !== 'chips') return; const [x, y, h] = shelfAt(i), z = h * 0.16; label('+' + it.n, x, y - h * 0.26, Math.max(18, z), 'gold', { chip: 'chip' }); }); return; }
     g.shelf.forEach((it, i) => {
         const [x, y, h] = shelfAt(i), z = clamp(h * 0.12, 18, 24), py = y + h * 0.5 + z * 0.66; o2.globalAlpha = 1;
-        if (it.sold) { plank(o2, x - h * 0.34, y - h * 0.47, h * 0.68, h * 0.94, 'well', 1); o2.fillStyle = '#4f8a68'; o2.textAlign = 'center'; o2.font = z + 'px House, Georgia'; o2.fillText('Sold', x, y + z * 0.3); return; }
-        const plain = it.what === 'heart' && g.hearts >= g.most, can = g.canBuy(it); label(plain ? 'Full' : String(g.cost(it)), x, py, z, can ? 'dark' : 'off', { chip: plain ? '' : can ? 'chip' : 'dull', tone: can ? '#ffce54' : '#a99bb0' });
+        if (it.sold) { plank(o2, x - h * 0.34, y - h * 0.47, h * 0.68, h * 0.94, 'well', 1); o2.fillStyle = '#a39c78'; o2.textAlign = 'center'; o2.font = z + 'px House, Georgia'; o2.fillText('Sold', x, y + z * 0.3); return; }
+        const plain = it.what === 'heart' && g.hearts >= g.most, can = g.canBuy(it); label(plain ? 'Full' : String(g.cost(it)), x, py, z, can ? 'dark' : 'off', { chip: plain ? '' : can ? 'chip' : 'dull', tone: can ? '#ffce54' : '#b0a894' });
     });
 }
 // How long until the store opens: a chip for every wave still to go.
 function storeTrack() {
-    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? 74 : Math.max(underSign() - 34, $('say').getBoundingClientRect().bottom + 18) : HH * 0.38, text = storeText(); o2.save(); o2.globalAlpha = 1; o2.font = '18px House, Georgia'; const w = o2.measureText(text).width, wide = w + total * 22 + 6; let x = W / 2 - wide / 2;
+    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? Math.max(74, $('say').getBoundingClientRect().bottom + 17) : Math.max(underSign() - 34, $('say').getBoundingClientRect().bottom + 18) : HH * 0.38, text = storeText(); o2.save(); o2.globalAlpha = 1; o2.font = '18px House, Georgia'; const w = o2.measureText(text).width, wide = w + total * 22 + 6; let x = W / 2 - wide / 2;
     for (let i = 0; i < total; i++) { stamp(i < total - n ? 'chip' : 'dull', x + r, y, 18); x += 22; } o2.textAlign = 'left'; inked(text, x + 6, y + 6, '#ffe08a'); o2.restore();
 }
 
@@ -86,7 +87,7 @@ const charmLine = () => mode === 'shop' && HH >= 480 && W < 700;
 const charmSpot = i => { if (charmLine()) return [W / 2 + 46 + (i - (g.slots - 1) / 2) * 38, HH - shelfBot - 12]; const per = Math.max(6, Math.floor((Math.min(W, 520) - 90) / 34)); return HH < 480 ? [26 + Math.floor(i / 7) * 34, 70 + i % 7 * 34] : [26 + i % per * 34, 80 + Math.floor(i / per) * 34]; };
 function charmSockets() {
     const full = g.charms.length >= g.slots, line = charmLine(), low = HH < 480; o2.save(); o2.globalAlpha = 1;
-    for (let i = g.charms.length; i < g.slots; i++) { const [x, y] = charmSpot(i); o2.beginPath(); o2.arc(x, y, 14, 0, 7); o2.fillStyle = '#0a1f1a88'; o2.fill(); o2.setLineDash([5, 4]); o2.lineWidth = 2; o2.strokeStyle = '#8fc7a4'; o2.stroke(); }
+    for (let i = g.charms.length; i < g.slots; i++) { const [x, y] = charmSpot(i); o2.beginPath(); o2.arc(x, y, 14, 0, 7); o2.fillStyle = '#0c0604a0'; o2.fill(); o2.setLineDash([5, 4]); o2.lineWidth = 2; o2.strokeStyle = '#b8a888'; o2.stroke(); }
     o2.setLineDash([]); o2.font = '18px House, Georgia'; const [x, y] = charmSpot(line ? 0 : g.slots - 1), text = low ? g.charms.length + '/' + g.slots : 'Charms ' + g.charms.length + '/' + g.slots, tone = full ? '#ffb09a' : '#ffe08a'; o2.textAlign = line ? 'right' : low ? 'center' : 'left'; inked(text, line ? x - 24 : low ? x : x + 24, low ? y + 36 : y + 6, tone); o2.restore();
 }
 function charmRow(dt) {

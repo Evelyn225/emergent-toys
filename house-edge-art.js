@@ -120,13 +120,13 @@ const SCENES = (() => {
 // Paints one picture and hands back its pixels, and which of them are subject.
 function paint([behind, subject, shine], w = 90, h = 88, seed = 7, grain = 1) {
     bits2.seed = seed; const layer = f => { const k = document.createElement('canvas'); k.width = w; k.height = h; const c = k.getContext('2d', { willReadFrequently: true }); if (f) f(c); return c.getImageData(0, 0, w, h).data; };
-    const a = layer(behind), b = layer(subject), t = layer(shine), out = new Uint8ClampedArray(w * h * 4), kind = new Uint8Array(w * h);
+    const real = subject && subject.solid, a = layer(behind), b = layer(subject), t = layer(shine), out = new Uint8ClampedArray(w * h * 4), kind = new Uint8Array(w * h);
     const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && b[(y * w + x) * 4 + 3] > 120;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         // One shade for the whole pixel, so the colours stay clean, and hardly any dither on the subject.
         const i = y * w + x, o = i * 4, d = DITHER[(y % 4) * 4 + x % 4]; let from = a, steps = 14, wide = 0.9, dark = 1 - 0.42 * Math.min(1, ((x / w - 0.5) ** 2 + (y / h - 0.5) ** 2) * 2.2);
-        if (t[o + 3] > 120) { from = t; wide = 0; dark = 1; kind[i] = 1; } else if (on(x, y)) { from = b; steps = 13; wide = 0.3; dark = 1; kind[i] = 1; } else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { out.set([14, 7, 18, 255], o); kind[i] = 1; continue; }
-        const l = Math.max(1, from[o], from[o + 1], from[o + 2]) * dark, k = wide ? Math.max(0.4, Math.round(l / 255 * steps + d * wide * grain)) / steps * 255 / l * dark : 1; for (let n = 0; n < 3; n++) out[o + n] = from[o + n] * k; out[o + 3] = 255;
+        if (t[o + 3] > 120) { from = t; wide = 0; dark = 1; kind[i] = 1; } else if (on(x, y)) { from = b; steps = real ? 30 : 13; wide = real ? 0 : 0.3; dark = 1; kind[i] = 1; } else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { kind[i] = 1; if (real) dark *= 0.45; else { out.set([14, 7, 18, 255], o); continue; } }
+        if (real && from === b) { for (let n = 0; n < 3; n++) out[o + n] = Math.round(b[o + n] / 8.5) * 8.5; out[o + 3] = 255; continue; } const l = Math.max(1, from[o], from[o + 1], from[o + 2]) * dark, k = wide ? Math.max(0.4, Math.round(l / 255 * steps + d * wide * grain)) / steps * 255 / l * dark : 1; for (let n = 0; n < 3; n++) out[o + n] = from[o + n] * k; out[o + 3] = 255;
     }
     return { out, kind, w, h };
 }
@@ -143,7 +143,7 @@ function drawArt() {
     // The mask is red for the frame, green for the background and blue for the subject. The foils are painted by it.
     const place = (s, i, p, x, y) => { const k = new ImageData(p.w, p.h), q = new ImageData(p.w, p.h); k.data.set(p.out); p.kind.forEach((v, n) => q.data.set(v ? [0, 0, 255, 255] : [0, 255, 0, 255], n * 4)); s.putImageData(k, x, y); m.putImageData(q, i % COLS * PW + x, Math.floor(i / COLS) * PH + y); };
     const write = (t, y, size, tone, room = CW - 40) => { c.textAlign = 'center'; c.font = size + 'px HouseBig, Georgia'; const w = Math.min(1, room / c.measureText(t).width); c.save(); c.translate(CW / 2, y); c.scale(w, 1); c.fillStyle = '#0009'; c.fillText(t, 0, 4); c.fillStyle = tone; c.fillText(t, 0, 0); c.restore(); };
-    H.KINDS.forEach((k, i) => cell(i, () => { small(s => { frameOf(s, RIM[i]); place(s, i, paint(SCENES[i], 90, 88, 11 + i * 97), ART[0], ART[1]); }); write(k.name[0] + k.name.slice(1).toLowerCase(), 71, 72, '#fff6e2'); write(k.tag[0] + k.tag.slice(1).toLowerCase(), 515, 52, RIM[i]); }));
+    H.KINDS.forEach((k, i) => cell(i, () => { small(s => { frameOf(s, RIM[i]); place(s, i, paint(sceneOf(i), 90, 88, 11 + i * 97), ART[0], ART[1]); }); write(k.name[0] + k.name.slice(1).toLowerCase(), 71, 72, '#fff6e2'); write(k.tag[0] + k.tag.slice(1).toLowerCase(), 515, 52, RIM[i]); }));
     H.BACKS.forEach((_, n) => cell(BACK + n, () => small(s => {
         if (n && BACK_ART[n]) { const [rim, ...art] = BACK_ART[n]; frameOf(s, rim); place(s, BACK + n, paint(art, 90, 129, 5 + n), 5, 5); return; }
         frameOf(s, '#e9b949'); const p = paint([b => { b.fillStyle = '#5c0f24'; b.fillRect(0, 0, 90, 129); bits2.seed = 3; for (let y = -1; y < 12; y++) for (let x = -1; x < 9; x++) bits2.poly(b, (x + y) % 2 ? '#7d1830' : '#430a1b', x * 12 + 6, y * 12, x * 12 + 12, y * 12 + 6, x * 12 + 6, y * 12 + 12, x * 12, y * 12 + 6); const f = b.createRadialGradient(45, 64, 4, 45, 64, 60); f.addColorStop(0, '#ff9a4a88'); f.addColorStop(1, '#ff9a4a00'); b.fillStyle = f; b.fillRect(0, 0, 90, 129); b.strokeStyle = '#e9b949'; b.lineWidth = 1; b.strokeRect(4.5, 4.5, 81, 120); },
@@ -151,7 +151,7 @@ function drawArt() {
     })));
     cell(PACK, () => {
         small(s => { const p = paint([b => { const f = b.createLinearGradient(0, 0, 100, 139); [['0', '#2c0f5c'], ['0.3', '#a3195c'], ['0.62', '#ff6a2c'], ['1', '#5b1a8b']].forEach(([k, t]) => f.addColorStop(+k, t)); b.fillStyle = f; b.fillRect(0, 0, 100, 139); b.save(); b.translate(5, 26); bits2.rays(b, 45, 40, 18, '#ffe27a3a'); b.restore(); const g2 = b.createRadialGradient(50, 64, 4, 50, 64, 52); g2.addColorStop(0, '#ffe98a'); g2.addColorStop(1, '#ffe98a00'); b.fillStyle = g2; b.fillRect(0, 0, 100, 139); },
-            b => { for (const [x, y, r2, t] of [[23, 57, -0.5, '#23b873'], [77, 57, 0.5, '#2f6fd6'], [35, 45, -0.2, '#d8273a'], [65, 45, 0.2, '#a678ff']]) bits2.card(b, x, y, 40, r2, t); bits2.die(b, 50, 67, 42, { r: -0.07 }); },
+            solid('pk0', b => { for (const [x, y, r2, t] of [[23, 57, -0.5, '#23b873'], [77, 57, 0.5, '#2f6fd6'], [35, 45, -0.2, '#d8273a'], [65, 45, 0.2, '#a678ff']]) bits2.card(b, x, y, 40, r2, t); bits2.die(b, 50, 67, 42, { r: -0.07 }); }),
             b => { for (const [x, y, k] of [[16, 34, 6], [84, 38, 5], [80, 84, 6], [19, 86, 4]]) bits2.star(b, x, y, k, 1.1, 4, '#fff'); }], PW, PH, 21); place(s, PACK, p, 0, 0);
             for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
         for (const [t, y, z] of [['House Edge', 452, 92]]) { c.textAlign = 'center'; c.font = z + 'px HouseBig, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(t, 200, y, 370); c.fillStyle = '#fff3d6'; c.fillText(t, 200, y, 370); } c.font = '38px HouseBig, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText('5 cards, 1 shiny', 200, 502);

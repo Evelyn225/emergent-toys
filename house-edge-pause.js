@@ -17,14 +17,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && g &
 // The run stays in g exactly as it was, dice and all, while you look round.
 function lobby(title = 'House Edge') {
     if (mode !== 'lobby') { held = melt = pack = null; flying = []; landing = null; shown = []; pour = []; } mode = 'lobby'; breath = 0; zoom = null; hover = [-999, -999]; $('pockets').replaceChildren(); $('stage').setAttribute('aria-label', 'The lobby'); endScreen();
-    say(title, (g.daily ? 'Your daily run is waiting: ' : 'Your run is waiting: ') + wherever().toLowerCase() + '.');
-    buttons(['Carry on', carryOn, 'big'], binderButton(() => lobby()), ...(taught() ? [daresButton(() => lobby()), roomButton(() => lobby()), treeButton(() => lobby())] : []), ['End run', giveUp]);
+    if (!running()) { const fresh = latestButton(); say(title, fresh.length ? 'There is something new down here.' : 'Tap anything in the room, or sit down and play.'); buttons(...fresh, ['Play', () => begin(), 'big']); layDen(); return; }
+    say(title, (g.daily ? 'Your daily run is waiting: ' : 'Your run is waiting: ') + wherever().toLowerCase() + '.'); buttons(['End run', giveUp], ['Carry on', carryOn, 'big']); layDen();
 }
+// The same room with no run going on.
+function basement() { newRun(); size(); lobby(); }
 function carryOn() {
     $('pockets').replaceChildren(); $('stage').setAttribute('aria-label', 'A fight'); if (!g.fighting) return camp ? breather() : shop();
     mode = 'fight'; hover = [-999, -999]; breath = 0.8; say(''); buttons();
 }
 function giveUp() {
+    $('pockets').replaceChildren();
     say('End this run?', 'It pays out as if you had lost on wave ' + g.wave + '. You cannot go back to it.');
     buttons(['Keep it', () => lobby(), 'big'], ['End it', () => { g.enemies = []; g.queue = []; g.fighting = false; lost(); }]);
 }

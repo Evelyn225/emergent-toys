@@ -1,11 +1,11 @@
 'use strict';
 // House Edge: what the menus are made of. One pixel frame, used both for the real buttons and for whatever is drawn on the canvas,
 // and the small pictures that go with words. Shares its names with house-edge.html.
-const INK = '#1d1220', DOT = 2;           // the outline of everything, and how big a pixel is
+const INK = '#1d1216', DOT = 2;           // the outline of everything, and how big a pixel is
 // Fill, light along the top, dark along the bottom.
 const STOCK = {
-    gold: ['#ffce54', '#fff0a8', '#b8741a'], dark: ['#4a3358', '#6f5080', '#2c1c38'], red: ['#c22c3c', '#ee6a62', '#74122a'], green: ['#2c8a5c', '#5cc48a', '#14503a'], mint: ['#a8ec8a', '#e4ffd0', '#4f9a4a'],
-    paper: ['#f8e8c6', '#fffaea', '#c9a26a'], off: ['#332540', '#3d2d4b', '#281c33'], well: ['#17301f', '#0d2015', '#2f5a40'], night: ['#2a1c36', '#3a2848', '#1c1126'], foil: ['#c5d3ff', '#ffffff', '#7484c4'], holo: ['#8fe9ff', '#e6ffff', '#3a90b8'], prism: ['#ff9fe8', '#ffe0fa', '#b048a0'], sky: ['#7dfcff', '#e6ffff', '#3a9ab0']
+    gold: ['#ffce54', '#fff0a8', '#b8741a'], dark: ['#2f5b66', '#5a909c', '#18343c'], red: ['#c22c3c', '#ee6a62', '#74122a'], green: ['#2c8a5c', '#5cc48a', '#14503a'], mint: ['#a8ec8a', '#e4ffd0', '#4f9a4a'],
+    paper: ['#f8e8c6', '#fffaea', '#c9a26a'], off: ['#46423a', '#565148', '#322f29'], well: ['#2b2a1e', '#1a1912', '#4c4a36'], night: ['#1f3f48', '#33606a', '#12282e'], foil: ['#c5d3ff', '#ffffff', '#7484c4'], holo: ['#8fe9ff', '#e6ffff', '#3a90b8'], prism: ['#ff9fe8', '#ffe0fa', '#b048a0'], sky: ['#7dfcff', '#e6ffff', '#3a9ab0']
 };
 // A box with stepped corners. Without a lip it is flat, for something pressed in or printed.
 function plank(c, x, y, w, h, stock, lip = 2, u = DOT) {
@@ -29,7 +29,7 @@ const TINY = {
     none: ['...w.....', '..ww.....', 'wwww.r..r', 'wwww.r..r', 'wwww..rr.', 'wwww..rr.', 'wwww.r..r', '..ww.r..r', '...w.....'],
     stop: ['.........', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.........'],
     up: ['....k....', '...kyk...', '..kyyyk..', '.kyyyyyk.', 'kyyyyyyyk', 'kkkyyykkk', '..kyyyk..', '..kyyyk..', '..kkkkk..']
-}, TINT2 = { k: INK, a: '#ee3e4e', b: '#ffc2b8', c: '#a81c38', w: '#fff3d6', d: '#b8243a', e: '#5a4560', f: '#8c7a8c', y: '#ffce54', r: '#ff6a5e' }, tinies = {};
+}, TINT2 = { k: INK, a: '#ee3e4e', b: '#ffc2b8', c: '#a81c38', w: '#fff3d6', d: '#b8243a', e: '#57504a', f: '#948a80', y: '#ffce54', r: '#ff6a5e' }, tinies = {};
 function tiny(name) {
     if (tinies[name]) return tinies[name]; const rows = TINY[name], k = document.createElement('canvas'); k.width = rows[0].length; k.height = rows.length; const c = k.getContext('2d'); rows.forEach((r, y) => [...r].forEach((p, x) => { if (TINT2[p]) { c.fillStyle = TINT2[p]; c.fillRect(x, y, 1, 1); } })); return tinies[name] = k;
 }
@@ -46,5 +46,3 @@ function label(text, x, y, z, stock = 'gold', { chip = '', icon = '', tone = sto
 const tag = (text, x, y, z, stock = 'gold') => label(text, x, y, z, stock);
 // Where the pictures can start: under the sign with the words on it.
 const underSign = () => HH < 480 ? 92 : W < 350 ? 178 : 190;
-// Which wallpaper is behind each screen, by its number in the card shader. Nothing means the table is on show.
-const WALLS = { lobby: 4, shop: 1, deck: 2, bet: 3, tree: 4, board: 5, binder: 6, dares: 6 };

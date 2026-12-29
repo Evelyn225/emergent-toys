@@ -46,7 +46,7 @@ function drawCharms(cell, small, place, write, c) {
     const one = (i, id, name, edge) => cell(i, () => {
         const [light, dark] = EDGE[edge], [deep, pale, subject, shine] = CHARM_SCENES[id], rgb = 'rgb(' + light + ')';
         small(s => {
-            place(s, i, paint([c => { c.fillStyle = deep; c.fillRect(0, 0, 90, 88); bits2.glow(c, 45, 44, 46, pale); }, subject, shine], 90, 88, 5 + i * 31, 0), 5, 17);
+            place(s, i, paint([c => { c.fillStyle = deep; c.fillRect(0, 0, 90, 88); bits2.glow(c, 45, 44, 46, pale); }, solid(id, subject), sheet3.ready ? null : shine], 90, 88, 5 + i * 31, 0), 5, 17);
             const d = s.getImageData(0, 0, PW, PH), q = d.data, set = (o, [r, g2, b], k = 1) => { q[o] = r * k; q[o + 1] = g2 * k; q[o + 2] = b * k; q[o + 3] = 255; };
             for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
                 const o = (y * PW + x) * 4, u = x - 49.5, v = y - 60.5, r = Math.hypot(u, v), a = Math.atan2(v, u) / 6.2832 * 8 + 8.21; if (r < 35.4) continue;
