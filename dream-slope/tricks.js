@@ -66,7 +66,7 @@ export class Log {
   constructor() { this.passed = -1e9; this.owed = 0; this.clear(); }
   clear() { this.from = this.surface = 'snow'; this.way = null; this.line(); }
   line() { this.first = this.mid = this.slide = null; this.hops = this.close = 0; this.up(); } // from snow to snow, whatever is in between
-  up() { this.grabs = []; this.grab = null; this.spins = new Legs(PI, .6); this.flips = new Legs(2 * PI, 1.1); this.asked = this.peak = this.began = this.spin = this.flip = this.time = 0; } // one time in the air
+  up() { this.grabs = []; this.grab = null; this.spins = new Legs(PI, .6); this.flips = new Legs(2 * PI, 1.5); this.asked = this.peak = this.began = this.spin = this.flip = this.time = 0; } // one time in the air
 
   leave() { this.from = this.surface; this.up(); }
   // at the end of every step: what is under you now. r: the rail you are on. Something new to ride goes in here and in SLIDES

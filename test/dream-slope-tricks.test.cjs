@@ -114,7 +114,7 @@ test('turned back the way you came, both ways count and the name says so', async
   for (const [plan, o, name, half, over] of [
     [D_U, {}, 'backflip rewind', 0, 2], [[[.1, .85, U], [1, 1.6, D]], {}, 'frontflip rewind', 0, 2], [D_U, { back: true }, 'switch backflip rewind', 0, 2], [[[.1, .85, D], [1, 1.3, U], [.4, .8, HOLD]], {}, 'backflip rewind tail grab', 0, 2],
     [L_R, {}, 'frontside 360 rewind', 4, 0], [[...D_U, ...L_R], {}, 'frontside rodeo 360 rewind', 4, 2], [[[.1, .7, L], [.75, 1, R]], {}, 'frontside 180 rewind', 2, 0],
-    [[[.1, .65, L], [.75, 1.1, R]], {}, 'frontside 180 to cab 360', 3, 0], [[[.1, .8, D], [1.1, 1.8, U]], { high: 14 }, 'backflip to double frontflip', 0, 3], [[[.1, .95, D], [.95, 1.95, U], [1.95, 2.9, D]], { high: 30 }, 'backflip double rewind', 0, 3],
+    [[[.1, .65, L], [.75, 1.1, R]], {}, 'frontside 180 to cab 360', 3, 0], [[[.1, .8, D], [1.1, 1.8, U]], { high: 14 }, 'backflip to double frontflip', 0, 3], [[[.1, .95, D], [.95, 1.95, U], [1.95, 2.9, D]], { high: 30 }, 'backflip double rewind', 0, 4],
   ]) { const got = await fly(plan, o); assert.equal(got.name, name); assert.deepEqual([got.half, got.over], [half, over], name); assert.ok(got.pts >= half * 250 + over * 900 + EXTRAS.rewind, `${name}: ${got.pts}`); }
   // a turn that is nowhere near done is nothing, however many of them there are
   const plan = Array.from({ length: 12 }, (_, i) => [.1 + i * .35, .45 + i * .35, i % 2 ? U : D]); let got = await fly(plan, { high: 30 }); assert.equal(got.name, 'huge air'); assert.equal(got.over, 0);
@@ -123,7 +123,7 @@ test('turned back the way you came, both ways count and the name says so', async
   for (const [a, b] of [[L, R], [D, U]]) { let most = 0, round = 0; for (let p = .3; p < 2; p += .1) { const back = [], on = [[.1, .1 + p * 2, a]]; for (let t = .1, i = 0; t < 4; t += p, i++) back.push([t, t + p, i % 2 ? b : a]); for (const [q, i] of [[back, 0], [on, 1]]) { const r = await fly(q, { high: 6 }).catch(() => null); if (r) i ? round = Math.max(round, r.pts) : most = Math.max(most, r.pts); } } assert.ok(most <= round + EXTRAS.rewind + 50, `${most} back and forth, ${round} round`); }
   // on the way to a rail too
   const { Legs, Log } = await load('tricks.js'), g = new Legs(Math.PI, .6); for (const x of [1, 3.2, 2.4, 3.2, 6.3, 5, 3, 1, .1]) g.at(x); assert.deepEqual(g.sum(0).l.map(q => q.n), [2, 2]); assert.equal(g.sum(0).all, 4);
-  const log = new Log(); log.leave(); for (const f of [2, 4, 6.2, 4, 2, 0]) log.air({ spin: 0, flip: f, air: .1, face: 0 }, .01, 0, 0, 0); log.catch_('rail', 5, 0); assert.equal(log.owed, 1800 + EXTRAS.rewind); assert.equal(log.land({ spin: 0, flip: 0, face: 0, air: .3, held: 0, out: false }).words.join(' '), 'backflip rewind on, boardslide');
+  const log = new Log(); log.leave(); for (const f of [2, 4, 6.2, 4, 2, 0]) log.air({ spin: 0, flip: f, air: .1, face: 0 }, .01, 0, 0, 0); log.catch_('rail', 5, 0); assert.equal(log.owed, 1800 + EXTRAS.rewind); log.leave(); assert.equal(log.land({ spin: 0, flip: 0, face: 0, air: .3, held: 0, out: false }).words.join(' '), 'backflip rewind on, boardslide');
 });
 
 test('holding a key turns you smoothly: nothing rocks, and nothing whips round once a turn', async () => {
