@@ -5,6 +5,7 @@ const h = require('../test/browser/helpers/os-page.cjs'); (async () => { const s
   await p.evaluate(() => { keep(b => { b.runs = 5; b.xp = 6000; b.dares = ['WIN']; b.met = ['ROLL', 'MERGE']; b.seen = 2; b.late = 9; }); lobby(); }); await shot('lobby');
   await p.evaluate(() => { g.news = latestThings(); g.newer = true; openNews(); }); await shot('news');
   const store = async (ids, own, n) => { await p.evaluate(([ids, own]) => { newRun(); g.openPack(); g.packs = 0; g.wave = 6; g.chips = 620; for (let i = 0; i < 9; i++) g.deck.push(g.make(i < 4 ? 17 : i)); g.charms = own; g.stock(); let k = 0; for (const s of g.shelf) if (s.what === 'charm') { s.id = ids[k++]; s.cost = 45; } shop(); }, [ids, own]); await shot(n); };
-  await store(['WALLET', 'SOCKS'], ['ALBUM', 'SHAKER', 'PAPER'], 'store1'); await p.evaluate(() => { const i = g.shelf.findIndex(s => s.what === 'charm'); pick(i); }); await shot('pick');
-  await store(['ALBUM', 'SHAKER'], ['WALLET', 'SOCKS'], 'store2'); console.log(name, 'goes', JSON.stringify(await p.evaluate(() => H.CHARMS.filter(c => g.goes(c.id)).map(c => c.id))), await p.evaluate(() => growth('WALLET') + growth('ALBUM')));
+  await store(['ALBUM', 'SHAKER'], ['WALLET', 'SOCKS'], 'store'); await p.evaluate(() => { const i = g.shelf.findIndex(s => s.what === 'charm'); pick(i); }); await shot('pick');
+  await p.evaluate(() => { for (let s = 0; s < 40 && !g.picking(); s++) { g.wave++; g.startWave(); g.queue = []; g.enemies = []; for (let i = 0; i < 400 && g.fighting; i++) g.step(1 / 60); } shop(); }); await shot('free'); await p.evaluate(() => pick(0)); await shot('freepick');
+  console.log(name, JSON.stringify(await p.evaluate(() => [g.picking(), ...[...document.querySelectorAll('#do button')].map(b => [b.textContent, b.scrollWidth > b.clientWidth, Math.round(b.getBoundingClientRect().height)])])));
  } await s.stop(); })().catch(e => { console.error(e); process.exit(1); });
