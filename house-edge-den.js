@@ -89,11 +89,13 @@ const SPOT = {
     rack(c, w, h, u, cx) {
         lay(c, 'wall', 0, 0, w, h); const rows = rackRows(), l = Math.round(Math.max(11, Math.min(...rows.map(r => r.l)) / u - 6)), r = Math.round(Math.min(w - 11, Math.max(...rows.map(k => k.r)) / u + 6)), top = Math.round(rackTop() / u);
         c.fillStyle = '#0c060450'; c.fillRect(0, 46 / u + 20, w, 5); across(c, 'pipe', 0, 46 / u + 8, w); if (l > 90) { bit(c, 'pilea', l - 58, h - 66); bit(c, 'pileb', r + 58, h - 66); }
-        dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lay2 = () => { down(c, 'steel', l - 9, top - 4, h); down(c, 'steel', r - 6, top - 4, h); }, lit = [];
-        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 12, y, r - l + 24); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
+        dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lit = [];
+        // The boards stop inside the posts, and the posts stand a little proud of the top board, with a plastic cap on each.
+        const post = x => { down(c, 'steel', x, top - 13, h); c.fillStyle = INK; c.fillRect(x - 1, top - 17, 17, 6); c.fillStyle = '#4a4640'; c.fillRect(x, top - 16, 15, 4); c.fillStyle = '#7d776c'; c.fillRect(x, top - 16, 15, 1); }, bolt = (x, y) => { c.fillStyle = INK; c.fillRect(x + 5, y + 5, 5, 5); c.fillStyle = '#c9c2a4'; c.fillRect(x + 6, y + 6, 3, 3); c.fillStyle = '#fff6d8'; c.fillRect(x + 6, y + 6, 1, 1); }, boards = [];
+        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
         // Below what is for sale: shelves of what is not.
         const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { for (let x = mid - 78 - (n % 2) * 40, i = n; x > l - 60; x -= 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); for (let x = mid + 80 - (n % 2) * 40, i = n + 1; x < r + 60; x += 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
-        c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } lay2();
+        c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } for (const x of [l - 9, r - 6]) { post(x); for (const y of boards) bolt(x, y); }
         const roof = 46 / u + 24; if (w > 420 && top - roof > 62) { const x = Math.min(w - 62, r - 58), y = Math.round(roof + 30); bit(c, 'open', x, y); lit.push([x, y]); }
         lamplight(c, w, h, cx, h * 0.4, Math.min(w, h) * 0.62, 0.9, true);
         for (const [x, y] of lit) { c.save(); c.globalCompositeOperation = 'lighter'; const f = c.createRadialGradient(x, y, 4, x, y, 90); f.addColorStop(0, '#ff4a7a50'); f.addColorStop(1, '#ff4a7a00'); c.fillStyle = f; c.fillRect(x - 90, y - 90, 180, 180); c.restore(); bit(c, 'open', x, y); }
@@ -175,18 +177,43 @@ function denOver() {
 }
 
 // ---------- who runs the store
-let keeper = { mood: 0, blink: 2, look: [0, 0], talk: 0, reach: 0 }, paying = [];
+let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead' }, paying = [], gaze = null;
 const QUIPS = ['No refunds.', 'Chips only. No credit.', 'I am not a rat.', "Keep it down. Mom's asleep.", 'You break it, you buy it.', 'Nice hat. Want another?'];
 let quipAt = Math.floor(Math.random() * QUIPS.length); const quip = () => QUIPS[quipAt++ % QUIPS.length];
-const keeperAt = () => { const low = HH < 480, u = grid(), y = rackTop() - 4; return low ? { x: 300, y, k: Math.min(1, (y - 2) / 84) } : W < 700 ? { x: 56, y, k: Math.min(u, (y - 54) / 90) } : { x: W / 2 - 300, y, k: Math.min(u, (y - 54) / 90) }; };
+// The picture is 104 across and 104 down, and row 90 of it is the edge of the shelf: the arms lie over that, and the rest is behind it.
+const KEEP = 104, SILL = 90, HEADS = { left: 1, ahead: 2, right: 3, blink: 4, talk: 5, glad: 6 }, TAKE = 7;
+const shelfEdge = () => (Math.round(rackTop() / grid()) - 8) * grid();
+const keeperAt = () => { const low = HH < 480, u = grid(), y = shelfEdge(), k = Math.min(u, (y - (low ? 2 : 54)) / 83); return { x: low ? 300 : W < 700 ? 56 : W / 2 - 300, y, k }; };
 function pay(n) { const from = $('chips').getBoundingClientRect(), many = Math.min(9, 3 + Math.floor(n / 40)); for (let i = 0; i < many; i++) paying.push({ x: from.left + 20, y: from.top + 16, t: -i * 0.05, dx: rand(-14, 14) }); keeper.mood = 1; keeper.reach = 1.1; }
-// Seven pictures of them in a row: looking left, ahead and right, a blink, talking, pleased, and a paw up for the money.
-const POSE = { left: 0, ahead: 1, right: 2, blink: 3, talk: 4, glad: 5, take: 6 }, KEEP = 104;
-function pose(dt) {
-    const k = keeper, m = hover[0] < 0 ? 0.3 : clamp((hover[0] - k.x) / 170, -1, 1); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (m - k.look[0]) * (1 - Math.exp(-dt * 9));
-    if (k.reach > 0.25) return 'take'; if (k.mood > 0.2) return 'glad'; if (k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0) return 'talk'; const way = k.look[0] < -0.4 ? 'left' : k.look[0] > 0.45 ? 'right' : 'ahead'; return way === 'ahead' && k.blink < 0 ? 'blink' : way;
+for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { gaze = [e.clientX, e.clientY]; });
+// What they look at: the pointer, or on a phone the thing you tapped. Across and down, from -1 to 1.
+function watching(z) {
+    const at = picked >= 0 && !matchMedia('(hover: hover)').matches ? shelfAt(picked) : gaze; if (!at) return [0.1, 0.35];
+    return [clamp((at[0] - z.x - 6 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
+}
+// A head turned a little further than it was drawn. What is closest to you, the snout above all, moves furthest, and the ears hardly at all.
+const bent = new Map(); let bentFrom = null;
+function bentHead(name, yaw, pitch) {
+    const art = shot('keeper'); if (!art) return null; if (bentFrom !== art) { bentFrom = art; bent.clear(); } yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6;
+    const key = name + yaw + '/' + pitch; let k = bent.get(key); if (k) return k; k = document.createElement('canvas'); k.width = k.height = KEEP; const c = k.getContext('2d', { willReadFrequently: true }); c.drawImage(art, -HEADS[name] * KEEP, 0);
+    const from = new Uint32Array(c.getImageData(0, 0, KEEP, KEEP).data.buffer), out = c.createImageData(KEEP, KEEP), to = new Uint32Array(out.data.buffer), side = name === 'left' ? -1 : name === 'right' ? 1 : 0;
+    const shift = side ? (x, y) => { const t = clamp((x - 51) * side / 31, -0.6, 1.15); return [yaw * Math.max(0, t) * 7, pitch * (1 + t * 6)]; }
+        : (x, y) => { const z = Math.sqrt(Math.max(0, 1 - ((x - 51) / 27) ** 2 - ((y - 34) / 25) ** 2)), s = Math.exp(-((x - 56) ** 2 + (y - 41) ** 2) / 150); return [yaw * (6.5 * z + 4.5 * s + 0.8), pitch * (4.2 * z + 3.6 * s + 1.2) * (1 - 0.35 * clamp((y - 50) / 6, 0, 1))]; };
+    for (let y = 0; y < KEEP; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; for (let i = 0; i < 6; i++) { const [dx, dy] = shift(a, b); a = x - dx; b = y - dy; } a = Math.round(a); b = Math.round(b); if (a >= 0 && b >= 0 && a < KEEP && b < KEEP) to[y * KEEP + x] = from[b * KEEP + a]; }
+    c.putImageData(out, 0, 0); bent.set(key, k); return k;
+}
+function keeperFace(dt, z) {
+    const k = keeper, [x, y] = watching(z), e = 1 - Math.exp(-dt * 11); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (x - k.look[0]) * e; k.look[1] += (y - k.look[1]) * e;
+    // It takes a bit more to turn all the way round than to stay there, or they would flicker between the two.
+    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.56 : 0.48; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (1 - Math.abs(u)) * 1.7 * -Math.sign(u), v];
+    return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', u / 0.56, v];
 }
 function keeperOver(dt) {
-    const z = keeperAt(), art = shot('keeper'); keeper.x = z.x; keeper.y = z.y; const p = POSE[pose(Math.min(dt, 0.05))], was = o2.imageSmoothingEnabled, up = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 + keeper.mood * 2); o2.imageSmoothingEnabled = false; o2.globalAlpha = 1; if (art && z.k > 0.35) o2.drawImage(art, p * KEEP, 0, KEEP, KEEP - 5 + up, Math.round(z.x - 47 * z.k), Math.round(z.y - (KEEP - 9 + up) * z.k), KEEP * z.k, (KEEP - 5 + up) * z.k); o2.imageSmoothingEnabled = was;
-    for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 27 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 28 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
+    const z = keeperAt(), art = shot('keeper'), was = o2.imageSmoothingEnabled, face = keeperFace(Math.min(dt, 0.05), z), x = Math.round(z.x - 47 * z.k), top = z.y - SILL * z.k; o2.imageSmoothingEnabled = false; o2.globalAlpha = 1;
+    if (art && z.k > 0.35) {
+        const take = keeper.reach > 0.25, cell = (take ? TAKE : 0) * KEEP, bob = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 - keeper.mood * 2), part = (a, b, w, h) => o2.drawImage(art, cell + a, b, w, h, x + a * z.k, top + b * z.k, w * z.k, h * z.k);
+        part(0, 0, KEEP, SILL); if (!take) { const h = bentHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, KEEP * z.k); }
+        for (const a of take ? [10] : [10, 71]) { o2.fillStyle = '#0c060470'; o2.fillRect(x + (a + 2) * z.k, top + 94 * z.k, 16 * z.k, 2 * z.k); part(a, SILL, 19, 4); }
+    } o2.imageSmoothingEnabled = was;
+    for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 31 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 30 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
 }
