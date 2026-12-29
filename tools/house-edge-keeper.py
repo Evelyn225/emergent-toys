@@ -31,13 +31,16 @@ def line(points):
 # The body. Looking right leaves its left shoulder bare, and looking left leaves the other one and the tail.
 body = np.where((X < 50)[..., None], right, left)
 body[(Y < line([(0, 53), (30, 53), (34, 51), (66, 51), (72, 51), (78, 51), (79, 0), (103, 0)]))] = 0
-# A throat for under the chin, carried up from the fur on the chest and darker, since it is in the shade.
-collar = line([(34, 52), (42, 60), (58, 60), (66, 52)])
-for y in range(38, 60):
-    for x in range(37, 64):
-        if y < collar[y, x]:
-            r, g, b, _ = ahead[59 + (59 - y) % 6, round(50 + (x - 50) * 0.22)]
-            body[y, x] = [int(r * 0.6), int(g * 0.55), int(b * 0.53), 255]
+# A throat for when the chin is up: the fur that hangs over the collar while it looks right, which is the most of it any render shows, turned
+# over at the top to go on up behind the head. It is a little darker close to the chin.
+for y in range(40, 62):
+    for x in range(37, 66):
+        if y < 52 and not 38 <= x <= 63:
+            continue
+        r, g, b, a = right[y if y >= 52 else 52 + (51 - y) % 3, x if y >= 52 or 43 < x < 57 else 113 - x if x > 56 else 87 - x]
+        shade = 0.82 + 0.18 * min(max((y - 50) / 7, 0), 1)
+        if a and (y >= 52 or r - b < 105):
+            body[y, x] = [int(r * shade), int(g * shade), int(b * shade), 255]
 
 # The heads: everything above the chin, and past that whatever is not body, which is the whiskers over the tail.
 CHIN = {

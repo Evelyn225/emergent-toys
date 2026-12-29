@@ -41,7 +41,7 @@ function shopButtons() {
     list.push(...more, ['Leave the store', () => breather(), 'big']);
     buttons(...list); keepRun();
 }
-function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : it.free ? ', free' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold, () => tellOf(it)])); }
+function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : it.free ? ', free' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold, it.sold ? null : () => tellOf(it)])); }
 function tellOf(it) { say(nameOf(it), full(it) ? doesOf(it) + ' Your charms are full, so sell one first.' : doesOf(it)); if (it.what === 'card') pairLine(it.card); }
 function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); tellOf(it); shopButtons(); }
 function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.06 * i + 0.25 }; say('New stock'); fitShop(); }

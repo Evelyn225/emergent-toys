@@ -18,6 +18,8 @@ test('point at something new to read it, and the shopkeeper looks where you poin
     await over(0); assert.match(await sign(), /^Black cat.*13th kill/); await over(4); assert.match(await sign(), /^Foil Blast.*Explodes/); assert.deepStrictEqual(await page.evaluate(() => [picked, g.chips]), [-1, 300], 'nothing is picked by it'); await away(); assert.strictEqual(await sign(), before);
     // Once something is picked, that is what the sign goes back to.
     await page.click('#pockets button >> nth=0'); await over(4); assert.match(await sign(), /^Foil Blast/); await away(); assert.match(await sign(), /^Black cat/);
+    // Nothing is said about a slot that has been sold, even with the pointer still on it.
+    await over(4); await page.click('#pockets button >> nth=4'); await page.click('#do button:has-text("Buy for")'); await over(4); assert.doesNotMatch(await sign(), /Explodes/); await away(); assert.doesNotMatch(await sign(), /Explodes/);
     // The keeper's head goes all four ways, and the paws stay on the shelf.
     const look = async (x, y) => { await page.mouse.move(x, y); await page.waitForFunction(([x, y]) => { const w = watching(keeperAt()); return gaze[0] === x && gaze[1] === y && Math.abs(keeper.look[0] - w[0]) < 0.03 && Math.abs(keeper.look[1] - w[1]) < 0.03; }, [x, y]); return page.evaluate(() => [keeper.way, ...keeper.look]); };
     const [a, b, c, d] = [await look(10, 300), await look(1270, 300), await look(345, 20), await look(345, 700)]; assert.deepStrictEqual([a[0], b[0], c[0], d[0]], ['left', 'right', 'ahead', 'ahead']); assert.ok(c[2] < -0.3 && d[2] > 0.9, 'up and down');
@@ -35,6 +37,9 @@ test('on a screen of any speed the table moves by the time that went by, and a f
   try {
     await page.goto(helper.BASE + '/house-edge.html'); await page.waitForFunction(() => last > 0);
     const uneven = await page.evaluate(() => { window.requestAnimationFrame = () => 0; begin(); g.wave = 3; fight(); draw = drawOver = () => {}; let t = last, off = 0; for (const hz of [60, 75, 144]) for (let i = 0; i < 60; i++) { const a = g.time; frame(t += 1000 / hz); if (Math.abs((g.time - a) * hz - 1) > 0.01) off++; } return off; }); assert.strictEqual(uneven, 0);
+    // Whether a coarser picture helps is judged by fights alone, and the size only changes between them.
+    assert.deepStrictEqual(await page.evaluate(() => { const was = mode, run = (m, ms) => { mode = m; for (let i = 0; i < 100; i++) keepUp(ms); return [sharp, canvas.width]; }; sharp = 1; trial = null; sharpDone = refit = false; gaps = []; fitCanvas(); const all = [run('shop', 40), run('fight', 60), run('shop', 90), run('fight', 40), run('shop', 40), sharpDone]; mode = was; return all; }), [[1, 640], [0.75, 640], [0.75, 480], [0.75, 480], [0.75, 480], false]);
+    assert.deepStrictEqual(await page.evaluate(() => { const was = mode, run = (m, ms) => { mode = m; for (let i = 0; i < 100; i++) keepUp(ms); return [sharp, canvas.width]; }; sharp = 1; trial = null; sharpDone = refit = false; gaps = []; fitCanvas(); const all = [run('fight', 60), run('shop', 10), run('fight', 60), run('shop', 10), sharpDone]; mode = was; return all; }), [[0.75, 640], [0.75, 480], [1, 480], [1, 640], true]);
     // Small hits do not stop time, and big ones only now and then.
     assert.deepStrictEqual(await page.evaluate(() => { const at = []; for (const n of [0.045, 0.12, 0.12]) { slow = 0; freeze(n); at.push(slow); } slow = 0; return at; }), [0, 0.12, 0]);
   } finally { await context.close(); }
@@ -257,7 +262,7 @@ for (const [name, viewport] of [['wide', { width: 1280, height: 720 }], ['uprigh
       const strays = await page.evaluate(() => {
         const ids = LOOSE[shape9()], den = placeTex('den'), look = () => live9.getContext('2d').getImageData(0, 0, live9.width, live9.height).data, draw = wob => { toy9.wob = wob; toy9.lit = {}; toy9.over = ''; toy9.bits = []; toy9.turn = toy9.wash = toy9.song = toy9.lava = toy9.flash = 0; toy9.at = now; drawProps(den); }; draw({}); const rest = look(), out = {}, m = denMap(), u = denPlan().u;
         for (const id in ids) {
-          const [cut, back] = ids[id]; if (!back || id === 'radio') continue; const k = document.createElement('canvas'); k.width = live9.width; k.height = live9.height; const c = k.getContext('2d'); c.translate(Math.round(m.X(0) / u), Math.round(m.Y(0) / u)); c.scale(m.u / u, m.u / u); const reach = id === 'juke' ? 9 : 6; for (const [x, y] of [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach], [reach, -reach], [-reach, -reach]]) { c.save(); c.translate(x, y); piece(c, cut); c.restore(); }
+          const [cut, back] = ids[id]; if (!back || id === 'radio') continue; const k = document.createElement('canvas'); k.width = live9.width; k.height = live9.height; const c = k.getContext('2d'); c.translate(Math.round(m.X(0) / u), Math.round(m.Y(0) / u)); c.scale(m.u / u, m.u / u); const reach = id === 'juke' ? 13 : 6; for (const [x, y] of [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach], [reach, -reach], [-reach, -reach]]) { c.save(); c.translate(x, y); piece(c, cut); c.restore(); }
           const own = c.getImageData(0, 0, k.width, k.height).data; let stray = 0, moved = 0; for (let n = 0; n < 6; n++) { now += 0.037; draw({ [id]: 1 }); const at = look(); for (let i = 0; i < at.length; i += 4) if (Math.abs(at[i] - rest[i]) + Math.abs(at[i + 1] - rest[i + 1]) + Math.abs(at[i + 2] - rest[i + 2]) > 12) own[i + 3] ? moved++ : stray++; } out[id] = [stray, moved];
         } return out;
       });
