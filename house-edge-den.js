@@ -21,7 +21,7 @@ function placeTex(name) {
     const tex = texture(k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     t = { tex, fit: [W / u / w, HH / u / h] }; spots9.set(key, t); return t;
 }
-const hang = (name, alpha, zoom = 1) => sheet9(placeTex(name), alpha, zoom, name);
+const hang = (name, alpha, zoom = 1) => { const t = placeTex(name); if (name === 'den' && t !== spots9.get('blank')) drawProps(t); sheet9(t, alpha, zoom, name); };
 function sheet9(t, alpha, zoom, name, up = 1) {
     const P = prog.place; if (!placeVao) { placeVao = gl.createVertexArray(); gl.bindVertexArray(placeVao); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); const a = P.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0); }
     gl.useProgram(P.p); gl.bindVertexArray(placeVao); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform2fv(P.u.fit, t.fit); gl.uniform1f(P.u.up, up); gl.uniform1f(P.u.zoom, zoom); gl.uniform1f(P.u.alpha, alpha); gl.uniform1f(P.u.time, calm.matches || up < 0 ? 0 : now); gl.uniform3f(P.u.lamp, 0.5, name === 'den' ? 0.3 : 0.3, W / HH); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -166,7 +166,7 @@ function denCards(put) {
     put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(g.start).pack] ?? PACK, finish: 1 }); const d = denSpots().find(s => s.id === 'deck'); if (d) put(d.x + d.w / 2, d.y + d.h / 2, 10, { q: qm(qz(0.07), qy(0.25 + sway * 0.4)), h: d.h * 0.92, cell: deckCell(book.deck) });
 }
 function denOver() {
-    o2.globalAlpha = 1; drawProps(); const low = HH < 480; for (const s of denSpots()) {
+    o2.globalAlpha = 1; nightOver(); const low = HH < 480; for (const s of denSpots()) {
         const near = hover[0] > s.x && hover[0] < s.x + s.w && hover[1] > s.y && hover[1] < s.y + s.h, x = s.x + s.w / 2, big = low ? 15 : W < 700 ? 16 : 21, y = s.id === 'room' ? s.y + s.h * 0.5 : s.y + s.h + (s.id === 'binder' ? 4 : s.id === 'today' ? big * 0.55 : 1);
         if (s.id === 'level') { const w = s.w * 0.92, h = s.h * 0.62, t = s.y + s.h * 0.3; plank(o2, x - w / 2, t, w, h, 'red', 2); o2.textAlign = 'center'; o2.fillStyle = '#fff3d6'; o2.font = Math.round(h * 0.8) + 'px HouseBig, Georgia'; o2.fillText(g.table, x, t + h * 0.68); }
         if (near) { o2.globalAlpha = 0.16; o2.fillStyle = '#ffe0a0'; o2.fillRect(s.x, s.y, s.w, s.h); o2.globalAlpha = 1; } const lift = near ? 2 : s.hot && !calm.matches ? Math.max(0, Math.sin(now * 4)) * 2 : 0; o2.font = big + 'px House, Georgia'; const half = o2.measureText(s.text).width / 2 + 10; label(s.text, clamp(x, half + 3, W - half - 3), y - lift, big, s.hot ? 'gold' : 'paper');

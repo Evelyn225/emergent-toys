@@ -102,7 +102,7 @@ function propButtons(taken) {
     } return out;
 }
 
-// ---------- drawing them, over the picture of the room
+// ---------- drawing them into the picture of the room, so the cards on the table stay in front of them
 function cutOut(id) {
     let k = snips.get(id); if (k) return k; const z = denPlan(), full = z.wide ? 760 : 400, [x, y, w, h] = PROPS[shape9()][id], ox = Math.round(W / 2 / z.u - full / 2), pad = 4; k = document.createElement('canvas'); k.width = w + pad * 2; k.height = h + pad; const c = k.getContext('2d'); c.drawImage(denPic, ox + x - pad, z.up + y - pad, k.width, k.height, 0, 0, k.width, k.height);
     // Soft at the edges, so the wall behind does not move with it.
@@ -133,9 +133,11 @@ function drawBit(c, p) {
     else { c.globalAlpha *= 0.4; dot(x + Math.sin(p.t * 5 + p.turn) * 2, y, 2 + k * 3, '#fff6ea'); }
     c.globalAlpha = 1;
 }
-function drawProps() {
-    const dt = clamp(now - toy9.at, 0, 0.05); toy9.at = now; stepProps(dt); if (!denPic || !sheet3.ready) return; const c = o2, m = denMap(), P = PROPS[shape9()], t = toy9; if (t.pic !== denPic) { t.pic = denPic; snips.clear(); }
-    c.save(); c.imageSmoothingEnabled = false; c.globalAlpha = 1; c.translate(m.X(0), m.Y(0)); c.scale(m.u, m.u);
+let live9 = null;
+function drawProps(t9) {
+    if (!denPic || !sheet3.ready) return; const dt = clamp(now - toy9.at, 0, 0.05); toy9.at = now; toy9.dt = dt; stepProps(dt); if (!live9 || live9.width !== denPic.width || live9.height !== denPic.height) { live9 = document.createElement('canvas'); live9.width = denPic.width; live9.height = denPic.height; }
+    const c = live9.getContext('2d'), m = denMap(), one = 1 / denPlan().u; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(denPic, 0, 0); const P = PROPS[shape9()], t = toy9; if (t.pic !== denPic) { t.pic = denPic; snips.clear(); }
+    c.save(); c.imageSmoothingEnabled = false; c.translate(Math.round(m.X(0) * one), Math.round(m.Y(0) * one)); c.scale(m.u * one, m.u * one);
     if (t.flash > 0 && P.pane) { const [x, y, w, h] = P.pane; c.save(); c.beginPath(); c.rect(x + 4, y + 4, w - 8, h - 6); c.clip(); c.globalAlpha = (t.flash > 0.72 || t.flash < 0.6 && t.flash > 0.4 ? 0.8 : 0.15) * Math.min(1, t.flash * 2); c.fillStyle = '#d6e2ff'; c.fillRect(x, y, w, h); c.restore(); }
     const front = denSpots().filter(q => q.id === 'deck' || q.id === 'level');       // cards standing in front of something: that stays still behind them
     for (const id in P) {
@@ -152,7 +154,10 @@ function drawProps() {
         for (let i = 0; i < 7; i++) { c.fillStyle = v > (i + 0.2) / 7.4 ? i > 4 ? '#ff7a4a' : '#ffce54' : '#4a3040'; c.fillRect(28 + i * 2, 15, 1, 4); } const a = -2.3 + v * 4.6; c.strokeStyle = '#4a1a10'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(34.5 + Math.sin(a) * 1, 28.6 - Math.cos(a) * 1); c.lineTo(34.5 + Math.sin(a) * 4.8, 28.6 - Math.cos(a) * 4.8); c.stroke(); c.restore(); }
     // The chain.
     { const [x, y] = P.chain, h = propBox('chain').h / m.u, q = t.chain, ex = x + q.x, ey = y + h + q.y, n = Math.round(h / 3.4), at = i => { const k = i / n; return [mix(x, ex, k * k * 0.5 + k * 0.5), mix(y, ey, k)]; }; for (const [r, tone] of [[1.9, INK], [1.1, '#ffdf80']]) { c.fillStyle = tone; for (let i = 0; i <= n; i++) { const [a, b] = at(i); c.beginPath(); c.arc(a, b, r, 0, 7); c.fill(); } } bits2.ball(c, ex, ey + 3, 5.4, INK, INK, INK); bits2.ball(c, ex, ey + 3, 4.4, '#fff6c8', '#e0a02c', '#7a4a10'); }
-    for (const p of t.bits) drawBit(c, p); c.restore();
+    for (const p of t.bits) drawBit(c, p); c.restore(); gl.bindTexture(gl.TEXTURE_2D, t9.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, live9);
+}
+function nightOver() {
+    const c = o2, t = toy9, dt = t.dt || 0;
     // Lamp off: blue, except round what has a light of its own.
     t.dim ??= book.dark ? 1 : 0; t.dim += ((book.dark ? 1 : 0) - t.dim) * (calm.matches ? 1 : 1 - Math.exp(-dt * 16)); if (t.dim > 0.01) { const n = nightTime(); c.save(); c.imageSmoothingEnabled = false; c.globalAlpha = t.dim; c.drawImage(n.dark, 0, 0, n.w, n.h); c.globalCompositeOperation = 'lighter'; c.drawImage(n.warm, 0, 0, n.w, n.h); c.restore(); }
 }
