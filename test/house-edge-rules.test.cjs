@@ -319,6 +319,14 @@ test('buying a shiny card costs less than making one, and a full row of charms l
   assert.ok(g.shelf.filter(s => s.card).every(s => s.card.finish > 0)); const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.shelf.length, 6);
 });
 
+test('buying a card or a pack lets you throw one out for nothing, and the store has a card that goes with your deck', () => {
+  const g = shopping(1e6), dear = g.cutCost(); assert.ok(dear > 0 && !g.outs); g.take(g.shelf.find(s => s.what === 'card')); assert.strictEqual(g.cutCost(), 0);
+  const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.cutCost(), 0, 'kept with the run');
+  const chips = g.chips; assert.ok(g.cut(g.deck[0])); assert.strictEqual(g.chips, chips); assert.strictEqual(g.cutCost(), dear, 'one only, and it does not make the next one dearer'); g.take(g.shelf.find(s => s.what === 'pack')); assert.strictEqual(g.cutCost(), 0);
+  g.outs = 0; g.startWave(); g.queue = []; g.enemies = []; run(g, 0.1); g.take(g.shelf[0]); assert.ok(g.cutCost() > 0, 'a free card brings no free removal');
+  for (let i = 0; i < 60; i++) { g.deck = [g.make(KIND.FROST)]; g.stock(); const k = g.shelf.find(s => s.card).card.kind; assert.ok(k === KIND.FROST || H.partners(KIND.FROST).includes(k)); }
+});
+
 test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {
   const g = shopping(500), { levels } = g.terms(), top = levels[2].stake; assert.ok(levels.every((l, i) => !i || l.stake > levels[i - 1].stake && l.win / l.stake >= levels[i - 1].win / levels[i - 1].stake) && levels[0].win > levels[0].stake);
   assert.ok(![3, -1, 1.5, NaN, undefined].some(n => g.wager(n))); assert.ok(g.wager(2)); assert.ok(!g.wager(0), 'one at a time'); assert.strictEqual(g.chips, 500 - top);
