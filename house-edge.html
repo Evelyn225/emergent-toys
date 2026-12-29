@@ -289,7 +289,7 @@
                 put(W / 2, HH * (HH < 480 ? 0.51 : 0.52), 60, { q: qm(qx(z.b), qy(z.a)), h, cell: z.kind, finish: z.finish });
             } else if (mode === 'binder') { leafAt = calm.matches ? leaf : mix(leafAt, leaf, 1 - Math.exp(-dt * 13)); if (Math.abs(leafAt - leaf) < 0.002) leafAt = leaf; H.KINDS.forEach((_, i) => {
                 const f = best(i); if (f < 0) return; const [x, y, h] = pocket(i); if (x < -h || x > W + h) return; const dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.4 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i * 0.8) * 0.13;
-                put(x, y, near ? 30 : 0, { q: qm(qy(near ? dx * 1.1 : sway), qx(near ? dy * 0.8 : sway * 0.5)), h, cell: i, finish: f });
+                put(x, y, near ? 30 : 0, { q: qm(qy(near ? dx * 1.1 : sway), qx(near ? dy * 0.8 : sway * 0.5)), h, cell: i, finish: f, glow: near ? LIFT9 : 0 });
             }); }
             if (mode === 'fight') {
                 const h = cardH(); let top = null;
