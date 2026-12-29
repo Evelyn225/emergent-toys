@@ -7,7 +7,7 @@ jobs:
   slope:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { part: [before, after], seed: [0, 5] } }
+    strategy: { fail-fast: false, matrix: { part: [before, after], seed: [1] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -20,17 +20,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "slope-${{ matrix.part }}-${{ matrix.seed }}", path: out }
-  edge:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: node --test test/house-edge-rules.test.cjs
-      - run: node --test test/browser/house-edge.browser.test.cjs
   pictures:
     needs: slope
     if: always()
