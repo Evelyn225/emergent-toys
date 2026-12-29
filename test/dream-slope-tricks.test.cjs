@@ -56,7 +56,7 @@ test('the hand gets to the part of the board it is said to be holding, both ways
   for (const back of [false, true]) for (const [kind, way] of [['indy', {}], ['melon', L], ['mute', R], ['nose', U], ['tail', D]]) {
     const { holds } = await fly([[.2, .5, back && way === L ? R : back && way === R ? L : way], [.2, .9, HOLD]], { back }), hold = holds.at(-1), r = new Rider(OUTFITS.you); assert.equal(hold.kind, kind); assert.equal(hold.hand, back ? 1 - GRABS[kind].hand : GRABS[kind].hand);
     r.hold = hold; for (let i = 0; i < 60; i++) { r.pose(1 / 60, { crouch: .8, lean: 0, speed: 20, air: 1, grab: 1, way: back ? Math.PI : 0 }); for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite)); }
-    const wrist = new THREE.Vector3(0, -.54, 0).applyMatrix4(r.bones[4 + hold.hand * 2]), gap = wrist.distanceTo(new THREE.Vector3(...hold.at)); assert.ok(gap < .20, `${kind}${back ? ', backwards' : ''}: ${gap.toFixed(2)} m short`);
+    const wrist = new THREE.Vector3(0, -.54, 0).applyMatrix4(r.bones[4 + hold.hand * 2]), gap = wrist.distanceTo(new THREE.Vector3(...hold.at)); assert.ok(gap < .16, `${kind}${back ? ', backwards' : ''}: ${gap.toFixed(2)} m short`);
     for (const i of [0, 1]) { const foot = new THREE.Vector3(0, -.855, 0).applyMatrix4(r.bones[10 + i * 2]); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${kind}: a foot leaves the board`); }
   }
 });
