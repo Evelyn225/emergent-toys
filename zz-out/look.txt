@@ -1,0 +1,4 @@
+small goes ["WIDE","PIGGY","HOARD","BANG","SPUR","MATCH","DUST","WALLET","SOCKS","ALBUM"]  Now +2.
+phone goes ["WIDE","PIGGY","HOARD","BANG","SPUR","APPLE","MATCH","DUST","WALLET","SOCKS","ALBUM"]  Now +2.
+side goes ["WIDE","PIGGY","HOARD","BANG","SPUR","MATCH","DUST","WALLET","SOCKS","ALBUM","PAPER"]  Now +2.
+desk goes ["WIDE","PIGGY","HOARD","BANG","SPUR","MATCH","DUST","WALLET","SOCKS","ALBUM","PAPER"]  Now +2.
