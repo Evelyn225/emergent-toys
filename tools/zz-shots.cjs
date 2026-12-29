@@ -1,8 +1,8 @@
 require('fs').mkdirSync('zz-out',{recursive:true});
 const h = require('../test/browser/helpers/os-page.cjs'); (async () => { const s = await h.startHarness(), H0 = {}; const names = process.argv.slice(2);
- for (const [name, w, hh] of [['phone', 360, 740], ['side', 740, 360], ['desk', 1280, 720]]) { const p = await (await s.browser.newContext({ viewport: { width: w, height: hh } })).newPage(); p.on('pageerror', e => console.log(name, String(e))); await p.goto(h.BASE + '/house-edge.html'); await p.waitForFunction(() => last > 0);
+ for (const [name, w, hh] of [['small', 320, 568], ['phone', 360, 740], ['side', 740, 360], ['desk', 1280, 720]]) { const p = await (await s.browser.newContext({ viewport: { width: w, height: hh } })).newPage(); p.on('pageerror', e => console.log(name, String(e))); await p.goto(h.BASE + '/house-edge.html'); await p.waitForFunction(() => last > 0);
   const shot = async n => { await p.waitForTimeout(700); await p.screenshot({ path: `zz-out/${name}-${n}.png` }); };
-  await p.evaluate(() => { keep(b => { b.runs = 5; b.xp = 5000; b.dares = ['WIN']; b.met = ['ROLL', 'MERGE']; }); lobby(); }); await shot('lobby');
+  await p.evaluate(() => { keep(b => { b.runs = 5; b.xp = 5000; b.dares = ['WIN']; b.met = ['ROLL', 'MERGE']; }); lobby(); }); await shot('lobby'); await p.evaluate(() => { keep(b => { b.dares = H.DARES.slice(0, 12).map(d => d.id); b.met = []; }); lobby(); }); await shot('lobby2');
   await p.evaluate(() => { openDares(() => lobby()); }); await shot('challenges');
   await p.evaluate(() => { openDecks ? openDecks(() => lobby()) : 0; }); await shot('decks');
   await p.evaluate(() => { newRun(); g.openPack(); g.packs = 0; g.wave = 6; g.chips = 900; g.deck[0].kind = 17; g.deck[0].finish = 3; g.deck[1].finish = 4; g.stock(); breather(); g.polish(g.deck[2]); breather(); }); await shot('deck');
