@@ -7,6 +7,7 @@ import { clamp, damp, smooth } from './util.js';
 import { CUP } from './ways.js';
 import { outOf } from './doors.js';
 import { top, HALF, LONG_ } from './tramway.js';
+import { FALL } from './ways.js';
 
 const PI = Math.PI, near = (a, q) => a - Math.round(a / q) * q; // how far a is from a whole number of q
 const STEEP = 1.5; // a hill is for riding up, however slowly; only something steeper than this is a wall
@@ -221,9 +222,10 @@ export class Ride {
   over_(go, up, q) { const S = this, flying = S.air > 0, vy = S.vy; S.way = null; S.tube = 0; S.tip = S.tipV = S.off = 0; if (!flying) { this.leave(0); S.vy = 0; } S.vy = (flying ? vy : up) + q.g * S.v; S.air = Math.max(S.air, .001); S.dir = S.th = clamp(q.a + go * .30, -1.45, 1.45); S.keep = 0; S.loose = 1.5; S.safe = .5; S.bail = S.y; S.on('over'); }
   onWay(dt, input, s, auto) {
     const S = this, w = S.way, q = w.at(S.along, S.q); S.sink = damp(S.sink, 0, 12, dt); S.soft = 0; S.wall = 0;
-    S.v += (-10 * q.g / Math.hypot(1, q.g) - .0024 * S.v * S.v + (S.v < 25 ? 5 : 0) - (input.d && !auto && S.v > 13 ? 11 : 0) + S.boosting * Math.max(0, TOP - S.v) * .8) * dt; S.v = clamp(S.v, 9, TOP); const steep = q.g * S.v, was = q.a; S.along += S.v * dt;
+    S.v += (-10 * q.g / Math.hypot(1, q.g) - .0024 * S.v * S.v + (S.v < 25 ? 5 : 0) - (input.d && !auto && S.v > 13 ? 11 : 0) + S.boosting * Math.max(0, TOP - S.v) * .8) * dt; S.v = clamp(S.v, 9, TOP); const steep = q.g * S.v, was = q.a, from = S.along; S.along += S.v * dt; const ledge = w.drops(from, S.along);
     if (S.along >= w.len) { w.at(w.len, q); const vy = q.g * S.v; S.x = q.x + Math.cos(q.a) * Math.sin(S.tip) * CUP; S.t = q.t; S.y = q.y + CUP * (1 - Math.cos(S.tip)) + S.over; S.way = null; S.tube = 0; S.dir = S.th = clamp(q.a, -1.4, 1.4); S.tip = 0; if (S.air) { S.vy += vy; S.keep = S.assist; } else { S.vy = vy; this.leave(5); S.keep = S.assist; } S.loose = .5; S.safe = .5; S.on('out'); return; }
     w.at(S.along, q); S.dir += q.a - was; S.th = S.dir = damp(S.dir, q.a, 14, dt); if (!auto) S.pending += 60 * dt; S.boost = Math.min(1, S.boost + .05 * dt); S.load = input.jump && !S.air ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt); S.tube = 1;
+    if (ledge && S.along < w.len) { S.on('ledge'); if (S.air) S.over += FALL * ledge; else { const v = S.lean; this.leave(0); S.vy = 2.6 + (S.early < .3 ? 2 : 0); S.over = FALL * ledge; S.keep = 0; S.air = .001; S.lean = v; } } // off the end of a length of mill race
     if (S.air) { // S.over is how far you are off the bottom of it, S.vy how fast that is changing
       S.air += dt; S.edge = damp(S.edge, 0, 14, dt); S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : 1) * dt; S.over += S.vy * dt; S.tipV = damp(S.tipV + s * 2.2 * dt, 0, 1.2, dt); S.tip = clamp((S.assist ? damp(S.tip, 0, .7, dt) : S.tip) + S.tipV * dt, S.assist ? -.6 : -1, S.assist ? .6 : 1); S.off = !auto && Math.abs(s) > .9 ? S.off + dt : 0; const left = (S.vy + Math.sqrt(Math.max(0, S.vy * S.vy + 2 * GRAVITY * S.over))) / GRAVITY; if (!auto) this.tricks(dt, input, s, left);
       if (!auto && S.over > .4 && (S.off > .6 || !S.assist && Math.abs(S.tip) > .8)) { S.x = q.x + Math.cos(q.a) * Math.sin(S.tip) * CUP; S.t = q.t - Math.sin(q.a) * Math.sin(S.tip) * CUP; S.y = q.y + CUP * (1 - Math.cos(S.tip)) + S.over; this.over_(Math.sign(S.off > .6 ? s : S.tip), 0, q); return; }

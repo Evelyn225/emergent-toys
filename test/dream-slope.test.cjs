@@ -591,3 +591,8 @@ test('the little train: comes down beside the run clear of everything, and you c
         assert.ok(on > (assist ? 8 : 2.5), `${seed} ${k}, ${v} m/s, assist ${assist}: on it ${on.toFixed(1)} s, as far as ${far | 0} of ${LONG_ | 0}`); assert.ok(!S.roof && !did.has('fall'), 'and off again'); } }
     assert.ok(lines >= 2, `${lines} in 29 km`); } } finally { P.reseed(0); }
 });
+test('the way through the windmill is a mill race: level lengths, and at the end of each a drop that throws you', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { LEVEL, FALL } = await load('ways.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  try { P.reseed(0); const w = ways.first('mill'), e = w.steps; assert.ok(e.n > 6); assert.equal(w.drops(0, w.len), e.n); const a = w.at(e.from + LEVEL - .01).y, b = w.at(e.from + LEVEL + .01).y; assert.ok(Math.abs(a - b - FALL) < .05, `${a - b}`); assert.ok(Math.abs(w.at(e.from - .01).y - w.at(e.from + .01).y) < .05 && Math.abs(w.at(e.to + .01).y - w.at(e.to + 1).y) < 1);
+    assert.equal(ways.first('park').drops(0, 500), 0); const S = new Ride(w.c), did = []; S.on = e => did.push(e); S.v = 22; S.enter(w); S.over = 0; S.air = 0; let up = 0, high = 0, n = 0; while (S.way && n++ < 9000) { S.step(1 / 90, { ...I }, {}); if (S.air && S.way) { up++; high = Math.max(high, S.over); } } const l = did.filter(q => q === 'ledge').length; assert.equal(l, e.n); assert.ok(up / n > .2 && up / n < .85, `in the air ${(up / n * 100) | 0}% of the way`); assert.ok(high < 5, `${high} m`); assert.ok(did.includes('out') && !did.includes('fall')); } finally { P.reseed(0); }
+});

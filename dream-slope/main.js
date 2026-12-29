@@ -142,7 +142,7 @@ async function start() {
     else if (what === 'scrape') { sound.thump(.15 + .4 * o.k); burst(12, 3); if (o.soft && o.kind.startsWith('who')) dream.touch(S.x, S.y + 1, S.t); }
     else if (what === 'revert') { sound.swish(); burst(16, 2.6); }
     else if (what === 'leave') { if (o > 0) { sound.pop?.(Math.min(1, o / 8)); burst(14, 2); } }
-    else if (what === 'chute') sound.note(6, .05);
+    else if (what === 'chute') sound.note(6, .05); else if (what === 'ledge') { burst(26, 3.4); sound.swish(); }
     else if (what === 'roof') { sound.clank(); sound.note(5, .05); rumble(.3, .3, 120); } else if (what === 'alight') { sound.note(2, .06); sound.toot(); }
     else if (what === 'grind') { sound.clank(); sound.note(4, .05); }
     else if (what === 'under') sound.note(3, .06);

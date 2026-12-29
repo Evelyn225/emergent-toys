@@ -6,6 +6,7 @@ import { base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, se
 import { clamp, smooth } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
+export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
 const TUBE = 70, lerp = (a, b, k) => a + (b - a) * k;
 
 // a smooth line through points, however they are spaced, as points STEP apart
@@ -36,10 +37,14 @@ class Way {
     this.kind = kind; this.k = k; this.c = c; this.slot = Math.round(c / 240 - .5); this.from = c + GAP; this.until = this.from + TUBE; this.to = end; this.source = feed;
     const a = this.until, b = end, top = t => railTop(t, { tube: true, from: this.from }) - PIPE * 2 - .42, h = heading(a), e = heading(b) - .12, on = [centre(a), top(a), a], off = [centre(b) + 3.6, base(b) + 3, b];
     const mid = curve(knots), go = join(on, [Math.sin(h), -.12, Math.cos(h)], mid[0], way(mid[0], mid[2])), back = join(mid.at(-1), way(mid.at(-3), mid.at(-1)), off, [Math.sin(e), -.22, Math.cos(e)]); this.P = curve([...over(go, 14, 0), ...mid.slice(1, -1).filter((_, i) => i % 3 === 1), ...over(back, 0, 46)]);
-    const P = this.P, n = P.length, A = this.A = new Float32Array(n); for (let i = 0; i < n; i++) { const p = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)]; A[i] = Math.atan2(q[0] - p[0], q[2] - p[2]); if (i) A[i] = A[i - 1] + Math.atan2(Math.sin(A[i] - A[i - 1]), Math.cos(A[i] - A[i - 1])); } this.len = (n - 1) * STEP;
+    const P = this.P, n = P.length, A = this.A = new Float32Array(n); for (let i = 0; i < n; i++) { const p = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)]; A[i] = Math.atan2(q[0] - p[0], q[2] - p[2]); if (i) A[i] = A[i - 1] + Math.atan2(Math.sin(A[i] - A[i - 1]), Math.cos(A[i] - A[i - 1])); } this.len = (n - 1) * STEP; if (kind === 'mill') { const from = 46, N = Math.floor((this.len - 70 - from) / LEVEL); this.steps = { from, to: from + N * LEVEL, n: N }; }
   }
   // where the bottom of it is s metres along: which way it points (a), how it climbs (g) and how it bends (k)
-  at(s, to = {}) { const P = this.P, A = this.A, n = P.length, f = clamp(s / STEP, 0, n - 1.001), i = Math.floor(f), u = f - i, p = P[i], q = P[i + 1], i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3), h = i => (P[Math.min(n - 1, i + 1)][1] - P[Math.max(0, i - 1)][1]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * STEP); to.x = lerp(p[0], q[0], u); to.y = lerp(p[1], q[1], u); to.t = lerp(p[2], q[2], u); to.a = lerp(A[i], A[i + 1], u); to.g = lerp(h(i), h(i + 1), u); to.k = (A[i1] - A[i0]) / ((i1 - i0) * STEP); return to; }
+  at(s, to = {}) { const P = this.P, A = this.A, n = P.length, f = clamp(s / STEP, 0, n - 1.001), i = Math.floor(f), u = f - i, p = P[i], q = P[i + 1], i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3), h = i => (P[Math.min(n - 1, i + 1)][1] - P[Math.max(0, i - 1)][1]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * STEP); to.x = lerp(p[0], q[0], u); to.y = lerp(p[1], q[1], u); to.t = lerp(p[2], q[2], u); to.a = lerp(A[i], A[i + 1], u); to.g = lerp(h(i), h(i + 1), u); if (this.steps) { to.y += this.ledge(s); if (s > this.steps.from && s < this.steps.to) to.g += FALL / LEVEL; } to.k = (A[i1] - A[i0]) / ((i1 - i0) * STEP); return to; }
+  // the one from a mill is not a slide but a mill race: level lengths with a drop between them. How far the floor is over the even
+  // slope there: it gains on it all along a length, and then loses the lot at once
+  ledge(s) { const e = this.steps; if (!e || s <= e.from || s >= e.to) return 0; const q = (s - e.from) / LEVEL; return (q - Math.floor(q)) * FALL; }
+  drops(a, b) { const e = this.steps; if (!e) return 0; const n = s => Math.floor((clamp(s, e.from, e.to) - e.from) / LEVEL); return n(b) - n(a); } // how many of them there are between two places
   pipe() { // the closed part, from where the water comes from, round and on to the front of the bit over the path
     const t0 = this.from, x0 = centre(t0), h = heading(t0), c = Math.cos(h), n = Math.sin(h), y0 = railTop(t0, { tube: true, from: t0 }) - PIPE - .05, [sx, sy, st] = this.source, sg = Math.sign(sx - x0), R = 24, P = [];
     for (let i = 0; i <= 5; i++) { const a = i / 5 * 1.25, u = sg * R * (1 - Math.cos(a)), v = -R * Math.sin(a); P.push([x0 + u * c + v * n, y0 + i * i * .16, t0 - u * n + v * c]); }
