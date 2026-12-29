@@ -398,7 +398,7 @@ varying vec3 vP, vN; varying vec2 vUv; flat varying float vK, vWay;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.55); }
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 void main() {
-  int k = int(vK + .5); vec4 q; float w = bored(vP, 2., q), y1 = vP.y - boreAt(uBore.x - vP.z).w; if (k < 3) { float o = vWay < .5 ? arched(vec2(q.w, y1)) : arched(q.xy); if (o < (k == 2 ? (vWay < .5 ? -9. : -.02) : -.03)) discard; }
+  int k = int(vK + .5); vec4 q; float w = bored(vP, 2., q), y1 = vP.y - boreAt(uBore.x - vP.z).w; if (k < 3) { float o = vWay < .5 ? arched(vec2(q.w, y1)) : arched(q.xy); if (o < (k == 2 ? (vWay < .5 ? -9. : .20) : -.03)) discard; }
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = unit(vN, vec3(0., 1., 0.)); if (dot(N, V) < 0.) N = -N; vec3 G = N; float ends = min(q.z, uBore.y - q.z), near = 1. - smoothstep(9., 46., dist);
   if (k == 3) { vec3 g = texture(uPane, vec3(vUv, 4.), -.4).rgb; g *= g; float in_ = step(0., dot(vN, V)); vec3 c = g * (.75 + .5 * nz(vP.xy / 1.3).r) * mix(vec3(1., .50, .17) * mix(.25, 1.6, uNight), uSkyCol * .95 + boreSun() * 1.1, in_) * 1.6; gl_FragColor = vec4(air(c + litOut(vec3(.03), N, V, vP, 1., .5, 1.) * .3 * (1. - in_), vP), 1.); return; } // from inside, the day through it; from outside, the lamps
   vec4 big = nz(vUv / 13.), sm = nz(vUv / 2.9), fine = nz(vUv / .7); vec3 alb; float ao = 1., gloss = .05, snow = 0.;
