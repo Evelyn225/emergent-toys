@@ -2,7 +2,7 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { height, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, nave, indoors, WALL, SPLAY, lump } from './path.js';
+import { height, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, nave, indoors, yarn, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { CUP } from './ways.js';
 import { outOf } from './doors.js';
@@ -93,6 +93,8 @@ export class Ride {
   }
   // a cathedral: smooth from end to end inside, a doorway that narrows down to it, and the same from outside, if you go round
   walls() {
+    { const S = this, n = yarn(S.t, 1); if (n) { const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), e = S.t - n.from, in_ = FRONT - BODY - .3, out = BACK + BODY, hit = (x, t, deep) => { this.strike(x * c + t * s, -x * s + t * c, deep, 'wall'); if (!S.air) S.y = height(S.x, S.t); }; // the houses along a street: a front, a back, and the end of the row
+      if (S.y < base(S.t) + 11 && a > in_ && a < out) { if (a < in_ + 2.4) hit(-sg, 0, (a - in_) * c); else if (e < 2.5) { if (a > 15) hit(sg * .8, -.6, Math.min(.35, out - a)); else hit(-sg * .78, -.62, Math.min(.6, a - in_)); } else hit(sg, 0, (out - a) * c); } return; } }
     const S = this, n = nave(S.t); if (!n || S.t < n.from - 40) { S.round = 0; return; } const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
     const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), hit = (x, t, deep) => { this.strike(x * c + t * s, -x * s + t * c, deep, 'wall'); if (!S.air) S.y = height(S.x, S.t); };
     if (e < 0) { const lim = WALL - e * .8 - BODY - .2; /* the slant of the doorway leads you in. If you are making for the outside, or are nearer to it, the front turns you that way instead */ if (a > lim && a < 27 + BODY) { if (a > 19 || a > 12 && (S.dir - h) * sg > .12) { S.round = 1; } else if (a < 13) S.round = 0; if (S.round) hit(sg * .8, -.6, Math.min(.35, (27 + BODY - a) * .8)); else hit(-sg * .78, -.62, Math.min(1.2, (a - lim) * .8)); } } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
@@ -145,6 +147,7 @@ export class Ride {
     { const f = S.keep && (aloft(S.t) || aloft(S.t + 16)); if (f && S.loose <= 0 && (S.t < f.from || S.y > railTop(S.t, f) - 1.4)) { // lined up with a slide: you follow the bend of it, and don't sail over the whole length
       const far = Math.max(8, S.v * .5); S.dir += clamp(Math.atan((centre(S.t + far) + f.off - S.x) / far) - S.dir, -.4, .4) * 5.5 * dt; const high = S.y - railTop(Math.max(S.t, f.from), f) - 1.6; if (high > 0 && S.t > f.from) { S.vy -= Math.min(14, high * 7) * dt; const g = Math.max(-.6, (railTop(S.t + 12, f) - railTop(S.t, f)) / 12 - .06), down = Math.min(-.25, g) * S.v - high / Math.max(.3, (f.from + 26 - S.t) / S.v); if (S.vy > down) S.vy = damp(S.vy, down, 5 * smooth(26, 40, S.v), dt); } } }
     const q = (S.t + 170) % CELL, over = S.y - Math.max(base(S.t) + 17, h0 + 5); if (q < 240 && over > 0) S.vy -= Math.min(30, over * 5) * dt; // keep your head under the roofs
+    if (Math.abs(S.x - centre(S.t)) < FRONT && yarn(S.t)) { const up_ = S.y - base(S.t) - 5.2; if (up_ > 0) { S.vy -= Math.min(34, up_ * 14) * dt; if (!S.caught) { S.caught = 1; S.on('yarn'); } } else S.caught = 0; } // up into the yarn, which gives, and puts you back
     if (indoors(S.t) && Math.abs(S.x - centre(S.t)) < 13) { const up_ = S.y - base(S.t) - (nave(S.t).alley ? 8.5 : 5) - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
     { const f = flume(S.t); if ((f || !auto) && this.rail(false)) return; if (f) this.pipe(f, dt); }
