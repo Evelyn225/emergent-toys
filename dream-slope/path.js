@@ -35,11 +35,12 @@ const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.t
 // In some stretches a little train comes out of a tunnel on the uphill side, runs along beside you, and goes into another one (tramway.js).
 // from, to: the mouths of the tunnels; near, far: the part between them where it is close beside the run, TRAM metres to the left of the middle.
 // The tunnels are ASIDE metres further out, each under a mound of its own, HOOD metres of it, and by the end of that the line is down inside the hill
+export const TRAINS = .27; // the share of stretches that have one
 export const TRAM = 8.7, ASIDE = 22, HOOD = 75;
-export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < .55 && t > c - 60 && t < c + 1400 ? { n, from: c + 130, near: c + 290, far: c + 1040, to: c + 1200 } : null; };
+export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < TRAINS && t > c - 60 && t < c + 1400 ? { n, from: c + 130, near: c + 290, far: c + 1040, to: c + 1200 } : null; };
 export const siding = (n, t) => TRAM + ASIDE * Math.max(1 - smooth(n.from + 4, n.near, t), smooth(n.far, n.to - 4, t)); // how far to the left of the middle its line is
 const bed = t => { const n = tram(t); return n ? smooth(n.from - 190, n.from - 80, t) * (1 - smooth(n.to + 80, n.to + 200, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
-export function mound(x, t) { const n = tram(t); if (!n || t > n.from && t < n.to) return 0; const e = t < n.from ? n.from - t : t - n.to; if (e > HOOD) return 0; const l = Math.abs(x - centre(t) + TRAM + ASIDE); return l > 13 ? 0 : 7.4 * smooth(2, 5, e) * (1 - smooth(32, HOOD, e)) * (1 - smooth(3.4, 13, l)); }
+export function mound(x, t) { const n = tram(t); if (!n || t > n.from && t < n.to) return 0; const e = t < n.from ? n.from - t : t - n.to; if (e > HOOD) return 0; const l = Math.abs(x - centre(t) + TRAM + ASIDE); return l > 13 ? 0 : 8.2 * smooth(2, 5, e) * (1 - smooth(32, HOOD, e)) * (1 - smooth(3.4, 13, l)); }
 // And in some there is a street, with a roof of yarn (yarn.js): YARN metres of it, the houses' fronts and backs this far to each side of the middle
 export const YARN = 256, FRONT = 10, BACK = 18;
 export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return n >= 0 && hash2(n + seed * 101, 97) < .6 && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
@@ -76,7 +77,7 @@ export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .80 && !(q && at > q.from - 95 && at < q.to + 110) && !yarn(at, 55)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !yarn(at, 55)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
