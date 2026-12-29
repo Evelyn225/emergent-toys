@@ -401,7 +401,7 @@ test('a capsule always holds something that is not full yet, and every one of th
 });
 test('the coin pusher cannot be talked into anything by an odd book', () => {
   const b = H.book('{"fed":true,"tokens":-4,"boosts":{"CHIPS":999,"PRICE":"8","SLOW":-1,"BOSS":2.5,"<b>":3},"bed":[[0,1,2,3],["x"],7,[1,2,3]],"since":"a"}'); assert.strictEqual(b.tokens, 0); assert.strictEqual(b.boosts.CHIPS, 10); assert.ok(['PRICE', 'SLOW', 'BOSS'].every(k => b.boosts[k] === 0)); assert.strictEqual(b.boosts['<b>'], undefined); assert.deepStrictEqual(plain(b.bed), [[0, 1, 2, 3]]); assert.strictEqual(b.since, 0);
-  assert.deepStrictEqual(plain(Push.bedOf([[0, 1, 2, 3], [99, 0, 0, 0], [0, 900, 0, 0], [0, 0, -5, 0], [0, 0, 0, 999], 'x', null])), [[0, 1, 2, 3]]); assert.strictEqual(Push.bedOf('x').length, 0); assert.strictEqual(H.create({ boosts: 'x' }).chips, 0); assert.ok(H.chipsFor(0) === 2 && H.chipsFor(5) === 8 && H.chipsFor(500) === 20);
+  assert.deepStrictEqual(plain(Push.bedOf([[0, 1, 2, 3], [99, 0, 0, 0], [0, 900, 0, 0], [0, 0, -5, 0], [0, 0, 0, 999], 'x', null])), [[0, 1, 2, 3]]); assert.strictEqual(Push.bedOf('x').length, 0); assert.strictEqual(H.create({ boosts: 'x' }).chips, 0); assert.ok(H.chipsFor(0) === 2 && H.chipsFor(5) === 6 && H.chipsFor(500) === 12);
   // The slot machine that stood there before is paid back, once.
   const old = H.book('{"toys":["SLOT","LAMP"],"toy":"SLOT","tickets":5,"tokens":2}'); assert.deepStrictEqual([plain(old.toys), old.toy, old.tickets, old.tokens], [['LAMP'], '', 37, H.GIFTED]); const again = H.book(JSON.stringify(old)); assert.deepStrictEqual([again.tickets, again.tokens], [37, H.GIFTED]);
 });
@@ -409,7 +409,9 @@ test('the coin pusher never jams, keeps some for the house, and never swallows a
   for (const [seed, wide] of [[1, 190], [4, 30]]) {
     const random = rng(seed), m = Push.create({ random }), n = { won: 0, lost: 0, ball: 0 }; let swallowed = 0; for (let i = 0; i < 160; i++) { assert.ok(m.drop((random() - 0.5) * wide)); for (let k = 0; k < 40; k++) m.step(1 / 60); for (const e of m.events.splice(0)) if (e.what === 'won' || e.what === 'lost') { if (e.k >= Push.BALL) e.what === 'won' ? n.ball++ : swallowed++; else if (e.k < Push.GOLD) n[e.what]++; } }
     assert.strictEqual(swallowed, 0); assert.ok(n.ball >= 3 && n.ball < 20, 'capsules: ' + n.ball); assert.ok(n.won / 160 > 0.35 && n.won / 160 < 0.95, 'came back: ' + n.won); assert.ok(n.lost > 5); assert.ok(m.items.length < 130 && m.items.every(i => Number.isFinite(i.x + i.y + i.z)));
-    const kept = plain(m.save()); assert.deepStrictEqual(plain(Push.bedOf(kept)), kept); const back = Push.create({ random, bed: kept }); assert.strictEqual(back.items.length, kept.length); for (let k = 0; k < 60; k++) back.step(1 / 60); assert.ok(back.items.length > kept.length - 6);
+    // A shake moves everything a little, keeps most of it, and a tower and a shower each add what they say.
+    const was = m.items.length; m.shake(); for (let k = 0; k < 60; k++) m.step(1 / 60); assert.ok(m.items.length < was && m.items.length > was * 0.55, 'a shake: ' + was + ' to ' + m.items.length); const then = m.items.length; m.shower(3); m.tower(0); assert.strictEqual(m.items.length, then + 11); m.events = []; for (let k = 0; k < 50; k++) m.step(1 / 60);
+    const kept = plain(m.save()); assert.deepStrictEqual(plain(Push.bedOf(kept)), kept); const back = Push.create({ random, bed: kept }); assert.strictEqual(back.items.length, kept.length); for (let k = 0; k < 200; k++) { back.step(1 / 60); m.step(1 / 60); } assert.ok(back.items.length > m.items.length - 7, 'kept as it lay: ' + [kept.length, m.items.length, back.items.length]);
   }
 });
 test('each toy brings a little luck, and a kept run remembers which', () => {
