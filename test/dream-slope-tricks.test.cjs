@@ -69,11 +69,12 @@ test('on to a rail and off it again: what you did at each end is part of the nam
 });
 
 test('in a chute there is a half pipe under you, and the tricks that belong to one', async () => {
-  const { Ride } = await load('ride.js'), { ways } = await chutes(); let w; for (let k = 1; !w; k++) { const q = ways.look(k); if (q?.kind === 'mill') w = q; }
-  const names = new Set(), run = (turn, over, back, sec, dip, at) => { const S = new Ride(w.c - 90); let land = null, gone = false; S.enter(w); S.along = at; S.air = S.over = 0; S.v = 24; S.log.surface = w.kind; S.log.way = w; if (back) S.face = S.spun = Math.PI; S.popLoad = S.load = 1; S.on = (k, o) => { if (k === 'land') land ??= o; if (k === 'fall') gone = true; };
-    for (let i = 0; i < 900 && !land && !gone; i++) { const I = { ...idle }; if (!i) { S.load = 1; I.pop = 1; } if (S.air > .05 && S.air < sec && (!dip || S.air % .5 < .45)) Object.assign(I, turn); if (S.air > .08 && S.air < .38) Object.assign(I, over); S.step(1 / 90, I); } if (land && !land.bad) names.add(land.words.join(' ')); };
-  for (const at of [90, 120, 150, 180, 210]) for (const sec of [1.2, 1.4, 1.7, 2]) for (const dip of [false, true]) { run(R, U, false, sec, dip, at); run(L, D, false, sec, dip, at); run(R, U, true, sec, dip, at); run(R, D, true, sec, dip, at); }
-  assert.ok([...names].some(n => n.startsWith('McTwist')), [...names].join('; ')); assert.ok([...names].some(n => n.startsWith('crippler')), [...names].join('; ')); assert.ok([...names].some(n => n.endsWith('over the side')), [...names].join('; '));
+  const { Ride } = await load('ride.js'), { height, centre } = await load('path.js'), { ways } = await chutes(); let w; for (let k = 1; !w; k++) { const q = ways.look(k); if (q?.kind === 'mill') w = q; }
+  // coming down off a jump in it, or having gone over the side of it, with the turns already made
+  const down = (half, over, back, side) => { const S = new Ride(w.c - 90); let land = null; if (back) S.face = S.spun = Math.PI; S.enter(w); S.along = 150; S.air = S.over = 0; S.v = 24; S.step(1 / 90, { ...idle }); S.log.surface = w.kind; S.leave(0); S.air = .5; S.over = .02;
+    if (side) { S.over_(1, 3, S.q, 3.5); S.t = 900; S.x = centre(900); S.y = height(S.x, 900) + .02; S.dir = S.th = 0; S.bail = S.y; } S.vy = -6; S.spin = half * Math.PI; S.flip = over * 2 * Math.PI; S.on = (k, o) => { if (k === 'land') land ??= o; };
+    for (let i = 0; i < 20 && !land; i++) S.step(1 / 90, { ...idle }); assert.ok(land && !land.bad); return land; };
+  for (const [args, name, pts] of [[[-3, -1], 'McTwist', 300], [[3, 1], 'crippler', 300], [[-4, 1, true], 'Haakon flip', 400], [[-2, 0], 'backside 360', 0], [[-3, -1, false, true], 'McTwist, over the side', 450], [[2, 0, false, true], 'frontside 360, over the side', 150]]) { const got = down(...args); assert.equal(got.words.join(' '), name); assert.ok(got.pts >= Math.abs(args[0]) * 250 + Math.abs(args[1]) * 900 + pts, `${name}: ${got.pts}`); }
 });
 const chutes = async () => { const { Ways } = await load('ways.js'), { Park } = await load('park.js'), { Crescents } = await load('crescent.js'), { Mills } = await load('mill.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), M = new THREE.Material(), G = () => new THREE.Group(), park = new Park(G(), new Lattice(M)); return { ways: new Ways(park, new Mills(G(), park, new Crescents(G(), park, M), M)) }; };
 
