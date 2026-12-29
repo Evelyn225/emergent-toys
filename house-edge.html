@@ -312,7 +312,7 @@
         function keepUp(ms) {
             if (sharpDone) return; if (document.hidden || ms > 250 || timed !== mode) { gaps = []; timed = mode; return; } if (gaps.push(ms) < 100) return;
             const mid = gaps.sort((a, b) => a - b)[50]; gaps = []; if (trial) { if (mid > trial.ms * 0.88) { sharp = trial.sharp; sharpDone = true; fitCanvas(); } trial = null; return; }
-            if (mid < 21) return; if (sharp < 0.6) { sharpDone = true; return; } trial = { ms: mid, sharp }; sharp *= 0.75; fitCanvas();
+            if (mid < 21) return; if (canvas.width / W * 0.75 < 0.7) { sharpDone = true; return; } trial = { ms: mid, sharp }; sharp *= 0.75; fitCanvas();
         }
         function size() {
             W = innerWidth; HH = innerHeight; fitCanvas(); look();
