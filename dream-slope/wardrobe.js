@@ -69,11 +69,14 @@ export function charmParts(what, size = 1) {
 export const clipParts = r => [-1, 1].map(q => flat(WING(q), r, r * .09).rotateY(q * .55));
 
 // ---- hung from one point and swinging: a weight on a string. push: what shoves it, in whatever space it hangs in, gravity and all
+// push p out of anything solid it has got into, r is how thick it is itself. head: leave the head out, it is hanging from there
+const ab = new THREE.Vector3(), ap = new THREE.Vector3();
+export function clear(p, solid, r, head) { for (const { a, b, r: R, soft } of solid) { if (head && soft) continue; ab.subVectors(b, a); const t = Math.min(1, Math.max(0, ap.subVectors(p, a).dot(ab) / (ab.dot(ab) || 1))); ap.copy(a).addScaledVector(ab, t); ab.subVectors(p, ap); const l = ab.length() || 1e-6; if (l < R + r) p.copy(ap).addScaledVector(ab, (R + r) / l); } return p; }
 export class Swing {
   constructor(l = .15) { this.l = l; this.p = new THREE.Vector3(0, -l, 0); this.v = new THREE.Vector3(); this.from = new THREE.Vector3(1e9, 0, 0); this.d = new THREE.Vector3(); this.m = new THREE.Matrix4(); this.x = new THREE.Vector3(); this.z = new THREE.Vector3(); }
-  step(dt, at, push) {
+  step(dt, at, push, solid) {
     const { p, v, d, l } = this; if (this.from.distanceToSquared(at) > .25) { p.copy(at).addScaledVector(push, l / (push.length() || 1)); v.set(0, 0, 0); } this.from.copy(at); const n = Math.max(1, Math.ceil(dt / .008)), h = dt / n;
-    for (let i = 0; i < n && h > 0; i++) { v.addScaledVector(push, h).multiplyScalar(Math.exp(-1.9 * h)); d.copy(p); p.addScaledVector(v, h).sub(at).setLength(l).add(at); v.subVectors(p, d).divideScalar(h).clampLength(0, 3.2); }
+    for (let i = 0; i < n && h > 0; i++) { v.addScaledVector(push, h).multiplyScalar(Math.exp(-1.9 * h)); d.copy(p); p.addScaledVector(v, h).sub(at).setLength(l).add(at); if (solid) clear(p, solid, .030).sub(at).setLength(l).add(at); v.subVectors(p, d).divideScalar(h).clampLength(0, 3.2); }
   }
   // where the thing on the end of it is drawn: hung from at, turned to face front
   pose(at, front) { const { d, x, z, m, p } = this; d.subVectors(at, p).normalize(); x.copy(front).addScaledVector(d, -front.dot(d)); if (x.lengthSq() < 1e-6) x.set(d.y, -d.x, 0); x.normalize(); z.crossVectors(x, d); return m.makeBasis(x, d, z).setPosition(at); }

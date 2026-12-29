@@ -431,7 +431,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight; varying vec3 vW, vN; varying float vD, vFar; void main() { vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4(vec3(1., .74, .40) * e * pow(1. - vD, 1.6) * mix(.10, .26, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 21 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
@@ -442,7 +442,7 @@ flat varying vec2 vShow;
 uniform float uTurn; // a wheel, turning about its middle
 #endif
 #ifdef JOINTS
-attribute vec4 skin; uniform mat4 uB[21]; varying float vOwn;
+attribute vec4 skin; uniform mat4 uB[26]; varying float vOwn;
 #ifdef HANDS
 attribute vec4 sewn; varying vec4 vSewn;
 #endif
@@ -754,5 +754,5 @@ export const contactMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U
   fragmentShader: `precision highp float; uniform vec3 uSkyCol, uSnowCol; uniform float uDark; varying vec2 q; void main() { vec2 e = vec2(q.x * .31, q.y * 1.); float d = length(vec2(max(abs(e.x) - .09, 0.), max(abs(e.y) - .70, 0.))); gl_FragColor = vec4(uSnowCol * uSkyCol * .34, uDark * .62 * pow(clamp(1. - d / .20, 0., 1.), 1.6)); }` });
 
 // the same, for things with joints
-export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[21]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
+export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[26]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
 export const depthMaterial = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `${VIN} void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * IM * vec4(position, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });

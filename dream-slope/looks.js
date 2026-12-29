@@ -59,10 +59,10 @@ export function fringe(P, hair, streak) {
   curl(P, [[.082, .304, .006], [.112, .278, .016], [.122, .246, .030], [.118, .222, .046]], .010, H, { u: .4 });
 }
 // a bunch of hair, on the scarf's bones: many locks, tied at the top, full in the middle, each ending where it likes
-export function bunch(P, hair, streak, { long = .62, wide = .050, z = .118, count = 16, up = .10 } = {}) {
-  const H = lin(hair), T = lin(streak), LINK = .175, bone = p => { const q = clamp(-p.y / LINK, 0, 4.999), b = Math.floor(q); return [SCARF + b, SCARF + Math.min(4, b + 1), smooth(.45, 1, q - b)]; };
-  for (const s of z ? [-1, 1] : [1]) for (let i = 0; i < count; i++) { const a = i * 2.39996, r = Math.sqrt((i + .5) / count), h = noise(i * 3.7, s * 5 + 9), l = long * (1 - .30 * r * r + .10 * h), W = wide * r, C = Math.cos(a), D = Math.sin(a), Z = z * s, out = z ? s : 0, p = (u, k, flick = 0) => [C * W * k + flick * C * .03, -l * u, Z + D * W * k + out * (.020 * Math.sin(u * 2.6)) + flick * (D * .025 + out * .018)];
-    lock(P, [[C * .010, .006, Z + D * .010 - out * .02], p(.10, .75), p(.30, 1.12), p(.55, 1), p(.80, .62, .3), p(1, .34, 1.2 + h)], .0155 + .006 * (1 - r), bone, i % 4 === 1 ? T : H, { n: 15, m: 6, flat: .5, u: (i % 4) * .25, up: [C, 0, D + .01], taper: .94, root: .62 }); }
+export function bunch(P, hair, streak, { long = .62, wide = .050, two = true, count = 16 } = {}) {
+  const H = lin(hair), T = lin(streak), LINK = .175; for (const s of two ? [-1, 1] : [0]) { const base = s > 0 ? 21 : SCARF, bone = p => { const q = clamp(-p.y / LINK, 0, 4.999), b = Math.floor(q); return [base + b, base + Math.min(4, b + 1), smooth(.45, 1, q - b)]; };
+    for (let i = 0; i < count; i++) { const a = i * 2.39996, r = Math.sqrt((i + .5) / count), h = noise(i * 3.7, s * 5 + 9), l = long * (1 - .30 * r * r + .10 * h), W = wide * r, C = Math.cos(a), D = Math.sin(a), p = (u, k, flick = 0) => [C * W * k + flick * C * .03, -l * u, D * W * k + s * .020 * Math.sin(u * 2.6) + flick * (D * .025 + s * .018)];
+      lock(P, [[C * .010, .006, D * .010 - s * .02], p(.10, .75), p(.30, 1.12), p(.55, 1), p(.80, .62, .3), p(1, .34, 1.2 + h)], .0155 + .006 * (1 - r), bone, i % 4 === 1 ? T : H, { n: 15, m: 6, flat: .5, u: (i % 4) * .25, up: [C, 0, D + .01], taper: .94, root: .62 }); } }
 }
 // a face, and the way light runs along hair. Both go on the sheet
 const makeup = (cl, o) => cl.on('face', (c, h, W, H) => { SEW.fill(c, o.skin || '#f5c5b3', 0, 0, W, H); const X = z => (.5 + z / .24) * W, Y = y => (.30 - y) / .34 * H, soft = (x, y, r, col) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
@@ -76,7 +76,7 @@ const basics = (cl, o) => { makeup(cl, o); strands(cl); cl.on('knit', (c, h, W, 
 const PINK = '#f59cc2', HOT = '#ee4f94', CREAM = '#fff3f4', BROWN = '#5a3a37', SILVER = '#d5d9e6';
 const FLARE = { foot: -TH - SH - .052, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, slouch: .8, over: .16, pinch: .44, waist: [.100, .112, .140] };
 export const bubblegum = {
-  frame: { shoulder: .152 }, tail: { at: [-.040, .305, 0], two: true, long: true }, zip: [.146, .318, 0], hang: [-.112, -.075, -.092], goes: { board: 'sweetheart', charm: 'heart' },
+  frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.146, .318, 0], hang: [-.112, -.075, -.092], goes: { board: 'sweetheart', charm: 'heart' },
   charms: [.85, 1.0], kit: { glove: [lin('#f48fba'), .95], glove2: [lin('#d9528d'), .95], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
   sew(P) {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
@@ -87,7 +87,7 @@ export const bubblegum = {
     const round = t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.022 + (c > 0 ? .104 : .132) * c, .452 + .030 * -c + .010 * Math.cos(q * 2), .122 * d); }; trim(P, round, t => .026 + .007 * -Math.cos(t * TAU), on(CHEST), white, { n: 44, m: 12, long: .026 });
     for (const s of [-1, 1]) { const b = HAND - 3 + (s > 0 ? 2 : 0), y = -UA - FA + .004, c = t => { const q = t * TAU; return V(Math.cos(q) * .046, y, Math.sin(q) * .046); }; trim(P, c, .014, on(b), white, { n: 20, m: 8, long: .018, up: V(0, 1, .01) }); }
     headOf(P, { hair: '#ecbf80', streak: '#f79cc6', lens: '#ff5fa6', band: HOT }); fringe(P, '#ecbf80', '#f58cbb'); bunch(P, '#e9ba78', '#f58cbb');
-    for (const [x, y, z, a, r, c] of [[.052, .286, .066, .7, .030, '#7fd4ff'], [.030, .296, -.070, -.9, .026, '#c9a2ff'], [-.092, .286, .030, 2.7, .030, '#ff7ab8'], [-.118, .236, -.036, 3.5, .034, '#7fd4ff'], [-.112, .190, .040, 2.8, .024, '#ffe38a']]) for (const g of clipParts(r)) { g.rotateZ(.35).rotateY(-a).translate(...big(V(x, y, z)).toArray()); P.put(g, [...lin(c), .16], [HEAD, HEAD, 0]); }
+    for (const [x, y, z, a, r, c] of [[.052, .286, .066, .7, .030, '#7fd4ff'], [.030, .296, -.070, -.9, .026, '#c9a2ff'], [-.092, .286, .030, 2.7, .030, '#ff7ab8'], [-.118, .236, -.036, 3.5, .034, '#7fd4ff'], [-.030, .300, -.048, -1.4, .024, '#ffe38a']]) for (const g of clipParts(r)) { g.rotateZ(.35).rotateY(-a).translate(...big(V(x, y, z)).toArray()); P.put(g, [...lin(c), .16], [HEAD, HEAD, 0]); }
     for (const s of [-1, 1]) trim(P, t => big(V(-.036 + Math.cos(t * TAU) * .021, .278 + Math.sin(t * TAU) * .021, s * .101)), .009, hd, hot, { n: 16, m: 7, long: .014, up: V(0, 0, 1) });
   },
   trousers(P, o) { return pants(P, { ...FLARE, n: 90, m: 56, rough: .95, lining: lin('#2a1512'), ...o }); },
