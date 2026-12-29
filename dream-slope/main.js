@@ -23,6 +23,7 @@ import { Ride } from './ride.js';
 import { Post, LOOKS, focus } from './post.js';
 import { Sound } from './audio.js';
 import { Dream } from './dream.js';
+import { Deck } from './player.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), canvas = $('view');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +55,7 @@ async function start() {
   await snowing(); let lastSpin = 0; const self = new Rider(OUTFITS.you), ghost = self.mesh; ghost.visible = false; scene.add(ghost); // you, for your shadow
   terrain.lattice = lattice; // so that no tree stands in a street
   await snowing(); const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); vm.deck.traverse(o => { o.frustumCulled = false; }); vm.legs.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root, vm.deck, vm.legs); const held = new Held(vm.root, (k, v) => sound.touch(k, v));
-  await snowing(); const post = new Post(renderer), sound = new Sound(), off = new THREE.Vector3(); for (const m of Object.values(post)) if (m?.isMaterial) ready.soon(m);
+  await snowing(); const post = new Post(renderer), sound = new Sound(), off = new THREE.Vector3(); for (const m of Object.values(post)) if (m?.isMaterial) ready.soon(m); const deck = new Deck(held, sound, { say: out => showing(out) }); sound.nap = on => deck.tape_?.nap(on);
 
   // ---- shadows: three nested squares, the far ones redrawn only when you have moved
   const depth = depthMaterial(), casc = [38, 210, 1050].map((r, i) => ({ r, c: new THREE.OrthographicCamera(-r, r, r, -r, 0, r * 2 + 2600), m: [U.uSM0, U.uSM1, U.uSM2][i].value, u: [U.uShadow0, U.uShadow1, U.uShadow2][i], step: [0, 14, 60][i], at: new THREE.Vector3(1e9, 0, 0), sun: new THREE.Vector3() }));
@@ -257,7 +258,7 @@ async function start() {
     vm.root.position.copy(cam.position); vm.root.quaternion.copy(cam.quaternion); sway = damp(sway, S.lean, 7, dt); const T_ = clock, c = (noise(T_ * 1.6, 33) * .010) * Math.min(S.v / 26, 1) * k; /* the hand has weight: it trails a turn and dips when you land */ glide.hx ??= { x: 0, v: 0 }; glide.hy ??= { x: 0, v: 0 }; spring(glide.hx, clamp(-glide.yaw.v * .030, -.035, .035), 9, dt); spring(glide.hy, clamp(glide.off.x * .07 - (S.air ? -.014 : 0) - glide.pitch.v * .02, -.045, .035), 11, dt); const wide = asp < 1 ? lerp(.62, 1, clamp((asp - .45) / .55)) : 1;
     // the hand: always there through your own eyes, only when it has something to show from behind
     { const fov = Math.tan(cam.fov * Math.PI / 360), small = .601 / fov; WH.wide = wide; WH.zoom = small * 1.6 * (asp < 1 ? 1.15 : 1); WH.x = (asp < 1 ? .13 : .235) * wide - sway * .012 + glide.hx.x; WH.y = (asp < 1 ? -.02 : -.062) + c * .6 - sway * .008 + glide.hy.x; WH.z = 0; WH.hide = chase;
-      held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); { const busy = held.t >= 0 && held.clip && held.clip.d - held.t > .35 && !S.down; pull = clamp(pull + clamp((busy ? 1 : 0) - pull, -dt / .55, dt / .40)); low = damp(low, S.air || S.v < 3 ? 0 : 1, 5, dt); } /* your eyes go to what's in your hand, and back to the hill just before it's done */ if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } } // left alone, you fidget
+      held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); { const busy = (deck.open || held.t >= 0 && held.clip && held.clip.d - held.t > .35) && !S.down; pull = clamp(pull + clamp((busy ? 1 : 0) - pull, -dt / .55, dt / .40)); low = damp(low, S.air || S.v < 3 ? 0 : 1, 5, dt); } /* your eyes go to what's in your hand, and back to the hill just before it's done */ if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } if (deck.open && clock - input.at > 1) input.at = Math.min(input.at, clock - 61); /* with the player out you ride on by yourself, unless you steer */ deck.swing = -sway * .9 - glide.yaw.v * .5; deck.update(dt, cam, S.white); } // left alone, you fidget
     rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const over = R.y - height(R.x, R.t), pipe = R.up && !R.way && flume(R.t), high = R.up ? 0 : smooth(.7, 3, over), to = R.way ? Math.atan(R.q.g) : pipe ? Math.atan((railTop(R.t + .8, pipe) - railTop(R.t - .8, pipe)) / 1.6) : lying(R.x, R.t, R.th, high, R.vy, S.v); R.lie = damp(R.lie ?? to, clamp(to, -.6, .6), high ? 6 : 16, dt); stance(rider.quaternion, { dir: R.th, tilt: R.lie, turn: -R.lean * .25, edge: -R.lean * .62 }); other.pose(dt, { crouch: R.crouch, lean: R.lean, air: !R.up && over > .15 ? 1 : 0, way: 0, speed: S.v });
   }
 
@@ -305,12 +306,12 @@ async function start() {
       const dir = now[13] || ay > .5 ? 1 : now[12] || ay < -.5 ? -1 : 0, way = dir ? 0 : now[15] || ax > .5 ? 1 : now[14] || ax < -.5 ? -1 : 0; if (!dir && !way) P.step = 0; else if (!P.step || performance.now() > P.rest) { P.rest = performance.now() + (P.step ? 160 : 380); P.step = 1; if (dir) move(dir); else nudge(way); }
       const go = hit(0), back = hit(1) || hit(9); P.was = now; if (go) (menu.contains(document.activeElement) && document.activeElement.matches('button, input') ? document.activeElement : $('resume')).click(); else if (back) menu.close(); return;
     }
-    if (hit(9)) { P.was = now; pause(); return; }
+    if (hit(9)) { P.was = now; pause(); return; } deck.pad(now);
     { const g = glance(bx, by, now[11]); if (g.x || g.y || P.look) { head.tx = g.x; head.ty = g.y; head.at = clock; } P.look = g.x || g.y; } // press it in to look behind you
     const x = bend(ax); if (x || P.x) input.axis = x; P.x = x; input.pitch = S.air ? Math.abs(ay) > .45 ? clamp(-ay * 1.15, -1, 1) : 0 : 0;
     for (const k in HOLD) if (now[HOLD[k]] !== !!P.was[HOLD[k]]) input[k] = +now[HOLD[k]];
     const some = l => l.some(i => now[i]), did = l => l.some(i => P.was[i]); if (some([6, 1, 13]) !== did([6, 1, 13])) input.d = +some([6, 1, 13]); if (now[7] !== !!P.was[7]) input.boost = +now[7];
-    if (hit(0)) { input.jump = 1; wake(); } else if (up(0)) letGo(); if (hit(2)) look_at(); if (hit(4) || hit(5)) swap(); if (hit(3)) look_(); if (hit(8)) mute();
+    if (hit(0)) { input.jump = 1; wake(); } else if (up(0)) letGo(); if (hit(2)) look_at(); if (hit(4) || hit(5)) swap(); if (hit(3)) look_();
     if (any) { input.at = clock; if (!started && (x || now.some(Boolean))) wake(); }
     if (clock > P.hum) { P.hum = clock + .1; if (S.grind) rumble(.35, .12, 130); else if (S.skid > .3 && !S.air) rumble(.22 * S.skid, .16 * S.skid * Math.min(1, S.v / 20), 130); else if (S.boosting > .5 && !S.air) rumble(.12, .05, 130); } P.was = now;
   }
@@ -333,6 +334,9 @@ async function start() {
   }
   $('sound').onclick = mute; $('detail').onclick = e => { auto = false; level = (level + (e.detail === -1 ? 3 : 1)) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').lastElementChild.textContent = ['low', 'medium', 'high', 'highest'][level]; settle = 20; }; label();
   $('skip').onclick = e => { document.body.classList.add('skipped'); e.currentTarget.blur(); wake(); hello = 0; words.drop('card'); }; // straight to the riding: no keys, no name board
+  // the little music player. While it is out the arrow keys and the pointer are its own
+  function showing(out) { clear(); document.body.classList.toggle('decked', out); $('open-deck').textContent = out ? 'put it away' : 'music'; if (out) { showing.lock = locked; if (locked) { locked = false; document.exitPointerLock(); document.body.classList.remove('looking'); } input.at = Math.min(input.at, clock - .6); } else { canvas.style.cursor = ''; if (input.mine) input.at = clock; if (showing.lock && !menu.open) lock(); } }
+  deck.listen({ canvas, live: () => started && !menu.open }); $('open-deck').onclick = () => deck.toggle(); $('to-deck').onclick = () => { if (!started) begin(); menu.close(); deck.take(); };
   function begin() { started = true; document.body.classList.add('riding'); hello = clock + 4.2; } // the first name waits for the keys to clear off the bottom
 
   keep(); setShadows(); resize(); addEventListener('resize', resize);
@@ -364,5 +368,6 @@ async function start() {
   // for the tests and for taking pictures: stop the clock and turn it by hand
   window.dreamSlope = { hall, dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, cam, vm, look, step, draw_: draw, info: renderer.info, terrain, lattice, hold() { manual = true; }, at(h) { hour0 = ((h - clock * 24 / DAYLONG) % 24 + 24) % 24; now.t = -1e9; }, tip(y) { head.ty = head.y = y; head.at = clock; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
+  window.dreamSlope.deck = deck;
 }
 start();

@@ -1,5 +1,6 @@
 @font-face { font-family: DreamSign; src: url(DreamSign.woff2) format('woff2'); }
 @font-face { font-family: DreamDot; src: url(DreamDot.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: DreamTiny; src: url(../Tiny5.woff2) format('woff2'); font-display: swap; }
 /* Two voices, both off the street. DreamSign is the painted shop sign: names, scores, anything you would shout. DreamDot is
    the departure board: small, always 16px or 32px so its dots stay square. The whole thing is a railway through a dream, so
    every place is a stop with its own line colour (--line). Red is only ever a stamp, or speed. */
@@ -102,6 +103,12 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 #hold button { font: inherit; color: var(--paper); background: var(--ink); border: 0; padding: 0 14px; min-height: 44px; cursor: pointer; }
 #open-pause:focus-visible, #hold button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 
+/* the music player's screen: laid over the lit part of it by player.js, a little light spilling off the words */
+#lcd { position: fixed; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; pointer-events: none; will-change: transform; filter: drop-shadow(0 0 7px #59b4ffb0); }
+#deck-keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translate(-50%, 12px); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 16px; background: #131b31e0; opacity: 0; transition: opacity .2s, transform .3s var(--out); pointer-events: none; }
+.decked #deck-keys { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
+.decked #item, .decked #inspect, .decked #card { display: none; }
+
 /* paused: the same sign comes down, and the way on is written beside it */
 #pause { position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; background: none; color: var(--paper); font: inherit; overflow: auto; }
 #pause[open] { display: grid; --sign: calc(clamp(52px, 11vh, 92px) + 40px); grid-template-columns: minmax(280px, 400px) minmax(0, 440px); align-content: safe center; align-items: center; gap: 30px 5vw; padding: 24px 24px 24px calc(var(--side) + 8vw + var(--sign)); }
@@ -125,15 +132,18 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 .slide input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--dot); height: var(--dot); background: var(--paper); border: 5px solid var(--line); border-radius: 50%; }
 .slide input::-moz-range-thumb { box-sizing: border-box; width: var(--dot); height: var(--dot); background: var(--paper); border: 5px solid var(--line); border-radius: 50%; }
 #pause dl { display: grid; grid-template-columns: max-content 1fr; gap: 14px 20px; color: #d9dfec; }
+#pause .credit { margin: 8px 18px 0; color: #a9b3cb; }
+#to-deck kbd { font: 16px/24px DreamDot, monospace; }
 #pause .pad, #pause .touch { display: none; }
-.paused .word, .paused #keys, .paused #hold, .paused #ride, .paused.ready #open-pause { visibility: hidden; }
+.paused .word, .paused #keys, .paused #deck-keys, .paused #hold, .paused #ride, .paused.ready #open-pause { visibility: hidden; }
 
 .touch, .pad { display: none; }
-@media (hover: none) { .desk, #keys ul.desk, #pause dl.desk { display: none; } #keys .go .touch { display: inline; } #keys ul.touch { display: flex; } #pause p.by-drag, .tilts #pause p.by-tilt { display: block; } .tilts #pause p.by-drag { display: none; } #pause .menu #tilt { display: flex; } #hold { display: flex; } }
+@media (hover: none) { #deck-keys { display: none; } .desk, #keys ul.desk, #pause dl.desk { display: none; } #keys .go .touch { display: inline; } #keys ul.touch { display: flex; } #pause p.by-drag, .tilts #pause p.by-tilt { display: block; } .tilts #pause p.by-drag { display: none; } #pause .menu #tilt { display: flex; } #hold { display: flex; } }
 .padded .desk, .padded #keys ul.desk, .padded #pause dl.desk, .padded #keys .touch, .padded #pause .touch { display: none; }
 .padded #keys .go .pad { display: inline; }
 .padded #keys ul.pad { display: flex; }
 .padded #pause dl.pad { display: grid; }
+#pause #to-deck .pad { display: none; } .padded #pause #to-deck .pad { display: inline-block; } .padded #deck-keys { display: flex; } .padded #deck-keys li.pad { display: list-item; }
 @media (max-width: 1000px) { #pause[open] { grid-template-columns: minmax(0, 440px); } }
 @media (max-width: 700px) {
   :root { --side: 16px; }
@@ -147,10 +157,11 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
   #trick { top: 128px; width: calc(100vw - 32px); justify-content: center; gap: 14px; }
   #pause[open] { --sign: 74px; padding: 24px 12px 24px 104px; }
   #pause h2 { left: 20px; font-size: 46px; } #pause h2 b { font-size: 14px; }
+  #pause .credit { margin-left: 10px; }
   .menu button, .menu .slide { padding: 0 10px; font-size: 20px; } .menu .set { font-size: 16px; } .menu button:focus-visible, .menu .slide:has(:focus-visible) { padding-left: 18px; } .slide { gap: 10px; }
 }
 @media (max-width: 700px) { #card { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 54px); padding: 4px 10px 4px 6px; gap: 7px; } #card strong { font-size: 15px; } #card .en { font-size: 12px; } }
 @media (max-height: 480px) { #sign { padding: 14px 14px 12px; border-bottom-width: 7px; } #sign h1 { font-size: 44px; gap: 8px; } #sign b { font-size: 15px; } #pause[open] { align-content: start; } #pause h2 { padding-top: 14px; } .menu button, .menu .slide { min-height: 44px; } #route { bottom: 22vh; } #trick { top: 12px; } }
-.bare #open-pause, .bare #hold, .bare #ride, .bare #keys, .bare .word, .bare #sign { display: none; }
+.bare #lcd, .bare #deck-keys, .bare #open-pause, .bare #hold, .bare #ride, .bare #keys, .bare .word, .bare #sign { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
 #meter { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 10px; background: #000c; color: #fff; white-space: nowrap; pointer-events: none; z-index: 5; }
