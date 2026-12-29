@@ -2,6 +2,7 @@
 // worked out from what the board is doing. In its own space the nose points along -z and a regular rider faces +x, left foot first.
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, clamp, smooth, damp, noise, lerp } from './util.js';
+import { GRABS } from './tricks.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
 import { grade } from './path.js';
@@ -121,6 +122,7 @@ const V = () => new THREE.Vector3(), a = V(), b = V(), d = V(), X = V(), Y = V()
 export function fold(from, to, la, lb, pole, out) { d.subVectors(to, from); let l = d.length() || 1e-6; d.divideScalar(l); l = clamp(l, Math.abs(la - lb) + .01, (la + lb) * .9985); const c = (la * la - lb * lb + l * l) / (2 * l), h = Math.sqrt(Math.max(0, la * la - c * c)); X.copy(pole).addScaledVector(d, -pole.dot(d)); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); out.copy(from).addScaledVector(d, c).addScaledVector(X, h); return to.copy(from).addScaledVector(d, l); }
 const along = (m, from, to, front, drop) => { Y.subVectors(from, to).normalize(); X.copy(front).addScaledVector(Y, -front.dot(Y)); if (X.lengthSq() < 1e-6) X.set(Y.y, -Y.x, 0); X.normalize(); Z.crossVectors(X, Y); m.makeBasis(X, Y, Z).setPosition(from); if (drop) m.multiply(TM.makeTranslation(0, drop, 0)); return m; };
 
+const INDY = GRABS.indy; // what a hand does when nobody has said which grab
 export class Rider {
   constructor(outfit) {
     this.material = solidMaterial({ joints: true, keep: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
@@ -130,12 +132,12 @@ export class Rider {
   pose(dt, o) {
     const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air ? 1 : 0, o.air ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - (o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
     let look = Math.PI / 2 - (o.way || 0); look = Math.atan2(Math.sin(look), Math.cos(look)); s.yaw = damp(s.yaw, clamp(look + s.turn * .5, -1.45, 1.45), 9, D);
-    const { lean, skid, air, grab, tuck, fast } = s, T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean), heel = Math.max(0, -lean), cr = clamp(s.crouch * .86 + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
+    const hold = this.hold || INDY, bow = this.bow = damp(this.bow ?? .22, (hold.hand ? .22 : -.22) + (hold.at[2] - (hold.hand ? .02 : -.02)) * .6, 14, D); /* which end of the board you fold down to */ const square = this.square = damp(this.square ?? 0, hold.square || 0, 14, D), sat = s.grab * clamp(Math.abs(bow) - .3) * Math.sign(bow); const { lean, skid, air, grab, tuck, fast } = s, T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean), heel = Math.max(0, -lean), cr = clamp(s.crouch * .86 + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
     // hips: back and down over the heels as the knees fold
-    H.set(-.045 - .140 * cr + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air, -.035 - .05 * Math.sin(s.yaw) - (.045 * fast + .040 * tuck) * Math.sign(Math.sin(s.yaw) || 1) + noise(T * 2.3, 7) * .012 * busy); /* the faster it goes the more you stand on the front foot */ const turnIn = s.yaw * .22 - s.turn * .15;
+    H.set(-.045 - .140 * cr + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air, -.035 - .05 * Math.sin(s.yaw) - (.045 * fast + .040 * tuck) * Math.sign(Math.sin(s.yaw) || 1) + noise(T * 2.3, 7) * .012 * busy + sat * .55); /* the faster it goes the more you stand on the front foot */ const turnIn = s.yaw * .22 - s.turn * .15;
     Q.setFromEuler(E.set(noise(T * 1.9, 4) * .03 * busy, turnIn, -.10 - .26 * cr + toe * .16 - skid * .10, 'YXZ')); B[PELVIS].compose(H, Q, ONE);
     // chest: folded forward with the knees, but standing back up against the lean, and turned to face where it is going
-    a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(s.yaw) + s.turn * .10 + grab * .22, s.yaw * .46 - s.turn * .35, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
+    a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(s.yaw) + s.turn * .10 + grab * bow, s.yaw * .46 * (1 - square * grab) - s.turn * .35, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
     // head: level, eyes on the way ahead
     b.set(.006, .432, 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10, s.yaw * .94, -.10 - .10 * cr - grab * .25 + air * .02, 'YXZ')); B[HEAD].compose(b, Q, ONE);
     // legs: strapped down at one end
@@ -145,7 +147,7 @@ export class Rider {
     for (const i of [0, 1]) { const q = i ? 1 : -1, h = this.h[i], up = H.y, n = noise(T * 1.7 + i * 9, 3) * .035 * (.4 + busy);
       if (i) d.set(.15 + .13 * cr + heel * .10, up + .02 + .08 * cr - toe * .05 - heel * .10, .35 + .04 * cr); else d.set(.21 + .13 * cr + heel * .10, up + .11 + .08 * cr - heel * .14 - toe * .07, -.42 - .05 * cr); d.lerp(i ? k_.set(-.10, up + .20, .30) : k_.set(.30, up + .16, -.34), tuck * (1 - air) * .85); { const low = smooth(.55, .95, Math.abs(lean)) * (1 - air) * (1 - skid); if (low > 0 && (lean > 0 ? !i : i)) d.lerp(k_.set(lean > 0 ? .56 : -.34, .34, q * .34), low * .75); } /* the front hand leads, the back one rides low by the hip */ d.y += n; d.z += n * .5;
       d.lerp(i ? k_.set(.02, up + .36, .54) : k_.set(.22, up + .27, -.52), air * .78 * (1 - grab)); d.lerp(k_.set(.31, up + (i ? -.02 : .08), q * (i ? .40 : .46)), skid * .8); if (Math.abs(s.turn) > .05) d.lerp(k_.set(.26, up + .24, q * .30 - s.turn * .12), Math.min(.8, Math.abs(s.turn)) * (1 - grab) * air);
-      d.lerp(i ? k_.set(.150, .085, .02) : k_.set(-.10, up + .72, -.50), grab); if (o.hit) d.y -= o.hit * .16;
+      d.lerp(i === hold.hand ? k_.set(...hold.at) : k_.set(-.10, up + .72, q * .50), grab); if (o.hit) d.y -= o.hit * .16;
       h.v.addScaledVector(k_.subVectors(d, h.p), (grab > .3 ? 420 : 170) * D).multiplyScalar(Math.exp(-(grab > .3 ? 34 : 17) * D)); h.v.x -= clamp(kick, -6, 6) * .10 * D * 9; h.p.addScaledVector(h.v, D); if (h.p.distanceToSquared(d) > .5) h.p.copy(d);
       a.set(SHOULDER[0], SHOULDER[1], SHOULDER[2] * q).applyMatrix4(B[CHEST]); b.copy(h.p); k_.set(-.55, -.62 + air * .35, q * .62); fold(a, b, UA, FA, k_, V2); X2.copy(k_).negate(); along(B[ARM + i * 2], a, V2, X2); along(B[ARM + i * 2 + 1], V2, b, X2, UA);
       d.subVectors(b, V2).normalize().multiplyScalar(.1).add(b); d.y -= .018; d.x += .012; X2.set(.35, -1, -.1 * q).multiplyScalar(1); along(B[HAND + i], b, d, X2); }
