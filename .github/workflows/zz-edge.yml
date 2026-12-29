@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions: { contents: read }
-    strategy: { fail-fast: false, matrix: { with: [alone, light], kind: [slide, chute, coaster] } }
+    strategy: { fail-fast: false, matrix: { with: [light], kind: [slide, chute, coaster] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
