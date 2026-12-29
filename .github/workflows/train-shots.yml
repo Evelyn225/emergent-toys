@@ -6,7 +6,7 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { side: [new, old], set: [day, run, dusk, looks] } }
+    strategy: { fail-fast: false, matrix: { side: [new, old], set: [a, b] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
