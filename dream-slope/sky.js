@@ -99,11 +99,11 @@ export function carveMoon(renderer, n = 1024) {
   const A = pass(`${FACE} void main() { gl_FragColor = vec4(hgt(q), 0., 0., 1.); }`), B = pass(`${FACE} float H(vec2 p) { return texture2D(t, p * .5 + .5).r; }
     void main() { float e = 2.2 / ${n}., h = H(q); vec2 g = vec2(H(q + vec2(e, 0.)) - H(q - vec2(e, 0.)), H(q + vec2(0., e)) - H(q - vec2(0., e))) / (2. * e); float o = 0.; for (int i = 0; i < 48; i++) { float r = (float(i) + .5) / 48., k = float(i) * 2.39996; r = .012 + r * r * .20; o += clamp((H(q + vec2(cos(k), sin(k)) * r) - h) / (r + .03), 0., 1.3); } o = clamp(1. - o / 48. * 1.9, 0., 1.);
     float stain = sm(.42, .66, mf(q * 2.1 + 3.)), alb = .72 - .30 * stain + .34 * (mf(q * 16.) - .5); gl_FragColor = vec4(clamp(g * .16 + .5, 0., 1.), o, alb); }`);
-  fullscreen(renderer, A, a); B.uniforms.t.value = a.texture; fullscreen(renderer, B, out); renderer.setRenderTarget(null); a.dispose(); A.dispose(); B.dispose(); return out.texture;
+  return { mats: [A, B], draw() { fullscreen(renderer, A, a); B.uniforms.t.value = a.texture; fullscreen(renderer, B, out); renderer.setRenderTarget(null); a.dispose(); A.dispose(); B.dispose(); return out.texture; } };
 }
 
-export function backdrop(renderer) {
-  const g = new THREE.Group(), v = x => ({ value: x }), own = { uInv: v(new THREE.Matrix4()), uSkyH: v(C(0, 0, 0)), uSkyZ: v(C(0, 0, 0)), uSunAt: v(new THREE.Vector3()), uSunny: v(0), uMoon: v(new THREE.Vector3(0, 0, -1)), uMoonR: v(.2), uGaze: v(new THREE.Vector3()), uFace: v(carveMoon(renderer)) };
+export function backdrop(face) {
+  const g = new THREE.Group(), v = x => ({ value: x }), own = { uInv: v(new THREE.Matrix4()), uSkyH: v(C(0, 0, 0)), uSkyZ: v(C(0, 0, 0)), uSunAt: v(new THREE.Vector3()), uSunny: v(0), uMoon: v(new THREE.Vector3(0, 0, -1)), uMoonR: v(.2), uGaze: v(new THREE.Vector3()), uFace: v(face) };
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, depthWrite: false, depthTest: false, vertexShader: `varying vec4 v; uniform mat4 uInv; void main() { v = uInv * vec4(position.xy, 1., 1.); gl_Position = vec4(position.xy, 1., 1.); }`, fragmentShader: /* glsl */`${LIGHT} varying vec4 v; uniform vec3 uSkyH, uSkyZ, uSunAt, uMoon, uGaze; uniform float uSunny, uMoonR; uniform sampler2D uFace; ${GRADE}
 float sh1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {

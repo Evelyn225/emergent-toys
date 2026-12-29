@@ -54,14 +54,16 @@ const legs = [-4, 4].flatMap(x => [-9, 6].flatMap(z => [10, 24, 40, 56].map(y =>
   whale: [[0, 0, 14, 8], [0, 0, 0, 9], [0, 1, -14, 6], [0, 2, -28, 7], [13, -5, 6, 4], [-13, -5, 6, 4]], elephant: [[0, 4, 8, 9], [0, 4, -5, 9], [0, 4, 17, 6], [0, -8, 21, 4], ...legs], walker: [12, 26, 40, 54, 68].map(y => [0, y, 0, 11]) };
 
 export class Dream {
-  constructor(scene, on = () => {}, lattice) {
-    this.on = on; const add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25 });
-    this.who = add(visitor(), solidMaterial({})); this.who.visible = false; this.giants = new THREE.Group(); scene.add(this.who, this.giants);
-    const w = add(whale(), solidMaterial({ swim: true })); w.scale.setScalar(26); const e = new THREE.Group(), hide = solidMaterial({}); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24);
-    const r = add(standing(4), plain); r.scale.setScalar(44);
-    this.spider = new Spider(scene, on);
+  // later: leave the making of it to whoever asked, a piece at a time, so that the page can breathe between them
+  constructor(scene, on = () => {}, lattice, later) { this.on = on; if (!later) for (const _ of this.make(scene, lattice)); }
+  *make(scene, lattice) {
+    const on = this.on, add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25 });
+    this.who = add(visitor(), solidMaterial({})); this.who.visible = false; this.giants = new THREE.Group(); scene.add(this.who, this.giants); yield;
+    const w = add(whale(), solidMaterial({ swim: true })); w.scale.setScalar(26); yield; const e = new THREE.Group(), hide = solidMaterial({}); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24); yield;
+    const r = add(standing(4), plain); r.scale.setScalar(44); yield;
+    this.spider = new Spider(scene, on); yield;
     this.kinds = [{ spider: 1 }, { o: w, body: BODY.whale, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, body: BODY.elephant, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, body: BODY.walker, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
-    this.train = new Train(this.giants, on); if (lattice) { this.park = new Park(this.giants, lattice); const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); this.mills = new Mills(this.giants, this.park, this.crescents, mossy); this.fairs = new Fairs(this.giants, this.park, this.mills); this.ways = new Ways(this.park, this.mills, this.fairs); this.chutes = new Chutes(this.giants, this.ways); this.peak = new Peak(this.giants, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
+    this.train = new Train(this.giants, on); yield; if (lattice) { this.park = new Park(this.giants, lattice); yield; const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); yield; this.mills = new Mills(this.giants, this.park, this.crescents, mossy); yield; this.fairs = new Fairs(this.giants, this.park, this.mills); yield; this.ways = new Ways(this.park, this.mills, this.fairs); this.chutes = new Chutes(this.giants, this.ways); yield; this.peak = new Peak(this.giants, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
   }
   // what there is to come out in front of, a few minutes down the hill: [what, where, how long before it you want to be]

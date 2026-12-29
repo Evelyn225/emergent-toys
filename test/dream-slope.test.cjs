@@ -786,3 +786,17 @@ test('hold away from a slide in the air and you leave it, smoothly and from the 
       assert.ok(on > 3 && on < off_ + .6 && on > off_ - 3, `${kind} ${side} ${v}: ${on.toFixed(1)} m out after 1.5 s with it, ${off_.toFixed(1)} without`); } }
   } finally { P.reseed(0); }
 });
+
+test('built a piece at a time while the page loads, everything is there that is there built in one go', async () => {
+  const { Dream } = await load('dream.js'), { Terrain } = await load('terrain.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), lattice = new Lattice(new THREE.Material()), doc = globalThis.document;
+  const count = o => { let n = 0; o.traverse(() => n++); return n; }, both = make => [false, true].map(later => { const scene = new THREE.Scene(), [o, bits] = make(scene, later); let n = 0; if (later) for (const _ of bits) n++; return { o, n, all: count(scene), keys: Object.keys(o).sort().join() }; });
+  const [a, b] = both((s, later) => { const o = new Dream(s, () => {}, lattice, later); return [o, later && o.make(s, lattice)]; }); assert.equal(b.all, a.all); assert.equal(b.keys, a.keys); assert.ok(b.n > 8, `${b.n} rests on the way`);
+  const ctx = new Proxy({}, { get: (_, k) => k === 'measureText' ? () => ({ width: 10 }) : () => ctx, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  try { const [c, d] = both((s, later) => { const o = new Terrain(s, later); return [o, later && o.make_()]; }); assert.equal(d.all, c.all); assert.equal(d.keys, c.keys); assert.ok(d.n > 8, `${d.n} rests on the way`); } finally { globalThis.document = doc; }
+});
+
+test('the bar waits for every shader, and says how many are done', async () => {
+  const { Ready } = await load('ready.js'); let asked = 0; const programs = [3, 9, 6].map(n => ({ isReady: () => asked > n * 3 })), said = [];
+  const r = new Ready({ info: { programs: programs.map(p => ({ isReady: () => { asked++; return p.isReady(); } })) } }); await r.shaders(p => said.push(p));
+  assert.equal(said.at(-1), 1); assert.ok(said.length > 1); said.reduce((a, b) => (assert.ok(b > a), b));
+});
