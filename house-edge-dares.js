@@ -53,14 +53,13 @@ function moveStamp(dt) {
     const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the dares', more, !p.back], ...(p.note === 'Deck' ? [['Pick a deck', () => openDecks(more)]] : [])));
 }
 const wrapped = (text, room) => { const out = ['']; for (const w of text.split(' ')) { const t = (out[out.length - 1] + ' ' + w).trim(); if (o2.measureText(t).width > room && out[out.length - 1]) out.push(w); else out[out.length - 1] = t; } return out; };
-// The small pictures are cut out of the sheet once and kept. Shrinking one straight from the sheet makes the browser shrink the whole sheet
-// with it, for every picture in every frame, and that takes gigabytes.
-const thumbs = new Map(); let thumbsOf = null;
+// The small pictures are shrunk once and kept. Shrinking a big one well, for every picture in every frame, is slow and takes a lot of memory.
+const thumbs = new Map(); let thumbsOf = 0;
 function thumbOf(cell, x, y, w, k, h) {
-    if (thumbsOf !== artSheet) { thumbsOf = artSheet; thumbs.clear(); } const tall = Math.min(k, Math.round(h * 2 * over.width / W)), key = cell + '/' + tall; let t = thumbs.get(key); if (t) return t; const cut = (a, b) => { const c = document.createElement('canvas'); c.width = a; c.height = b; return [c, c.getContext('2d')]; };
-    const [one, c] = cut(w, k); c.imageSmoothingEnabled = false; c.drawImage(artSheet, x, y, w, k, 0, 0, w, k); const [two, d] = cut(Math.max(1, Math.round(w * tall / k)), Math.max(1, tall)); d.imageSmoothingQuality = 'high'; d.drawImage(one, 0, 0, two.width, two.height); thumbs.set(key, two); return two;
+    if (thumbsOf !== inkRound) { thumbsOf = inkRound; thumbs.clear(); } const tall = Math.min(k, Math.round(h * 2 * over.width / W)), key = cell + '/' + tall; let t = thumbs.get(key); if (t) return t; const cut = (a, b) => { const c = document.createElement('canvas'); c.width = a; c.height = b; return [c, c.getContext('2d')]; };
+    const [one, c] = cut(w, k); c.imageSmoothingEnabled = false; c.drawImage(artOf(cell), x, y, w, k, 0, 0, w, k); const [two, d] = cut(Math.max(1, Math.round(w * tall / k)), Math.max(1, tall)); d.imageSmoothingQuality = 'high'; d.drawImage(one, 0, 0, two.width, two.height); thumbs.set(key, two); return two;
 }
-function thumb(cell, x, y, h, turn) { const w = CW * FINE, k = CH * FINE, l = cell % COLS * w, t = Math.floor(cell / COLS) * k; o2.save(); o2.translate(x, y); o2.rotate(turn); o2.imageSmoothingEnabled = true; if (cell >= HEART && cell < DECK_CELL) { o2.beginPath(); o2.arc(0, 0, h * 0.44, 0, 7); o2.clip(); o2.drawImage(thumbOf(cell, l + 15, t + 48, 270, 270, h * 0.9), -h * 0.45, -h * 0.45, h * 0.9, h * 0.9); } else { o2.fillStyle = '#0004'; o2.fillRect(-h * 0.36 + 3, -h / 2 + 3, h * 0.72, h); o2.beginPath(); o2.roundRect(-h * 0.36, -h / 2, h * 0.72, h, h * 0.045); o2.clip(); o2.drawImage(thumbOf(cell, l, t, w, k, h), -h * 0.36, -h / 2, h * 0.72, h); } o2.restore(); }
+function thumb(cell, x, y, h, turn) { const w = CW * FINE, k = CH * FINE; o2.save(); o2.translate(x, y); o2.rotate(turn); o2.imageSmoothingEnabled = true; if (cell >= HEART && cell < DECK_CELL) { o2.beginPath(); o2.arc(0, 0, h * 0.44, 0, 7); o2.clip(); o2.drawImage(thumbOf(cell, 15, 48, 270, 270, h * 0.9), -h * 0.45, -h * 0.45, h * 0.9, h * 0.9); } else { o2.fillStyle = '#0004'; o2.fillRect(-h * 0.36 + 3, -h / 2 + 3, h * 0.72, h); o2.beginPath(); o2.roundRect(-h * 0.36, -h / 2, h * 0.72, h, h * 0.045); o2.clip(); o2.drawImage(thumbOf(cell, 0, 0, w, k, h), -h * 0.36, -h / 2, h * 0.72, h); } o2.restore(); }
 function daresOver(real) {
     moveStamp(real); if (mode !== 'dares') return; const low = dareGrid().snug;
     for (const s of slipSpots()) {

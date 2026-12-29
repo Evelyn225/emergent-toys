@@ -35,7 +35,7 @@ function buildFoil() {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(tri), gl.STATIC_DRAW); gl.bindVertexArray(null); foilCount = tri.length;
 }
 function drawFoil() {
-    const p = pack; if (!p || mode !== 'pack' && mode !== 'reveal' || p.gone) return; const P = prog.foil, u = P.u; gl.useProgram(P.p); gl.bindVertexArray(foilVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.enable(gl.DEPTH_TEST);
+    const p = pack; if (!p || mode !== 'pack' && mode !== 'reveal' || p.gone) return; ink(PACK_CELL[p.id]); const P = prog.foil, u = P.u; gl.useProgram(P.p); gl.bindVertexArray(foilVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.enable(gl.DEPTH_TEST);
     gl.uniformMatrix4fv(u.m, false, [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D]); gl.uniform3f(u.eye, 0, 0, D); gl.uniform2f(u.size, p.h * 0.72, p.h); gl.uniform1f(u.cell, PACK_CELL[p.id]); gl.uniform1f(u.tear, p.tear); gl.uniform1f(u.side, p.side); gl.uniform1f(u.crush, p.crush); gl.uniform1f(u.light, p.open ? 1.3 : 0.35 + p.tear * 0.9); gl.uniform3fv(u.glow, rgbOf(p.best)); gl.uniform1f(u.alpha, 1);
     for (const part of [0, 1]) { const b = part ? p.strip : p.body; gl.uniform1f(u.part, part); gl.uniform3f(u.press, p.at[0], p.at[1], part && p.open ? 0 : p.press); gl.uniform3f(u.pos, b.x - W / 2, HH / 2 - b.y, b.z || 0); gl.uniform4fv(u.q, b.q); if (Math.abs(b.y - HH / 2) < HH + p.h) gl.drawElements(gl.TRIANGLES, foilCount, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null);
