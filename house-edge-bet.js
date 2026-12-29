@@ -39,7 +39,7 @@ function clayChip(x, y, r, tone, tilt) {
 }
 // A box marked out on the felt with tape. The one your chips are in is lit.
 function taped(x, y, w, h, on, off, near) {
-    const t = Math.max(7, Math.min(11, h * 0.09)); o2.globalAlpha = 1; o2.fillStyle = on ? '#8fd06a4d' : near ? '#0c060470' : '#0c060452'; o2.fillRect(x, y, w, h); o2.globalAlpha = off ? 0.45 : 1; const strip = (a, b, c, d) => { o2.fillStyle = '#0c060440'; o2.fillRect(a, b + 2, c, d); o2.fillStyle = on ? '#ffe08a' : '#e6d5a2'; o2.fillRect(a, b, c, d); o2.fillStyle = on ? '#fff6cc' : '#f6eac2'; if (c > d) o2.fillRect(a, b, c, 2); else o2.fillRect(a, b, 2, d); };
+    const t = Math.max(7, Math.min(11, h * 0.09)); o2.globalAlpha = 1; o2.fillStyle = on ? '#8fd06a4d' : near && !off ? '#ffd8902e' : '#0c060452'; o2.fillRect(x, y, w, h); o2.globalAlpha = off ? 0.45 : 1; const strip = (a, b, c, d) => { o2.fillStyle = '#0c060440'; o2.fillRect(a, b + 2, c, d); o2.fillStyle = on ? '#ffe08a' : '#e6d5a2'; o2.fillRect(a, b, c, d); o2.fillStyle = on ? '#fff6cc' : '#f6eac2'; if (c > d) o2.fillRect(a, b, c, 2); else o2.fillRect(a, b, 2, d); };
     strip(x - 3, y, w + 5, t); strip(x + 1, y + h - t, w + 3, t); strip(x, y - 4, t, h + 6); strip(x + w - t, y - 1, t, h + 5); o2.globalAlpha = 1;
 }
 function betOver(dt) {
@@ -47,7 +47,7 @@ function betOver(dt) {
     betSpots().forEach((s, i) => {
         const on = !!g.bet && g.bet.level === i, near = hover[0] > s.x && hover[0] < s.x + s.w && hover[1] > s.y && hover[1] < s.y + s.h, off = t.levels[i].stake > purse; o2.globalAlpha = 1;
 taped(s.x, s.y, s.w, s.h, on, off, near); o2.fillStyle = INK; o2.globalAlpha = 0.35; o2.beginPath(); o2.ellipse(s.cx, s.cy + s.r * 0.2, s.r * 1.3, s.r * 0.58, 0, 0, 7); o2.fill();
-        const list = on ? stack : betPile(i), up = s.r * Math.min(0.2, (s.cy - s.y - s.r * 0.7) / s.r / PILE[2]); if (!on) o2.globalAlpha = off ? 0.15 : near ? 0.8 : 0.55;
+        const list = on ? stack : betPile(i), up = s.r * Math.min(0.2, (s.cy - s.y - s.r * 0.7) / s.r / PILE[2]); if (!on) o2.globalAlpha = off ? 0.15 : near ? 1 : 0.55;
         list.forEach((c, n) => { if (on) { c.at += dt * 4; if (c.at < 0) return; } const a = clamp(c.at, 0, 1); if (on) o2.globalAlpha = Math.min(1, a * 3); clayChip(s.cx + c.dx * s.r, s.cy - n * up - (1 - a) * (1 - a) * HH * 0.4, s.r, TONES[c.tone], c.tilt); });
     }); o2.globalAlpha = 1;
 }
