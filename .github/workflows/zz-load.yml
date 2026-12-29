@@ -1,0 +1,26 @@
+name: Dream Slope load times (scratch)
+on:
+  push:
+    branches: [dream-slope-load-scratch]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, dream-slope-everything]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}', path: game }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: node tools/zz-load.mjs game
+        env: { EACH: '1' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'programs-${{ matrix.ref }}', path: zz-out }
