@@ -2,7 +2,7 @@
 // path, where you can jump up on to it. Stay on to the end of the pipe and it lets you down into an open chute that swings out
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
-import { tram, TRAM, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
+import { tram, siding, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
@@ -64,11 +64,17 @@ export const MILL = [[29.5, 23.7, 46.8], [7.3, 20.5, 32.7], [-23, 20.9, 3.8], [-
 // through the fair: in under the sunburst, between the carousel and the chairs, under the wheel and out over the back rail
 export const FAIR = [[-5, 17, 78], [0, 9.5, 50], [1.5, 4.6, 22], [0, 3.6, -8], [-2, 4.4, -34], [3, 7, -62]];
 
+// the place along a line of points nearest to x, t, looking straight down: how far along (s), and how far to the right of it (l), or null if it is nowhere near
+export function along(P, x, t) {
+  let m = 64, i = -1; for (let j = 0; j < P.length; j++) { const p = P[j], d = (p[0] - x) ** 2 + (p[2] - t) ** 2; if (d < m) { m = d; i = j; } } if (i < 0) return null;
+  let best = null; for (const j of [i - 1, i]) { const a = P[j], b = P[j + 1]; if (!a || !b) continue; const ex = b[0] - a[0], et = b[2] - a[2], n = ex * ex + et * et || 1, u = clamp(((x - a[0]) * ex + (t - a[2]) * et) / n), dx = x - a[0] - ex * u, dt = t - a[2] - et * u, d = Math.hypot(dx, dt); if (!best || d < best.d) best = { d, s: (j + u) * STEP, l: d * (Math.sign(dx * et - dt * ex) || 1), y: a[1] + (b[1] - a[1]) * u, a: Math.atan2(ex, et), g: (b[1] - a[1]) / Math.sqrt(n) }; } return best;
+}
+
 export class Ways {
-  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t), t => [-1, 0, 1].map(d => this.look(Math.floor(t / CELL) + d)).filter(Boolean)); }
+  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t), t => this.near(t, 60)); }
   free(w) { // room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
-    { const q = tram(w.c); if (q && w.c < q.near) return 'tram'; for (const [l, r] of [[w.P, 6], [w.pipe(), 4]]) for (const [x, y, t] of l) if (tram(t) && Math.abs(centre(t) - TRAM - x) < r && y < height(x, t) + 9) return 'tram'; } // not where the little train comes down, nor through it
+    for (const [l, r] of [[w.P, 5.2], [w.pipe(), 3]]) for (const [x, y, t] of l) { const q = tram(t); if (q && t > q.from - 75 && t < q.to + 75 && Math.abs(centre(t) - siding(q, t) - x) < r && y < height(x, t) + 8) return 'tram'; } // not through the little train
     if (yarn(w.to, 30) || yarn(w.c, 24)) return 'yarn'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && yarn(t, 8)) return 'yarn';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
     w.feed = w.pipe(); for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
