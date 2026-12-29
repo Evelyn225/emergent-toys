@@ -71,7 +71,7 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 
 /* a trick: its name word by word, what it was worth, and the stamp */
 #trick { top: 13vh; transform: translateX(-50%); display: flex; align-items: center; gap: 22px; width: max-content; max-width: calc(100vw - 32px); }
-@media (max-height: 480px) { #trick { max-width: calc(100vw - 330px); } } /* clear of the score */
+@media (max-height: 480px) { #trick.word { top: 120px; } #trick.word p { font-size: 22px; } } /* a phone on its side: under the score and the chain, and small enough not to fill the view */
 #trick p { display: flex; flex-wrap: wrap; gap: 0 .4em; font-size: clamp(27px, 6.4vmin, 54px); line-height: 1.14; }
 #trick b { display: block; animation: word .34s var(--out) both; animation-delay: calc(var(--n) * 90ms); white-space: nowrap; }
 @keyframes word { from { opacity: 0; transform: translateY(.45em) scale(1.18); } }

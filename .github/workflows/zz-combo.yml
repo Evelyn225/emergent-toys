@@ -4,10 +4,10 @@ on:
     branches: [dream-slope-combined-scratch]
 concurrency: { group: zz-combo, cancel-in-progress: true }
 jobs:
-  slope:
+  steps:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { part: [before, after], seed: [1] } }
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { seed: [1, 7] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -16,18 +16,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node tools/zz-combo.cjs ${{ matrix.part }} ${{ matrix.seed }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "slope-${{ matrix.part }}-${{ matrix.seed }}", path: out }
-  pictures:
-    needs: slope
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: pics }
-      - run: |
-          cd pics && git init -q -b shots && git add -A && git -c user.name=Eve -c user.email=35784752+Evelyn225@users.noreply.github.com commit -qm "Scratch pictures"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots:dream-slope-combined-shots
+      - run: for i in 1 2; do node tools/zz-steps.cjs before ${{ matrix.seed }}; node tools/zz-steps.cjs after ${{ matrix.seed }}; done
