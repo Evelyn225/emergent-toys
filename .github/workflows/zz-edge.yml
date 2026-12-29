@@ -1,0 +1,20 @@
+name: Dream Slope edges (scratch)
+on:
+  push:
+    branches: [dream-slope-edge-grind-scratch]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { kind: [slide, chute, coaster] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/zz-edge.cjs ${{ matrix.kind }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "edge-${{ matrix.kind }}", path: out }
