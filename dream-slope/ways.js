@@ -77,7 +77,7 @@ export class Ways {
     const T = (k + .5) * CELL, o = this.park.find('pool', k), no = w => { const r = this.clash(w) ? 'clash' : this.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!no(w)) return w; yield; } return null; }
     const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
-    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480]) { const w = new Way(kind, k, c, (mill ? MILL : FAIR).map(at), m.t + out, at(mill ? [-4, 34, 14] : [-28, 30, -9])); yield; if (!no(w)) return w; yield; } }
+    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480]) { const w = new Way(kind, k, c, (mill ? MILL : FAIR).map(at), m.t + out, at(mill ? [-4, 34, 14] : [-28, 30, -9])); w.by = m; yield; if (!no(w)) return w; yield; } }
     return null;
   }
   clash(w) { for (const q of [1, 2]) { const o = this.find(w.k - q); if (o && o.to + 80 > w.c) return true; } return false; } // one at a time

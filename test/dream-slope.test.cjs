@@ -598,7 +598,7 @@ test('the way through the windmill is a mill race: level lengths, and at the end
 });
 test('the fairground: stands clear, and its switchback takes you over the hills, through the middle of it and back to the run', async () => {
   const P = await load('path.js'), F = await load('fair.js'), { Ride } = await load('ride.js'), { Ways } = await load('ways.js'), { park, mills } = await slides(), T = await load('three.module.min.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
-  for (const k of ['ground', 'wheel', 'cabin', 'merry', 'chairs', 'fall_']) { const g = F[k](); for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), `${k} ${a}`); }
+  for (const k of ['ground', 'wheel', 'cabin', 'merry', 'chairs', 'pony', 'fall_']) { const g = F[k](); for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), `${k} ${a}`); }
   const fairs = new F.Fairs(new T.Group(), park, mills), ways = new Ways(park, mills, fairs), g = F.ground().attributes.position; let rides = 0;
   try {
     for (const seed of [0, 1, 2]) { P.reseed(seed); let n = 0; for (let k = 1; k < 32; k++) { const o = fairs.find(k), w = ways.look(k); if (o) { n++; assert.ok(o.x - P.centre(o.t) > 150 && !park.find('pool', k) && !mills.find(k)); } if (w?.kind !== 'fair') continue; rides++; assert.ok(o); const c = Math.cos(o.turn), q = Math.sin(o.turn), line = []; for (let a = 0; a < w.len; a += 1.5) { const p = w.at(a), dx = (p.x - o.x) / o.s, dz = (o.t - p.t) / o.s; if (Math.hypot(dx, dz) < 70) line.push([dx * c - dz * q, (p.y - o.y) / o.s, dx * q + dz * c]); }
