@@ -40,8 +40,9 @@ export class Lattice {
 
   // what would like to be in one opening, whatever else is there. It comes in parts, each with its place in the queue for room: 0 the lattice
   // itself, 1 the big shapes round the run, 2 the springs beside it, 3 limbs, each with the ones that grow from it, 4 what hangs in the middle
+  fresh() { if (this.was !== seed) { this.was = seed; this.cache.clear(); this.plans.clear(); } } // another mountain
   plan(i, j, k) {
-    const id = `${i},${j},${k}`; let c = this.plans.get(id); if (c) { c.used = this.tick; return c; }
+    this.fresh(); const id = `${i},${j},${k}`; let c = this.plans.get(id); if (c) { c.used = this.tick; return c; }
     const parts = []; let list; const begin = (rank, up) => { const p = { rank, up, list: list = [], kids: [] }; up ? up.kids.push(p) : parts.push(p); return p; }; const M = new THREE.Matrix4(), E = new THREE.Euler(), O = new THREE.Vector3(), Qn = new THREE.Quaternion(), S = new THREE.Vector3(), Q = Math.PI / 2, c0 = CELL / 2, t0 = k * CELL, n0 = Math.floor(k / 4); let now = 0;
     const mine = (seed, z = -c0, a = i, b = j, d = k) => placeAt(t0 - z, h3(a, b, d, seed + 900)) === now; // is it this place's turn, for this piece?
     const town = (z, r) => BIOMES[placeAt(clamp(t0 - z, n0 * ZONE, (n0 + 1) * ZONE - 1), r * 53 % 1)].town;
@@ -124,7 +125,7 @@ export class Lattice {
 
   // the pieces of one opening, relative to its corner, once everything has room: whatever comes later in the queue keeps out of what came before.
   // It asks the openings all round what they would like, not what they got, so it makes no difference which is asked first
-  cell(i, j, k) { const c = this.cache.get(`${i},${j},${k}`); if (c) { c.used = this.tick; return c; } const g = this.settle(i, j, k); let r; while (!(r = g.next()).done); return r.value; }
+  cell(i, j, k) { this.fresh(); const c = this.cache.get(`${i},${j},${k}`); if (c) { c.used = this.tick; return c; } const g = this.settle(i, j, k); let r; while (!(r = g.next()).done); return r.value; }
   *settle(i, j, k) { // a part at a time, so that it can be spread over a few frames
     const X = i * CELL, Y = j * CELL, Z = -k * CELL, fixed = standing(k), solid = b => fixed.some(q => q.box(b, X, Y, Z)), got = [], round = [];
     for (let w = -1; w < 2; w++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) if (u || v || w) round.push([this.plan(i + u, j + v, k + w).flat, u * CELL, v * CELL, -w * CELL, (w || u || v) < 0]);
@@ -151,7 +152,7 @@ export class Lattice {
   // the openings that are about to be needed, one a frame, nearest first, so that none has to be made while a frame is being drawn
   ahead(eye, off, reach) {
     const R = Math.ceil(reach / CELL), ci = Math.floor((eye.x + off.x) / CELL), cj = Math.floor((eye.y + off.y) / CELL), ck = Math.floor(-(eye.z + off.z) / CELL), W = Math.min(R, 3), id = `${ci},${cj},${ck},${R}`;
-    if (this.from !== id) { this.from = id; this.todo = []; for (let k = ck - 1; k <= ck + R + 2; k++) for (let i = ci - W; i <= ci + W; i++) for (let j = cj - W - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) this.todo.push([i, j, k]); this.todo.reverse(); }
+    if (this.from !== id) { this.from = id; this.todo = []; for (let k = ck - 1; k <= ck + R + 4; k++) for (let i = ci - W; i <= ci + W; i++) for (let j = cj - W - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) this.todo.push([i, j, k]); this.todo.reverse(); }
     let c; while ((c = this.todo.at(-1))) { if (!this.cache.has(c.join())) { const [i, j, k] = c; for (let w = -1; w < 2; w++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) if (!this.plans.has(`${i + u},${j + v},${k + w}`)) { this.plan(i + u, j + v, k + w); return; } if (this.going?.c !== c) this.going = { c, g: this.settle(i, j, k) }; const end = performance.now() + 1; while (!this.going.g.next().done) if (performance.now() > end) return; this.todo.pop(); return; } this.todo.pop(); }
   }
 
