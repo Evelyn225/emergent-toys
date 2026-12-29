@@ -1,0 +1,18 @@
+name: House Edge balance pictures (scratch)
+on:
+  push:
+    branches: [claude/house-edge-balance-shots]
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: mkdir -p zz-out; timeout 300 node tools/zz-shots.cjs > zz-out/look.txt 2>&1 || true
+      - run: timeout 900 node --test --test-reporter=tap test/browser/house-edge.browser.test.cjs > zz-out/tests.txt 2>&1 || true
+      - run: git config user.name bot && git config user.email bot@localhost && git add -f zz-out && git commit -qm pictures && git push origin HEAD:claude/house-edge-balance-shots

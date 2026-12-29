@@ -1,0 +1,12 @@
+require('fs').mkdirSync('zz-out',{recursive:true});
+const h = require('../test/browser/helpers/os-page.cjs'); (async () => { const s = await h.startHarness(), H0 = {}; const names = process.argv.slice(2);
+ for (const [name, w, hh] of [['phone', 360, 740], ['side', 740, 360], ['desk', 1280, 720]]) { const p = await (await s.browser.newContext({ viewport: { width: w, height: hh } })).newPage(); p.on('pageerror', e => console.log(name, String(e))); await p.goto(h.BASE + '/house-edge.html'); await p.waitForFunction(() => last > 0);
+  const shot = async n => { await p.waitForTimeout(700); await p.screenshot({ path: `zz-out/${name}-${n}.png` }); };
+  await p.evaluate(() => { keep(b => { b.runs = 5; b.xp = 5000; b.dares = ['WIN']; b.met = ['ROLL', 'MERGE']; }); lobby(); }); await shot('lobby');
+  await p.evaluate(() => { openDares(() => lobby()); }); await shot('challenges');
+  await p.evaluate(() => { openDecks ? openDecks(() => lobby()) : 0; }); await shot('decks');
+  await p.evaluate(() => { newRun(); g.openPack(); g.packs = 0; g.wave = 6; g.chips = 900; g.deck[0].kind = 17; g.deck[0].finish = 3; g.deck[1].finish = 4; g.stock(); breather(); g.polish(g.deck[2]); breather(); }); await shot('deck');
+  await p.evaluate(() => { const d = deckSpots().list.find(d => d.card === g.deck[0]); work(d); }); await shot('gold');
+  await p.evaluate(() => { const d = deckSpots().list.find(d => d.card === g.deck[1]); d.card.kind = 17; work(d); }); await shot('prism'); console.log(name, 'longest', JSON.stringify(await p.evaluate(() => { const c = g.deck[1], out = []; for (let k = 0; k < H.KINDS.length; k++) for (const f of [2, 3, 4]) { c.kind = k; c.finish = f; layDeck(); work(deckSpots().list.find(d => d.card === c)); const a = $('say').getBoundingClientRect(), b = $('do').getBoundingClientRect(), top = Math.min(...deckSpots().list.map(d => d.y - d.h / 2)), foot = Math.max(...deckSpots().list.map(d => d.y + d.h / 2)); out.push([H.KINDS[k].name + f, Math.round(a.height), Math.round(a.right), Math.round(a.bottom - top), Math.round(foot - b.top)]); } return out.sort((x, y) => y[3] - x[3] || y[1] - x[1]).slice(0, 4); })));
+  await p.evaluate(() => { g.charms = H.CHARMS.slice(0, g.slots).map(c => c.id); g.stock(); shop(); }); await shot('store');
+ } await s.stop(); })().catch(e => { console.error(e); process.exit(1); });
