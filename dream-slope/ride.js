@@ -60,6 +60,7 @@ export class Ride {
     if (!auto && !S.dream && S.v > 16 && S.lately <= 0 && S.safe <= 0) this.near(hits, ot);
     for (const o of arches) if (o.gone) continue; else if (o.kind === 'door') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = S.x - o.x, dt_ = S.t - o.t, d = dt_ * c - dx * n, was = d - S.v * dt * (Math.cos(S.dir) * c - Math.sin(S.dir) * n); if (d >= 0 !== was >= 0 && Math.abs(dx * c + dt_ * n) < .75 * o.s && S.y - o.y < 1.6 * o.s && !auto && !S.dream) { S.dream = .001; S.door = o; S.on('door'); } } else if (o.kind === 'post') { if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 1.1 && S.y - o.y < .8 && !auto) { this.earn(150); S.on('under'); } } else if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 5.5) { if (!auto) { S.boost = Math.min(1, S.boost + .10); S.v = Math.min(TOP, S.v + 1); } S.on('arch'); }
     S.log.see(S, S.grind && !S.way ? rail(S.t) : null);
+    S.pending += S.log.owed; S.log.owed = 0;
     if (!S.air) S.bail = S.over_t = S.rode = null; if (!S.dream && !S.way && (S.bail != null ? S.y < base(S.t) - 75 && S.y < S.bail - 60 : S.y < base(S.t) - 75 || Math.abs(S.x - centre(S.t)) > 260)) { S.dream = .001; S.on('fall'); }
     if (S.dream) { S.dream += dt * (S.door || S.lost ? 5 : 2.2); S.white = smooth(0, 1, S.dream); if (S.dream > 1.1) S.lost ? this.free(hits, solids) : this.exit(); } else S.white = damp(S.white, 0, 2.4, dt);
   }
@@ -175,14 +176,15 @@ export class Ride {
     S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : S.flipV, over && left > .3 ? 13 : soon ? rate : 0, dt);
     S.spin += S.spinV * dt; S.flip += S.flipV * dt; const hold = input.jump && S.air > .12; S.grab = damp(S.grab, hold ? 1 : 0, 10, dt); if (hold) S.held += dt;
     { const g = S.log.air(S, dt, s, f, hold); if (g) S.on('grab', g); }
+    S.leanV -= 19 * 19 * s * smooth(.2, .5, left) * dt; // there is nothing to lean on up here: what you push with goes into the turn, and you stay upright in it until just before you are down. Leaning over while the board goes round under you is a wobble, twice every turn
   }
   land(h, slope, auto) {
     const S = this, hit = Math.max(0, slope - S.vy), air = S.air, half = Math.round(Math.abs(S.spin) / PI), over = Math.round(Math.abs(S.flip) / (2 * PI)), all = S.spin + S.spun, off = near(all, PI), was = S.face, bad = Math.abs(near(S.flip, 2 * PI)) > 1.1 || Math.abs(off) > 1.15;
     S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; S.flipped = near(S.flip, 2 * PI); const flip = S.flip, spin = S.spin; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13) * (1 - .45 * smooth(.05, .35, auto ? 0 : powder(S.x, S.t))); /* powder takes some of it */ S.th = S.dir - off * .7; S.yaw -= off * .7; S.spun -= off * .7; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
     if (bad && !auto) { S.v *= .62; S.shake = .8; S.combo = S.pending = 0; S.log.line(); S.on('land', { hit, air, bad }); return; }
-    const did = S.log.land({ spin, flip, half, over, face: was, air, held: S.held, out: S.bail != null });
-    const pts = Math.round(S.pending) + (auto ? 0 : half * 250 + (was && half ? 150 : 0) + over * 900 + Math.round(S.held * 40) * 10 + (air > .9 ? Math.round(air * 15) * 10 : 0) + did.pts); S.pending = 0; const trick = half > 0 || over > 0 || S.held > .3 || !auto && did.own || pts > 400;
-    if (trick) this.earn(pts); S.on('land', { hit, air, half, over, flip, tube: S.tube, from: was, held: S.held, pts, trick, auto, words: did.words }); S.held = 0;
+    const did = S.log.land({ spin, flip, face: was, air, held: S.held, out: S.bail != null });
+    const pts = Math.round(S.pending) + (auto ? 0 : did.half * 250 + (was && did.half ? 150 : 0) + did.over * 900 + Math.round(S.held * 40) * 10 + (air > .9 ? Math.round(air * 15) * 10 : 0) + did.pts); S.pending = 0; const trick = did.half > 0 || did.over > 0 || S.held > .3 || !auto && did.own || pts > 400;
+    if (trick) this.earn(pts); S.on('land', { hit, air, half: did.half, over: did.over, flip, tube: S.tube, from: was, held: S.held, pts, trick, auto, words: did.words }); S.held = 0;
   }
   earn(pts) { const S = this; S.combo++; S.chain = 4.5; S.score += Math.round(pts) * S.combo; S.boost = Math.min(1, S.boost + pts / 3600); S.v = Math.min(TOP, S.v + Math.min(5, pts / 450)); }
 
@@ -305,6 +307,6 @@ export class Ride {
       if (pop) jump();
       else if (S.off > (S.assist ? .6 : .12)) { if (S.assist) hop(4, 2, wall * .8); else { put(); this.over_(wall, 2.6, q, 3.5); return; } } // held hard against the lip: up on to it
     }
-    S.flat = damp(S.flat, S.rim || S.air && Math.abs(S.across) > .7 ? 0 : 1, 12, dt); if (S.flat > .999) S.flat = 1; S.tip = S.across * S.flat; put(); S.climb = steep;
+    S.flat = damp(S.flat, S.rim || S.air && (Math.abs(S.across) > .7 || Math.abs(S.spinV) > 1) ? 0 : 1, 12, dt); if (S.flat > .999) S.flat = 1; S.tip = S.across * S.flat; put(); S.climb = steep;
   }
 }
