@@ -32,11 +32,14 @@ const flat = t => { const n = nave(t); return n && t > n.from - 70 && t < n.to +
 const drop = t => { const n = nave(t); return n && t > n.to ? 7 * smooth(n.to + 2, n.to + 42, t) * (1 - smooth(n.to + 100, n.to + 330, t)) : 0; }; // and it falls away outside, for the jump
 export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043) - drop(t);
 const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.to + 110 ? smooth(n.from - 170, n.from - 70, t) * (1 - smooth(n.to + 30, n.to + 110, t)) : 0; }; // and there is a way round it on both sides: a broad shelf, no cliff
-// In some stretches a little train comes down out of the sky on the uphill side, runs along beside you, and goes back up (tramway.js).
-// from, to: where its line is; near, far: the part of that which is down on the snow, TRAM metres to the left of the middle
-export const TRAM = 8.7;
-export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < .55 && t > c + 80 && t < c + 1300 ? { n, from: c + 110, near: c + 280, far: c + 1100, to: c + 1270 } : null; };
-const bed = t => { const n = tram(t); return n ? smooth(n.from - 30, n.near - 30, t) * (1 - smooth(n.far + 30, n.to + 30, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
+// In some stretches a little train comes out of a tunnel on the uphill side, runs along beside you, and goes into another one (tramway.js).
+// from, to: the mouths of the tunnels; near, far: the part between them where it is close beside the run, TRAM metres to the left of the middle.
+// The tunnels are ASIDE metres further out, each under a mound of its own, HOOD metres of it, and by the end of that the line is down inside the hill
+export const TRAM = 8.7, ASIDE = 22, HOOD = 75;
+export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < .55 && t > c - 60 && t < c + 1400 ? { n, from: c + 130, near: c + 290, far: c + 1040, to: c + 1200 } : null; };
+export const siding = (n, t) => TRAM + ASIDE * Math.max(1 - smooth(n.from + 4, n.near, t), smooth(n.far, n.to - 4, t)); // how far to the left of the middle its line is
+const bed = t => { const n = tram(t); return n ? smooth(n.from - 190, n.from - 80, t) * (1 - smooth(n.to + 80, n.to + 200, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
+export function mound(x, t) { const n = tram(t); if (!n || t > n.from && t < n.to) return 0; const e = t < n.from ? n.from - t : t - n.to; if (e > HOOD) return 0; const l = Math.abs(x - centre(t) + TRAM + ASIDE); return l > 13 ? 0 : 7.4 * smooth(2, 5, e) * (1 - smooth(32, HOOD, e)) * (1 - smooth(3.4, 13, l)); }
 // And in some there is a street, with a roof of yarn (yarn.js): YARN metres of it, the houses' fronts and backs this far to each side of the middle
 export const YARN = 256, FRONT = 10, BACK = 18;
 export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return n >= 0 && hash2(n + seed * 101, 97) < .6 && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
@@ -52,7 +55,7 @@ const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = has
 // And some of the jumps are for getting up on to a water slide, which comes over from a water park or a windmill, runs along
 // above the path for a bit, high enough to ride about underneath if you miss it, and goes back there with you on it (ways.js)
 export const PIPE = 1.05, GAP = 13, RISE = 3.3;
-let way = () => null; export function lead(f) { way = f; }
+let way = () => null, all = () => []; export function lead(f, g) { way = f; all = g; } export const slides = t => all(t); // slides: the ones near there, the whole way along, for falling on to
 const piped = o => { const w = way(o.k, o.c); return w && w.slot === o.k ? w : null; };
 export function flume(t) { const o = slot(t - GAP), w = t >= o.c + GAP && o.jump && piped(o); return w && t <= w.until ? { from: w.from, to: w.until, off: 0, tube: true, k: o.k, way: w } : null; }
 // out over the drop there is room for one thing in each opening: rooms without a roof (terrain.js) in these, and in the others a water park or a great mossy building
@@ -88,7 +91,8 @@ export function lump(x, t) { // how high it stands over the hill there
 export const railTop = (t, r) => { if (r.high) return base(t) + r.high; if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
 // the foot of the cliff on side sg: how far out it stands and how tall it is
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
-export function height(x, t) {
+export const height = (x, t) => hill(x, t) + mound(x, t);
+export function hill(x, t) { // without what is heaped up over the tunnels
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
   const past = ease(t); let y = base(t), e = Math.max(0, a - 3.5);
   const e2 = Math.min(e, 75);

@@ -3,6 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { merge, paint, rng, clamp, smooth } from './util.js';
 import { Tramway, CARS, ROOF, FLOOR, LONG_, LIFT, top } from './tramway.js';
+import { tram, HOOD } from './path.js';
 import { solidMaterial } from './shaders.js';
 import { box, pipe, engine } from './train.js';
 
@@ -38,20 +39,31 @@ export function track() { // four metres of it, with a light under every other s
   const l = []; for (const s of [-1, 1]) l.push(box(.07, .13, 4.04, s * .72, -.065, 0, [.55, .56, .60], .3), box(.05, .10, 4.04, s * 1.02, -.22, 0, IRON)); for (let i = 0; i < 5; i++) l.push(box(2.3, .10, .22, 0, -.18, -1.6 + i * .8, [.26, .18, .12].map(v => v * (.8 + (i * 7 % 5) * .1)), .9)); for (const s of [-1, 1]) l.push(box(.16, .06, .12, s * 1.0, -.27, 0, LIT, 3.2)); return merge(l);
 }
 
+// the mouth of a tunnel, facing back up the hill: dressed stone round an arch, with a lamp each side of it. It is quite dark in there
+export function portal() {
+  const l = [], r = rng(61), W = 2.4, Y = 2.75, stone = () => { const k = r.range(.78, 1.12); return [.40 * k, .37 * k, .35 * k]; }, pale = [.62, .58, .52], block = (w, h, d, x, y, z) => l.push(box(w - .04, h - .04, d + r.range(-.05, .05), x, y, z, stone(), .9));
+  for (let row = 0; row < 13; row++) { const y = .3 + row * .6; for (let i = -8; i <= 8; i++) { const x = (i + (row & 1 ? .5 : 0)) * .95, a = Math.abs(x), tall = a < 4.6 ? 7.3 : a < 6 ? 5.8 : 4.2; if (y > tall || a > 7) continue; if (Math.hypot(x, Math.max(0, y - Y)) < W + .55) continue; block(.95, .6, .9, x, y, 0); } }
+  for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI, m = new THREE.Matrix4().makeRotationZ(a - Q).setPosition(Math.cos(a) * (W + .38), Y + Math.sin(a) * (W + .38), .12); l.push(paint(new THREE.BoxGeometry(.54, i === 8 ? 1.15 : .78, 1.25), i === 8 ? CREAM : i & 1 ? pale : stone(), .85, m)); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) l.push(box(i & 1 ? .74 : .92, .54, 1.25, s * (W + .42), .28 + i * .55, .12, i & 1 ? pale : stone(), .85));
+  l.push(box(9.7, .34, 1.5, 0, 7.3, .1, pale, .85), box(9.3, .22, 1.3, 0, 7.02, .1, stone(), .85)); for (let i = -7; i <= 7; i++) l.push(box(.26, .3, .4, i * .62, 6.78, .62, pale, .85)); for (const s of [-1, 1]) { l.push(box(.9, 7.9, 1.4, s * 4.6, 3.95, .05, pale, .85), box(1.15, .3, 1.65, s * 4.6, 7.95, .05, stone(), .85), paint(new THREE.SphereGeometry(.42, 12, 9), pale, .85, new THREE.Matrix4().makeTranslation(s * 4.6, 8.45, .05)), box(1.7, .26, 1.2, s * 5.6, 5.9, 0, pale, .85), box(1.3, .26, 1.2, s * 6.5, 4.4, 0, pale, .85)); beam(l, [s * 3.7, 4.7, .4], [s * 3.7, 5.1, 1.35], .07, .07, IRON); lantern(l, s * 3.7, 4.6, 1.35, 1.7); }
+  l.push(box(2.5, .74, .12, 0, 6.32, .78, TEAL, .4), box(2.7, .08, .16, 0, 6.72, .78, BRASS, .3), box(2.7, .08, .16, 0, 5.92, .78, BRASS, .3)); for (let i = 0; i < 4; i++) { const x = -.84 + i * .56; l.push(box(.34, .06, .04, x, 6.44, .86, CREAM, .5), box(.06, .42, .04, x, 6.32, .86, CREAM, .5), box(.28, .06, .04, x, 6.2, .86, CREAM, .5)); }
+  const dark = [.004, .004, .006]; l.push(box(W * 2 + .7, Y + W + .4, .1, 0, (Y + W) / 2, -1.5, dark, 1)); for (const s of [-1, 1]) l.push(box(.2, Y + .3, 1.5, s * (W + .1), Y / 2, -.8, [.05, .045, .045], .95)); for (let i = 0; i < 10; i++) { const a = (i + .5) / 10 * Math.PI; l.push(paint(new THREE.BoxGeometry(.84, .2, 1.5), [.05, .045, .045], .95, new THREE.Matrix4().makeRotationZ(a - Q).setPosition(Math.cos(a) * (W + .1), Y + Math.sin(a) * (W + .1), -.8))); } return merge(l);
+}
+
 export class Tram {
   constructor(group, on) {
     this.way = new Tramway(on); this.group = new THREE.Group(); this.group.visible = false; group.add(this.group); const mat = solidMaterial({ cap: .12 }), bare = solidMaterial({ cap: .5 }), inst = (g, n, m = mat) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; this.group.add(o); return o; };
     for (const m of [mat, bare]) m.uniforms.uClear = { value: 0 }; // other things melt away in front of the camera. This is what you are standing on
-    this.rails = inst(track(), 300, bare); this.cars = { ramp: inst(ramp(), 1), coach: inst(coach(3), 4), other: inst(coach(8), 4), flat: inst(flat(), 2), lamps: inst(lamps(), 1), engine: inst(front(), 1) }; this.steam = inst(paint(new THREE.IcosahedronGeometry(1, 2), [.93, .94, .97], .95), 30, solidMaterial({})); this.puffs = Array.from({ length: 30 }, () => ({ age: 9 })); this.n = 0; this.beat = 0;
+    this.rails = inst(track(), 290, bare); this.cars = { ramp: inst(ramp(), 1), coach: inst(coach(3), 4), other: inst(coach(8), 4), flat: inst(flat(), 2), lamps: inst(lamps(), 1), engine: inst(front(), 1) }; this.steam = inst(paint(new THREE.IcosahedronGeometry(1, 2), [.93, .94, .97], .95), 30, solidMaterial({})); this.puffs = Array.from({ length: 30 }, () => ({ age: 9 })); this.n = 0; this.beat = 0;
     this.all = [this.rails, ...Object.values(this.cars), this.steam]; this.m = new THREE.Matrix4(); this.X = new THREE.Vector3(); this.Y = new THREE.Vector3(); this.Z = new THREE.Vector3(); this.q = {};
   }
-  // far: 0 all there, 1 gone. Whatever is off the end of the line comes apart a grain at a time
-  put(o, t, off, eye, far) { if (far >= 1) return; const q = this.way.at(t, this.q); this.Z.set(-Math.sin(q.a), -q.g, Math.cos(q.a)).normalize(); this.X.set(Math.cos(q.a), 0, Math.sin(q.a)); this.Y.crossVectors(this.Z, this.X); this.m.makeBasis(this.X, this.Y, this.Z).setPosition(q.x - off.x, q.y - off.y, -t - off.z); const e = this.m.elements; if (far > 0) e[7] = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z) / (.86 + .14 * far); o.setMatrixAt(o.count++, this.m); }
+  // far: how many metres off it is quite gone, a grain at a time from a little before that
+  put(o, t, off, eye, far, line = this.way.line) { if (o.count >= o.instanceMatrix.count) return; const q = this.way.at(t, this.q, line); this.Z.set(-Math.sin(q.a), -q.g, Math.cos(q.a)).normalize(); this.X.set(Math.cos(q.a), 0, Math.sin(q.a)); this.Y.crossVectors(this.Z, this.X); this.m.makeBasis(this.X, this.Y, this.Z).setPosition(q.x - off.x, q.y - off.y, -t - off.z); this.m.elements[7] = far; o.setMatrixAt(o.count++, this.m); }
   update(dt, S, off, eye) {
-    const T = this.way, l = T.line; this.group.visible = !!l; for (const o of this.all) o.count = 0; if (!l) { for (const p of this.puffs) p.age = 9; return; }
-    const gone = t => Math.max(smooth(l.from + 60, l.from, t), smooth(l.to - 60, l.to, t)); for (let t = Math.max(l.from, Math.ceil((S.t - 80) / 4) * 4) + 2; t < Math.min(l.to, S.t + 900); t += 4) this.put(this.rails, t, off, eye, gone(t));
-    let k = 0; for (const c of CARS) { if (c.kind === 'tender') continue; const mid = c.kind === 'engine' ? LONG_ - 6.8 : (c.a + c.b) / 2, t = T.tail + mid * Math.cos(T.at(T.tail, this.q).a); if (t < l.from || t > l.to) continue; this.put(c.kind === 'coach' ? k++ % 2 ? this.cars.other : this.cars.coach : this.cars[c.kind], t, off, eye, gone(t)); }
-    const head = T.tail + (LONG_ - 1.4); if (head < l.to - 40 && head > l.from && (this.beat -= dt * clamp(T.v / 22, .4, 1.6)) < 0) { this.beat = .16; const q = T.at(head, this.q); Object.assign(this.puffs[this.n++ % 30], { x: q.x, y: q.y + 2.9, t: head, age: 0, r: .8 + Math.random() * .4, k: Math.random() * 6 }); }
+    const T = this.way, l = T.line; for (const o of this.all) o.count = 0; const near = l || tram(S.t + 1000) || tram(S.t); this.group.visible = !!near; if (!near) return; const n = l || T.lay(near); // the line is there whether or not there is anything on it
+    for (let t = Math.max(n.from - 6, Math.ceil((S.t - 80) / 4) * 4) + 2; t < Math.min(n.to + 8, S.t + 1000); t += 4) this.put(this.rails, t, off, eye, 1000, n);
+    if (!l) { for (const p of this.puffs) p.age = 9; for (const o of this.all) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; } return; }
+    let k = 0; for (const c of CARS) { if (c.kind === 'tender') continue; const mid = c.kind === 'engine' ? LONG_ - 6.8 : (c.a + c.b) / 2, t = T.tail + mid * Math.cos(T.at(T.tail, this.q).a), coach = c.kind === 'coach' ? k++ : 0; if (t < l.from - HOOD + 8 || t > l.to + HOOD - 8) continue; /* deep in the hill */ this.put(c.kind === 'coach' ? coach % 2 ? this.cars.other : this.cars.coach : this.cars[c.kind], t, off, eye, 1400); }
+    const head = T.tail + (LONG_ - 1.4); if (head < l.to - 2 && head > l.from + 2 && (this.beat -= dt * clamp(T.v / 22, .4, 1.6)) < 0) { this.beat = .16; const q = T.at(head, this.q); Object.assign(this.puffs[this.n++ % 30], { x: q.x, y: q.y + 2.9, t: head, age: 0, r: .8 + Math.random() * .4, k: Math.random() * 6 }); }
     for (const p of this.puffs) { p.age += dt; if (p.age > 3.2) continue; const s = (.22 + 1.0 * (1 - Math.exp(-p.age * .8))) * p.r, e = this.m.elements; this.m.makeRotationY(p.k); for (let i = 0; i < 11; i++) e[i] *= s; e[12] = p.x - off.x - .5 * p.age; e[13] = p.y - off.y + .3 + 3.4 * (1 - Math.exp(-p.age * .7)); e[14] = -p.t - off.z; e[3] = 0; e[7] = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z) / (.86 + .14 * smooth(.9, 3.2, p.age)); e[11] = 0; this.steam.setMatrixAt(this.steam.count++, this.m); }
     for (const o of this.all) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; }
   }
