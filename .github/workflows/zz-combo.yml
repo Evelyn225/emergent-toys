@@ -1,0 +1,44 @@
+name: Tonight's games together (scratch)
+on:
+  push:
+    branches: [dream-slope-combined-scratch]
+concurrency: { group: zz-combo, cancel-in-progress: true }
+jobs:
+  slope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { part: [before, after], seed: [0, 5] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: 5c68a19, path: base }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/zz-combo.cjs ${{ matrix.part }} ${{ matrix.seed }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "slope-${{ matrix.part }}-${{ matrix.seed }}", path: out }
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node --test test/house-edge-rules.test.cjs
+      - run: node --test test/browser/house-edge.browser.test.cjs
+  pictures:
+    needs: slope
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: pics }
+      - run: |
+          cd pics && git init -q -b shots && git add -A && git -c user.name=Eve -c user.email=35784752+Evelyn225@users.noreply.github.com commit -qm "Scratch pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots:dream-slope-combined-shots
