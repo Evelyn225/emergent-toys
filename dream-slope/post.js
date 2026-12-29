@@ -13,7 +13,7 @@ const KIND = { tape: 3 };
 // what is in focus and how far out the rest is. r: the biggest disc, as a part of the height of the picture. Sharp from a to b, metres; near: how much of r there is in front of that
 export function focus({ fidget = 0, ground = 0, on = true }) {
   if (!on) return { r: 0, a: 0, b: 1, near: 0 };
-  return { r: (.0040 - .0014 * ground) * fidget, a: 0, b: 16 + 34 * ground, near: 0 }; // on the snow you still have to see where you're going
+  return { r: (.0024 - .00084 * ground) * fidget, a: 0, b: 26 + 44 * ground, near: 0 }; // on the snow you still have to see where you're going
 }
 const LENS = `uniform sampler2D dep; uniform mat4 proj; uniform vec4 lens; float coc(float d, vec2 u) { if (d < .0402) return -9.; vec4 p = proj * vec4(vec3(u, d) * 2. - 1., 1.); float z = d > .99999 ? 1e5 : max(-p.z / p.w, .01); return lens.x * (z > lens.z ? 1. - lens.z / z : z < lens.y ? -min(lens.y / z - 1., 1.) * lens.w : 0.); }`; // -9: in your hand, and always sharp
 export class Post {
@@ -91,7 +91,7 @@ export class Post {
     let src = this.a; for (const [i, t] of this.chain.entries()) { const u = this.down.uniforms; u.tex.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.cut.value = i ? 0 : this.cut ?? o.cut; fullscreen(r, this.down, t); src = t; }
     for (let i = this.chain.length - 1; i > 0; i--) { const u = this.up.uniforms, s = this.chain[i]; u.tex.value = s.texture; u.px.value.set(1 / s.width, 1 / s.height); fullscreen(r, this.up, this.chain[i - 1]); }
     { const u = this.rays.uniforms, p = SUN.set(U.uSun.value.x, U.uSun.value.y, U.uSun.value.z, 0).applyMatrix4(INV.copy(o.inv).invert()); u.k.value = 0; if (p.w > .05) { const x = p.x / p.w, y = p.y / p.w; u.at.value.set(x * .5 + .5, y * .5 + .5); u.k.value = .55 * Math.max(0, 1 - Math.max(0, Math.hypot(x, y) - .9) / 1.1); } if (u.k.value > .002 || !this.seen) { this.seen = true; /* once at the start, seen or not, so that it is ready when the sun comes round */ u.tex.value = this.a.texture; u.dep.value = this.scene.depthTexture; u.seed.value = o.seed; u.asp.value = this.w / this.h; fullscreen(r, this.rays, this.shaft); this.lit = true; } else if (this.lit) { r.setRenderTarget(this.shaft); r.clear(); this.lit = false; } }
-    const F = o.focus; let pic = this.a; this.open = F && (F.r * this.h > .6 || o.prime); // when there is nothing to blur it costs nothing
+    const F = o.focus; let pic = this.a; this.open = F && (F.r * this.h > .36 || o.prime); // when there is nothing to blur it costs nothing
     if (this.open) {
       if (!this.lensT) { const mk = (a, b) => { const t = new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: THREE.HalfFloatType, depthBuffer: false }); this.all.push(t); return t; }; this.lensT = [mk(this.w >> 1, this.h >> 1), mk(this.w >> 1, this.h >> 1), mk(this.w, this.h)]; } const [p, g, out] = this.lensT, A = this.lensA.uniforms, B = this.lensB.uniforms, C = this.lensC.uniforms;
       for (const u of [A, C]) { u.dep.value = this.scene.depthTexture; u.proj.value.copy(o.proj); u.lens.value.set(F.r, F.a, F.b, F.near); u.tex.value = this.a.texture; } A.px.value.set(...px); fullscreen(r, this.lensA, p); B.tex.value = p.texture; B.h.value = p.height; B.taps.value = o.taps || 34; B.px.value.set(1 / p.width, 1 / p.height); fullscreen(r, this.lensB, g); C.wide.value = g.texture; C.h.value = this.h; C.px.value.set(.5 / g.width, .5 / g.height); fullscreen(r, this.lensC, out); pic = out;
