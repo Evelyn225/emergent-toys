@@ -6,7 +6,7 @@ import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
 import { Debris } from './debris.js';
-import { portal } from './tram.js';
+import { portal } from './coaches.js';
 import { grown, cog, HALL, TURN } from './halls.js';
 
 export const LEN = 48, WRAP = 2880;
