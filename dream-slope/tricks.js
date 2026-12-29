@@ -57,7 +57,7 @@ export class Log {
   see(S, r) {
     if (S.dream > 1) return this.clear(); if (S.way !== this.way) { if (S.way && S.air) this.from = this.surface; this.way = S.way; } // carried on out of a pipe into a chute, without a jump
     if (S.rim || r) { if (!this.on) { if (S.rim) this.catch_('edge', `${S.way.k} ${S.rim}`, S.face); else this.catch_(r.tube ? 'tube' : r.wide ? 'duct' : 'rail', r.from, S.face); } this.on = true; return; } this.on = false; // S.rim: which edge of the chute you are up on, -1 or 1
-    if (S.roof) this.surface = 'train'; else if (S.way) { if (!S.air) this.surface = S.way.kind; } else if (!S.air && !S.grind) this.clear();
+    if (S.roof && !S.roof.it) this.surface = 'train'; else if (S.way) { if (!S.air) this.surface = S.way.kind; } else if (!S.air && !S.grind) this.clear();
   }
   // every moment in the air. s, f: how hard you are pushing to the side and forward. Returns the grab, when you have just taken one
   air(S, dt, s, f, hold) {
