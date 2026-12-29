@@ -15,6 +15,7 @@ import { Chutes } from './chute.js';
 import { Crescents, SHAPE as MOSS } from './crescent.js';
 import { Fairs, SHAPE as FAIR } from './fair.js';
 import { put } from './room.js';
+import { Solid } from './solid.js';
 
 // papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
 export const PAPERS = [['目', 'eyes', [1.0, .42, .52]], ['市松', 'checks', [.98, .74, .16]], ['波', 'contours', [.12, .62, .52]], ['赤', 'red', [.72, .05, .06]]];
@@ -63,8 +64,14 @@ export class Dream {
     const r = add(standing(4), plain); r.scale.setScalar(44); yield;
     this.spider = new Spider(scene, on); yield;
     this.kinds = [{ spider: 1 }, { o: w, body: BODY.whale, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, body: BODY.elephant, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, body: BODY.walker, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
-    this.train = new Train(this.giants, on); yield; if (lattice) { this.park = new Park(this.giants, lattice); yield; const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); yield; this.mills = new Mills(this.giants, this.park, this.crescents, mossy); yield; this.fairs = new Fairs(this.giants, this.park, this.mills); yield; this.ways = new Ways(this.park, this.mills, this.fairs); this.chutes = new Chutes(this.giants, this.ways); yield; this.peak = new Peak(this.giants, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
+    this.train = new Train(this.giants, on); yield; if (lattice) { this.park = new Park(this.giants, lattice); yield; const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); yield; this.mills = new Mills(this.giants, this.park, this.crescents, mossy); yield; this.fairs = new Fairs(this.giants, this.park, this.mills); yield; this.ways = new Ways(this.park, this.mills, this.fairs); this.chutes = new Chutes(this.giants, this.ways); yield; this.peak = new Peak(this.giants, mossy); } this.solid = this.all_(); this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
+  }
+  // everything here that you can come down on
+  all_() {
+    const W = new Solid(), all = (o, more) => o.traverse(m => { if (m.isMesh) W.add(m, more); }); for (const k of this.kinds.slice(1)) all(k.o, k.o.isMesh && k.v > 9 ? { by: .25, wave: (x, y, z) => { const T = U.uTime.value, k = smooth(-.7, 1.2, z), a = Math.abs(x); return Math.sin(T * 1.15 - z * 1.7) * .20 * k * k + (z < .5 ? a * a * .55 * Math.sin(T * .8) * smooth(.25, .6, a) : 0); } } : {}); /* the whale swims (shaders.js) */ if (!this.park) return W;
+    for (const g of this.park.parks) { W.add(g.children[0]); W.add(g.children[1], { wet: true }); } for (const g of this.park.coils) W.add(g.children[0]); for (const m of this.crescents.meshes) W.add(m);
+    const { mills: M, fairs: F } = this; for (const m of [M.body, M.trim, ...Object.values(M.sets), F.ground, F.wheel, F.cabins, F.ponies, F.merry, F.chairs, F.fall]) W.add(m); all(this.spider.group); return W;
   }
   // what there is to come out in front of, a few minutes down the hill: [what, where, how long before it you want to be]
   sights(t) {

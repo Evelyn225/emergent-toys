@@ -25,10 +25,11 @@ export function keep(p, x, t, y, out = {}) {
 const HEAD = 1.5, NEAR = .02, STEPS = 12, REACH = 13, SOLID = /^crag/; // where it looks at you; the closest it comes, as a part of the way; how finely the way is looked along; how far off a thing can be and still matter
 // what there is near you that it can't be in: a list of questions, each about a place, x, t, y, and how much room is wanted round it. Posts, flags and
 // trees are left out: they melt away in front of it (shaders.js), and it would twitch at every one of them
-export function solids(S, p, { near = [], hits = [], tram: W } = {}) {
+export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {}) {
   const l = [(x, t, y, r) => y < (p && t > p.from && t < p.to ? p.floor(x, t) : height(x, t)) + r];
   for (const b of near) if (inside(b, S.x, S.t, S.y + 1, REACH) && !inside(b, S.x, S.t, S.y + HEAD, 0)) l.push((x, t, y, r) => inside(b, x, t, y, r));
   for (const o of hits) if (SOLID.test(o.kind) && !(o.of || o).gone && Math.hypot(o.x - S.x, o.t - S.t) < REACH + 6 * o.s) { const q = { ...o, s: o.s }; l.push((x, t, y, r) => { const h = touching(q, x, t, y - .8); return !!h && h.depth > .32 - r; }); }
+  if (solid?.around(S.x, S.y + HEAD, -S.t, REACH)) l.push((x, t, y, r) => solid.hit(x, y, -t, r)); // what hangs over the drop, when you have left the slide for it
   if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < HALF + r && y < q.y + top(u) + r && y > q.y - .4; }); }
   if (!p) { const d = Math.abs(S.x - centre(S.t)), n = nave(S.t), y = yarn(S.t, 12); if (n && S.t > n.from - 20 && S.t < n.to + 10 && d > 20) l.push((x, t, h, r) => t > n.from - r && t < n.to + r && Math.abs(x - centre(t)) < 24 + r && h < base(t) + 34); if (y && d > BACK - 1) l.push((x, t, h, r) => t > y.from - r && t < y.to + r && Math.abs(x - centre(t)) < BACK + r && h < base(t) + 14); }
   return l;
