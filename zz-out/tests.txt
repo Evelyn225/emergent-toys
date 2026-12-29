@@ -1,0 +1,219 @@
+TAP version 13
+# Subtest: point at something new to read it, and the shopkeeper looks where you point
+ok 1 - point at something new to read it, and the shopkeeper looks where you point
+  ---
+  duration_ms: 7997.217865
+  type: 'test'
+  ...
+# Subtest: on a screen of any speed the table moves by the time that went by, and a finished wave does not keep you waiting
+ok 2 - on a screen of any speed the table moves by the time that went by, and a finished wave does not keep you waiting
+  ---
+  duration_ms: 1375.120545
+  type: 'test'
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: phone
+not ok 3 - tear a pack, turn the cards, throw them, buy another: phone
+  ---
+  duration_ms: 18304.136348
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:57:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   91,
+    -   94,
+        1,
+        1,
+        'deck'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 94
+    1: 1
+    2: 1
+    3: 'deck'
+  actual:
+    0: 91
+    1: 1
+    2: 1
+    3: 'deck'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:110:14)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: short phone on its side
+not ok 4 - tear a pack, turn the cards, throw them, buy another: short phone on its side
+  ---
+  duration_ms: 18113.232304
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:57:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   91,
+    -   94,
+        1,
+        1,
+        'deck'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 94
+    1: 1
+    2: 1
+    3: 'deck'
+  actual:
+    0: 91
+    1: 1
+    2: 1
+    3: 'deck'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:110:14)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: desktop
+not ok 5 - tear a pack, turn the cards, throw them, buy another: desktop
+  ---
+  duration_ms: 23150.187748
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:57:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   91,
+    -   94,
+        1,
+        1,
+        'deck'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 94
+    1: 1
+    2: 1
+    3: 'deck'
+  actual:
+    0: 91
+    1: 1
+    2: 1
+    3: 'deck'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:110:14)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+# Subtest: dares, card backs and what is new: phone
+not ok 6 - dares, card backs and what is new: phone
+  ---
+  duration_ms: 4348.756227
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:227:3'
+  failureType: 'testCodeFailure'
+  error: 'the dares fits'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    fits (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:230:274)
+    async TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:239:146)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+# Subtest: dares, card backs and what is new: small phone
+not ok 7 - dares, card backs and what is new: small phone
+  ---
+  duration_ms: 3566.849226
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:227:3'
+  failureType: 'testCodeFailure'
+  error: 'the dares fits'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    fits (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:230:274)
+    async TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:239:146)
+    async Test.run (node:internal/test_runner/test:1439:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+  ...
+# Subtest: dares, card backs and what is new: short phone on its side
+not ok 8 - dares, card backs and what is new: short phone on its side
+  ---
+  duration_ms: 15765.347414
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:227:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for locator('#do button:has-text("More dares")')
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    press (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:231:81)
+    TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:241:293)
+  ...
+# Subtest: dares, card backs and what is new: desktop
+not ok 9 - dares, card backs and what is new: desktop
+  ---
+  duration_ms: 27763.094406
+  type: 'test'
+  location: '/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:227:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for locator('#do button:has-text("More dares")')
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    press (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:231:81)
+    TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:241:293)
+  ...
+# Subtest: a thing in the basement lights up and moves by itself: wide
+ok 10 - a thing in the basement lights up and moves by itself: wide
+  ---
+  duration_ms: 3502.267647
+  type: 'test'
+  ...
+# Subtest: a thing in the basement lights up and moves by itself: upright
+ok 11 - a thing in the basement lights up and moves by itself: upright
+  ---
+  duration_ms: 3195.436912
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 4
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 127421.627648
