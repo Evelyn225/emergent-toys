@@ -4,6 +4,7 @@ import * as THREE from './three.module.min.js';
 import { merge, paint, clamp, smooth, rng, hash2 } from './util.js';
 import { base, side, height, CELL, nave, rooms, seed } from './path.js';
 import { solidMaterial, waterMaterial } from './shaders.js';
+import { standing, within } from './room.js';
 
 export const SEE = 1480; // metres; past this there is nothing left of it
 const CREAM = [.80, .76, .58], SAGE = [.30, .56, .47], CORAL = [.82, .27, .20], PINK = [.86, .50, .50], WHITE = [.80, .82, .78], STEEL = [.50, .54, .53], DARK = [.10, .13, .13], TILE = [.42, .66, .62], RED = [1, .06, .04], WARM = [1, .72, .36], V3 = THREE.Vector3;
@@ -93,6 +94,8 @@ const winding = way => {
   const { r, high, low } = COIL, turns = 2.25, p = [[0, high + 14, 0]], N = 26; for (let i = 0; i <= N; i++) { const u = i / N, a = Math.PI / 4 - (1 - u) * turns * 6.28319 - Math.PI / 2; p.push([Math.cos(a) * r * Math.min(1, .62 + u * 4), high - (high - low) * (.86 * u + .14 * u * u), way * Math.sin(a) * r * Math.min(1, .62 + u * 4)]); }
   const last = p.at(-1), dir = [Math.SQRT1_2, way * Math.SQRT1_2]; p.push([last[0] + dir[0] * 34, low - 5, last[2] + dir[1] * 34], [last[0] + dir[0] * 70, low - 6, last[2] + dir[1] * 70]); return { p, dir };
 };
+// the legs it stands on, which go down out of sight. No street may come through those either
+const POLES = [...[[-71, 116], [73, 123], [-32, 192], [27, 198], [71, 12], [-71, 2], [-27, -72], [34, -76]].map(p => [...p, -187, -20]), ...[[-18, -115], [-50, -147], [31, -120], [71, -142], [-50, -188], [71, -191], [-20, -220], [22, -220], [46, -215], [-2, -220]].map(p => [...p, -214, -20])].flatMap(([x, z, lo, hi]) => Array.from({ length: Math.ceil((hi - lo) / 20) + 1 }, (_, i) => [x, Math.min(hi, lo + i * 20), z, 8]));
 const ROUND = [1, -1].map(w => curve(winding(w).p).getPoints(60).slice(6).map(q => q.toArray()));
 function coil(way) {
   const l = [], { p, dir } = winding(way), c = slide(l, p, 7.6, CREAM, { lamps: 2, second: CORAL });
@@ -102,6 +105,7 @@ function coil(way) {
 }
 
 const flip = h => hash2(h * 7 + seed * 131, 53);
+const SPOTS = [[572, 26], [578, 36], [574, 6], [566, 52], [580, 76], [600, 30], [590, 44], [610, 60], [620, 10], [574, 26, 90], [574, 26, -90], [578, 50, 90], [578, 50, -90], [600, 30, 150], [600, 30, -150], [574, 70, 150], [574, 70, -150], [574, 6, 90], [574, 6, -90]]; // where one could hang: how far over, how high, and how far along from the middle of the opening
 export class Park {
   constructor(group, lattice) {
     this.lattice = lattice; this.group = new THREE.Group(); group.add(this.group); const solid = solidMaterial({ double: true, pool: true, far: SEE }), alone = solidMaterial({ double: true, far: SEE }), W = waterMaterial('WATER', SEE), F = waterMaterial('FALL', SEE), S = waterMaterial('STEAM', SEE), mesh = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; q.matrixAutoUpdate = false; return q; };
@@ -109,29 +113,32 @@ export class Park {
     this.parks = [0, 1].map(() => { const g = unit([mesh(G.solid, solid), mesh(G.water, W), mesh(G.falls, F, 2), mesh(G.mist, S, 3), mesh(G.lamps, solid)]); g.lamps = g.children[4]; return g; }); this.coils = [0, 1, 2, 3].map(i => unit([mesh(C[i % 2].solid, alone), mesh(C[i % 2].falls, F, 2)])); for (const o of [G.solid, G.water, G.falls, G.mist, G.lamps, ...C.flatMap(c => [c.solid, c.falls])]) o.computeBoundingSphere();
     this.known = new Map(); this.time = 0;
   }
-  // is there room for all of these points, [x, y, t, how much round it], among the streets?
+  // is there room for all of these points, [x, y, t, how much round it], among the streets and whatever was there before them (room.js)?
   clear(points, k, but = () => false) {
-    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], near = []; for (const p of points) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a] - 65); hi[a] = Math.max(hi[a], p[a] + 65); }
-    for (let q = k - 1; q <= k + 1; q++) for (let i = Math.floor(lo[0] / CELL); i <= Math.floor(hi[0] / CELL); i++) for (let j = Math.floor(lo[1] / CELL); j <= Math.floor(hi[1] / CELL); j++) for (const b of this.lattice.cell(i, j, q).list) { const p = [b.x + i * CELL, b.y + j * CELL, q * CELL - b.z, 50 * b.s]; if (p.every((v, a) => a > 2 || v > lo[a] && v < hi[a]) && !but(p, b)) near.push(p); }
-    return points.every(([x, y, t, r]) => near.every(([a, b, c, s]) => (a - x) ** 2 + (b - y) ** 2 + (c - t) ** 2 > (s + r) ** 2));
+    const fixed = standing(k); if (points.some(([x, y, t, r]) => fixed.some(q => q.ball(x, y, t, r)))) return false;
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], near = []; for (const p of points) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a] - p[3] - 83); hi[a] = Math.max(hi[a], p[a] + p[3] + 83); }
+    for (let q = Math.floor(lo[2] / CELL); q <= Math.floor(hi[2] / CELL) + 1; q++) for (let i = Math.floor(lo[0] / CELL); i <= Math.floor(hi[0] / CELL); i++) for (let j = Math.floor(lo[1] / CELL); j <= Math.floor(hi[1] / CELL); j++) for (const b of this.lattice.cell(i, j, q).list) { const p = [b.x + i * CELL, b.y + j * CELL, q * CELL - b.z]; if (p.every((v, a) => v > lo[a] && v < hi[a]) && !but(p, b)) near.push([b, ...p, 83 * b.s]); }
+    return points.every(([x, y, t, r]) => near.every(([b, X, Y, T, s]) => (X - x) ** 2 + (Y - y) ** 2 + (T - t) ** 2 > (s + r) ** 2 || !within(b, b.x + x - X, b.y + y - Y, b.z + T - t, r)));
   }
   // the one in the middle of the kth opening, if there is one. Always out over the drop on the right. The ridge hides
   // whatever is lower than the run, so it floats level with it: you look down on the water on the way there, and up at the edge of it as you pass
-  pool(k) {
-    if (k < 1 || rooms(k) || flip(k) > .97 || this.find('pool', k - 1)) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null; // a cliff in the way
-    for (const [x, y] of [[572, 26], [578, 36], [574, 6], [566, 52], [580, 76], [570, 100]]) { const o = { k, x, y: base(T) + y, t: T }; if (SHAPE.every(([a, b, c, r]) => o.y + b - r > height(x + a, T - c) + 1) && this.clear(SHAPE.map(([a, b, c, r]) => [x + a, o.y + b, T - c, r]), k)) return o; } return null;
+  *tries(k) { // one place at a time, so that looking for one never holds up a frame
+    if (k < 1 || rooms(k) || flip(k) > .97 || (yield* this.ask(k - 1))) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null; // a cliff in the way
+    for (const [x, y, d = 0] of SPOTS) { const t = T + d, o = { k, x, y: base(t) + y, t }; if (SHAPE.every(([a, b, c, r]) => o.y + b - r > height(x + a, t - c) + 1) && this.clear([...SHAPE, ...POLES].map(([a, b, c, r]) => [x + a, o.y + b, t - c, r]), k)) return o; yield; } return null;
   }
+  pool(k) { const g = this.tries(k); let r; while (!(r = g.next()).done); return r.value; }
+  *ask(k) { const id = 'pool' + k; if (!this.known.has(id)) this.known.set(id, yield* this.tries(k)); return this.known.get(id); } // the same as find, but in no hurry
   // the ones round the columns of the kth row, where they stand beside you and not far under your feet
   coil(k) { const T = k * CELL, y = base(T), j = Math.floor(y / CELL), u = y - j * CELL, r = flip(k + 900); if (k < 1 || u > 300) return null; const n = nave(T); if (n && T > n.from - 200 && T < n.to + 200) return null; const y0 = j * CELL; for (const x of r < .5 ? [0, CELL] : [CELL, 0]) for (const way of r * 50 % 1 < .5 ? [0, 1] : [1, 0]) { let held = 0; for (const b of this.lattice.cell(x / CELL, j, k).list) if (b.kind === 'v' && b.s === 1 && Math.abs(b.x) < 1 && Math.abs(b.z) < 1 && b.y < 420) held++; if (held < 5) continue; // the column has to be there
       if (this.clear(ROUND[way].map(([a, b, c]) => [x + a, y0 + b, T - c, 8]), k, (p, b) => b.kind === 'v' && Math.abs(p[0] - x) < 1 && Math.abs(p[2] - T) < 1)) return { k, x, y: y0, t: T, way }; }
     return null;
   }
   find(kind, k) { const id = kind + k; if (!this.known.has(id)) this.known.set(id, this[kind](k)); return this.known.get(id); }
-  *ahead(t) { const a = Math.floor(t / CELL); for (let k = a - 1; k <= a + 2; k++) { for (const kind of ['pool', 'coil']) { if (!this.known.has(kind + k)) { this.find(kind, k); yield; } } } }
+  *ahead(t) { const a = Math.floor(t / CELL); for (let k = a - 1; k <= a + 2; k++) { for (const kind of ['pool', 'coil']) { if (!this.known.has(kind + k)) { if (kind === 'coil') this.find(kind, k); else { if (this.asked !== k || !this.go) { this.asked = k; this.go = this.ask(k); } if (this.go.next().done) this.go = null; } yield; } } } }
   first(from = 1) { for (let k = from; k < from + 60; k++) { const o = this.find('pool', k); if (o) return o; } return null; }
   warm(on) { for (const g of [...this.parks, ...this.coils]) { g.visible = on; for (const o of g.children) { o.frustumCulled = !on; o.visible = true; } } }
   update(dt, S, off) {
-    this.time += dt; if (this.was !== seed) { this.was = seed; this.known.clear(); } this.ahead(S.t).next(); /* one question a frame */ if (this.known.size > 60) for (const [id, o] of this.known) if (!o || o.t < S.t - 2000 || o.t > S.t + 4000) this.known.delete(id);
+    this.time += dt; if (this.was !== seed) { this.was = seed; this.known.clear(); this.go = null; } this.ahead(S.t).next(); /* one question a frame */ if (this.known.size > 60) for (const [id, o] of this.known) if (!o || o.t < S.t - 2000 || o.t > S.t + 4000) this.known.delete(id);
     const a = Math.floor(S.t / CELL), show = (list, kind) => { for (const g of list) g.on = false; for (let k = a - 1; k <= a + 2; k++) { const o = this.known.get(kind + k); if (!o) continue; const g = kind === 'pool' ? list[k & 1] : list[(k & 1) * 2 + o.way]; if (g.on && Math.abs(g.t - S.t) < Math.abs(o.t - S.t)) continue; g.on = true; g.t = o.t; g.position.set(o.x - off.x, o.y - off.y, -o.t - off.z); } for (const g of list) { g.visible = g.on; if (g.on) g.updateMatrixWorld(true); } };
     show(this.parks, 'pool'); show(this.coils, 'coil'); for (const g of this.parks) g.lamps.visible = this.time % 2.6 < 1.5;
   }

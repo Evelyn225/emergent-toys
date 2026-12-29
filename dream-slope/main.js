@@ -50,6 +50,7 @@ async function start() {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(renderer); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
   const terrain = new Terrain(scene), other = new Rider(OUTFITS.ahead), rider = other.mesh; scene.add(rider);
   let lastSpin = 0; const self = new Rider(OUTFITS.you), ghost = self.mesh; ghost.visible = false; scene.add(ghost); // you, for your shadow
+  terrain.lattice = lattice; // so that no tree stands in a street
   const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); vm.deck.traverse(o => { o.frustumCulled = false; }); vm.legs.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root, vm.deck, vm.legs); const held = new Held(vm.root, (k, v) => sound.touch(k, v));
   const post = new Post(renderer), sound = new Sound(), off = new THREE.Vector3();
 
