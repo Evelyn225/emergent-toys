@@ -2,6 +2,7 @@
 import * as THREE from './three.module.min.js';
 import { fullscreen } from './sky.js';
 import { U, BAYER } from './shaders.js';
+import { WIDE } from './comfy.js';
 
 const SUN = new THREE.Vector4(), INV = new THREE.Matrix4();
 
@@ -58,7 +59,7 @@ export class Post {
     this.rays = sh({ tex: v(null), dep: v(null), at: v(new THREE.Vector2()), k: v(0), seed: v(0), asp: v(1) }, `uniform sampler2D tex, dep; uniform vec2 at; uniform float k, seed, asp;
       void main() { vec2 to = at - q, one = to * vec2(asp, 1.); float l = length(one); vec2 st = to * min(1., .62 / max(l, 1e-3)) / 20.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + seed, vec2(.06711056, .00583715)))), w = 1., n = 0.; vec3 s = vec3(0.);
       for (int i = 0; i < 20; i++) { vec2 u = q + st * (float(i) + j); float in_ = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.); s += min(texture2D(tex, u).rgb, 3.) * step(.99999, texture2D(dep, u).r) * w * in_; n += w; w *= .94; } gl_FragColor = vec4(s / n * k * exp(-l * 1.5), 1.); }`);
-    this.final = sh({ rays: v(null), low: v(new THREE.Color(1, 1, 1)), high: v(new THREE.Color(1, 1, 1)), tex: v(null), glow: v(null), exposure: v(1), white: v(0), seed: v(0), asp: v(1), night: v(0), cell: v(0), shades: v(23), film: v(0), tick: v(0), kind: v(0), time: v(0) }, `${BAYER} uniform float cell, shades, film, tick, time; uniform int kind;
+    this.final = sh({ rays: v(null), low: v(new THREE.Color(1, 1, 1)), high: v(new THREE.Color(1, 1, 1)), tex: v(null), glow: v(null), exposure: v(1), white: v(0), seed: v(0), asp: v(1), night: v(0), cell: v(0), shades: v(23), film: v(0), tick: v(0), kind: v(0), time: v(0), goggles: v(new THREE.Vector2(0, 1)) }, `${BAYER} uniform vec2 goggles; uniform float cell, shades, film, tick, time; uniform int kind;
       float rnd(uvec3 p) { p = p * 1664525u + 1013904223u; p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y; p ^= p >> 16u; p.x += p.y * p.z; return float(p.x >> 8u) / 16777216.; }
       float speck(vec2 g) { vec2 i = floor(g), f = fract(g); f = f * f * (3. - 2. * f); uint t = uint(tick); uvec2 a = uvec2(i); return mix(mix(rnd(uvec3(a, t)), rnd(uvec3(a + uvec2(1u, 0u), t)), f.x), mix(rnd(uvec3(a + uvec2(0u, 1u), t)), rnd(uvec3(a + 1u, t)), f.x), f.y) - .5; } uniform sampler2D tex, glow, rays; uniform float exposure, white, seed, asp, night; uniform vec3 low, high;
       // a film curve: a toe, a straight middle, and a long shoulder so that snow in the sun keeps its shape
@@ -73,6 +74,7 @@ export class Post {
       void main() { vec2 res = vec2(textureSize(tex, 0)), Q = cell > 0. ? (floor(q * res / cell) + .5) * cell / res : q; vec2 e = Q - .5; float r2 = dot(e, e); vec3 c = texture2D(tex, Q).rgb; if (film > 0.) { vec2 o = e * r2 * .0045; c.r = texture2D(tex, Q - o).r; c.b = texture2D(tex, Q + o).b; /* a lens is never quite sharp in the corners */ vec3 h = texture2D(glow, Q).rgb; c += vec3(1., .22, .05) * max(max(h.r, h.g), h.b) * (.03 + .16 * night); } /* light that went through the film, hit the back and came out red */ c += texture2D(glow, Q).rgb * .16 + texture2D(rays, Q).rgb; c *= exposure; c = mix(c, vec3(2.2), white * (.7 + .3 * white)); float l = dot(c, vec3(.2126, .7152, .0722)); c *= mix(low, high, smoothstep(.04, .75, l)); c = mix(c, vec3(l), smoothstep(1.1, 3.5, l) * .45); c = tone(max(c, 0.) * 1.06); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.16); c = pow(clamp(c, 0., 1.), vec3(1. / 2.2)); c *= 1. - r2 * .22 * (1. - white); c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.55) - .5) * .006;
         if (film > 0.) { float z = max(1., res.y / 900.), y = dot(c, vec3(.3, .6, .1)), k = film * (.35 + .65 * smoothstep(0., .35, y)) * (1. - .62 * smoothstep(.6, 1., y)); vec2 g = gl_FragCoord.xy / (1.35 * z); c += (speck(g) * vec3(1.) + .30 * vec3(speck(g + 311.), speck(g + 977.), speck(g + 1531.))) * k; }
         if (kind == 3) c = mix(cassette(Q, res), vec3(.96), white * .9);
+        if (goggles.x > 0.) c *= 1. - goggles.x * smoothstep(goggles.y, goggles.y + ${WIDE}, length(e) * 2.); // tricks, seen from inside goggles (comfy.js)
         if (cell > 0.) c = floor(clamp(c, 0., 1.) * shades + bayer(floor(q * res / cell))) / shades; /* big square dots, and as many colours as an old console could manage */ gl_FragColor = vec4(c, 1.); }`);
   }
   // how many of the screen's pixels across one of the old console's dots is
@@ -94,7 +96,7 @@ export class Post {
       if (!this.lensT) { const mk = (a, b) => { const t = new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: THREE.HalfFloatType, depthBuffer: false }); this.all.push(t); return t; }; this.lensT = [mk(this.w >> 1, this.h >> 1), mk(this.w >> 1, this.h >> 1), mk(this.w, this.h)]; } const [p, g, out] = this.lensT, A = this.lensA.uniforms, B = this.lensB.uniforms, C = this.lensC.uniforms;
       for (const u of [A, C]) { u.dep.value = this.scene.depthTexture; u.proj.value.copy(o.proj); u.lens.value.set(F.r, F.a, F.b, F.near); u.tex.value = this.a.texture; } A.px.value.set(...px); fullscreen(r, this.lensA, p); B.tex.value = p.texture; B.h.value = p.height; B.taps.value = o.taps || 34; B.px.value.set(1 / p.width, 1 / p.height); fullscreen(r, this.lensB, g); C.wide.value = g.texture; C.h.value = this.h; C.px.value.set(.5 / g.width, .5 / g.height); fullscreen(r, this.lensC, out); pic = out;
     }
-    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.film.value = this.look === 'film' ? .055 : 0; f.tick.value = Math.floor((o.clock || 0) * 24) % 4096; f.night.value = U.uNight.value; f.cell.value = this.dots; f.shades.value = this.look === 'ps1' ? 23 : 31; f.kind.value = KIND[this.look] || 0; f.time.value = (o.clock || 0) % 600; f.asp.value = this.w / this.h;
+    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.film.value = this.look === 'film' ? .055 : 0; f.tick.value = Math.floor((o.clock || 0) * 24) % 4096; f.night.value = U.uNight.value; f.cell.value = this.dots; f.shades.value = this.look === 'ps1' ? 23 : 31; f.kind.value = KIND[this.look] || 0; f.time.value = (o.clock || 0) % 600; f.goggles.value.set(this.goggles?.dark || 0, this.goggles?.from ?? 1); f.asp.value = this.w / this.h;
     fullscreen(r, this.final, null); r.autoClear = ac;
   }
 }

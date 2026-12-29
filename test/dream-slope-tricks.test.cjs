@@ -108,3 +108,36 @@ test('every trick that counts has a name, in letters the sign has, whatever the 
       S.step(1 / 90, I); } } } finally { P.reseed(0); }
   assert.ok(n > 40 && seen.size > 25, `${n} tricks, ${seen.size} names`);
 });
+
+test('turned back the way you came, both ways count and the name says so', async () => {
+  const { EXTRAS } = await load('tricks.js'), D_U = [[.1, .85, D], [1, 1.6, U]], L_R = [[.1, 1.3, L], [1.4, 2.4, R]];
+  for (const [plan, o, name, half, over] of [
+    [D_U, {}, 'backflip rewind', 0, 2], [[[.1, .85, U], [1, 1.6, D]], {}, 'frontflip rewind', 0, 2], [D_U, { back: true }, 'switch backflip rewind', 0, 2], [[[.1, .85, D], [1, 1.3, U], [.4, .8, HOLD]], {}, 'backflip rewind tail grab', 0, 2],
+    [L_R, {}, 'frontside 360 rewind', 4, 0], [[...D_U, ...L_R], {}, 'frontside rodeo 360 rewind', 4, 2], [[[.1, .7, L], [.75, 1, R]], {}, 'frontside 180 rewind', 2, 0],
+    [[[.1, .65, L], [.75, 1.1, R]], {}, 'frontside 180 to cab 360', 3, 0], [[[.1, .8, D], [1.1, 1.8, U]], { high: 14 }, 'backflip to double frontflip', 0, 3], [[[.1, .95, D], [.95, 1.95, U], [1.95, 2.9, D]], { high: 30 }, 'backflip double rewind', 0, 4],
+  ]) { const got = await fly(plan, o); assert.equal(got.name, name); assert.deepEqual([got.half, got.over], [half, over], name); assert.ok(got.pts >= half * 250 + over * 900 + EXTRAS.rewind, `${name}: ${got.pts}`); }
+  // a turn that is nowhere near done is nothing, however many of them there are
+  const plan = Array.from({ length: 12 }, (_, i) => [.1 + i * .35, .45 + i * .35, i % 2 ? U : D]); let got = await fly(plan, { high: 30 }); assert.equal(got.name, 'huge air'); assert.equal(got.over, 0);
+  got = await fly([[.1, .3, D], [.3, .6, U], [.6, .9, D], [.9, 1.2, U]], { high: 14 }); assert.equal(got.name, 'frontflip'); assert.equal(got.over, 1);
+  // and there is nothing to be had by going back and forth that you wouldn't get by going round and round, but for the one extra
+  for (const [a, b] of [[L, R], [D, U]]) { let most = 0, round = 0; for (let p = .3; p < 2; p += .1) { const back = [], on = [[.1, .1 + p * 2, a]]; for (let t = .1, i = 0; t < 4; t += p, i++) back.push([t, t + p, i % 2 ? b : a]); for (const [q, i] of [[back, 0], [on, 1]]) { const r = await fly(q, { high: 6 }).catch(() => null); if (r) i ? round = Math.max(round, r.pts) : most = Math.max(most, r.pts); } } assert.ok(most <= round + EXTRAS.rewind + 50, `${most} back and forth, ${round} round`); }
+  // on the way to a rail too
+  const { Legs, Log } = await load('tricks.js'), g = new Legs(Math.PI, .6); for (const x of [1, 3.2, 2.4, 3.2, 6.3, 5, 3, 1, .1]) g.at(x); assert.deepEqual(g.sum(0).l.map(q => q.n), [2, 2]); assert.equal(g.sum(0).all, 4);
+  const log = new Log(); log.leave(); for (const f of [2, 4, 6.2, 4, 2, 0]) log.air({ spin: 0, flip: f, air: .1, face: 0 }, .01, 0, 0, 0); log.catch_('rail', 5, 0); assert.equal(log.owed, 1800 + EXTRAS.rewind); log.leave(); assert.equal(log.land({ spin: 0, flip: 0, face: 0, air: .3, held: 0, out: false }).words.join(' '), 'backflip rewind on, boardslide');
+});
+
+test('holding a key turns you smoothly: nothing rocks, and nothing whips round once a turn', async () => {
+  const { Ride } = await load('ride.js'), { Rider, OUTFITS, stance } = await load('rider.js'), THREE = await load('three.module.min.js'), Q = () => new THREE.Quaternion();
+  for (const fps of [30, 60, 144]) for (const [keys, back] of [[L], [R], [R, true], [{ l: 1, d: 1 }], [{ r: 1, u: 1 }], [{ axis: .5 }], [{ l: 1, jump: 1 }]]) { const S = new Ride(300), r = new Rider(OUTFITS.you), dt = 1 / fps, ups = [], fronts = [], rates = []; let last; if (back) S.face = S.spun = Math.PI; for (let i = 0; i < fps * .4; i++) S.step(dt, { ...idle, l: keys.l || 0, r: keys.r || 0, axis: keys.axis || 0 }); S.leave(0); S.y += 14; S.vy = 9; last = S.spin;
+    while (S.air < 2.2) { S.step(dt, { ...idle, ...(S.air > .05 ? keys : { l: keys.l || 0, r: keys.r || 0 }) }); const all = S.spin + S.spun, c = Math.cos(all), speed = (S.spin - last) / dt; last = S.spin; // the same sums as in main.js, without the hill
+      r.pose(dt, { crouch: S.crouch, lean: S.lean * .4 * c, air: 1, grab: S.grab, turn: speed, way: all, speed: S.v }); if (S.air < .9) continue; const b = stance(Q(), { dir: 0, tilt: 0, turn: all, edge: -S.lean * .62 * c }), chest = Q().setFromRotationMatrix(r.bones[1]); rates.push(speed); ups.push(new THREE.Vector3(0, 1, 0).applyQuaternion(b)); fronts.push(chest); }
+    const name = `${JSON.stringify(keys)} at ${fps}`; assert.ok(Math.max(...rates) - Math.min(...rates) < .05, `${name}: the turn itself`); assert.ok(Math.max(...ups.map(u => u.angleTo(ups[0]))) < .06, `${name}: the board rocks`); for (let i = 1; i < fronts.length; i++) assert.ok(fronts[i].angleTo(fronts[i - 1]) / dt < .8, `${name}: the shoulders turn by themselves`); }
+  // your weight is back over the edge by the time you are down, or a turn held through a landing would start late
+  const S = new Ride(300); let down = false; S.on = k => { if (k === 'land') down = true; }; S.leave(0); S.y += 3; S.vy = 5; let lean = 0; while (!down) { lean = S.lean; S.step(1 / 60, { ...idle, r: 1 }); } assert.ok(lean > .9, `${lean}`);
+});
+
+test('comfy tricks: the edges go dark with how fast the view turns, softly, and only in your own eyes', async () => {
+  const { Comfy, COMFY } = await load('comfy.js'), dt = 1 / 60, run = (level, mine, plan) => { const c = new Comfy(); c.level = level; const out = []; for (const [sec, S] of plan) for (let i = 0; i < sec * 60; i++) { c.update(dt, S, mine); out.push(c.dark); } return out; }, up = (spinV, flipV) => ({ air: 1, spinV, flipV }), down = { air: 0, spinV: 0, flipV: 0 }, trick = [[1, down], [1.2, up(0, 6.6)], [1.5, down]];
+  assert.equal(new Comfy().level, 'light'); for (const [level, q] of Object.entries(COMFY)) { const l = run(level, true, trick); assert.ok(l.slice(0, 60).every(v => v === 0), 'nothing on the snow'); assert.ok(Math.abs(Math.max(...l) - (q?.dark || 0)) < .01); assert.ok(l.at(-1) < .001, 'clear again'); for (let i = 1; i < l.length; i++) assert.ok(Math.abs(l[i] - l[i - 1]) < .05, `${level}: a jump of ${l[i] - l[i - 1]}`); }
+  assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
+});
