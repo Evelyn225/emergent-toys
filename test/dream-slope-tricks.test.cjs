@@ -78,6 +78,13 @@ test('in a chute there is a half pipe under you, and the tricks that belong to o
 });
 const chutes = async () => { const { Ways } = await load('ways.js'), { Park } = await load('park.js'), { Crescents } = await load('crescent.js'), { Mills } = await load('mill.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), M = new THREE.Material(), G = () => new THREE.Group(), park = new Park(G(), new Lattice(M)); return { ways: new Ways(park, new Mills(G(), park, new Crescents(G(), park, M), M)) }; };
 
+test('grinding along the edge of a slide has a name, and hopping along the same edge is not a transfer', async () => {
+  const { Log } = await load('tricks.js'), w = { kind: 'park', k: 4 }, off = { spin: Math.PI, flip: 0, half: 1, over: 0, face: 0, air: .8, held: 0, out: false }, on = (L, rim) => L.see({ way: w, rim, grind: .1, air: 0, face: 0 }, null), up = L => { L.leave(); L.see({ way: w, rim: 0, grind: 0, air: .2, face: 0 }, null); };
+  let L = new Log(); on(L, 1); on(L, 1); up(L); assert.equal(L.land(off).words.join(' '), 'edge grind, 180 off');
+  L = new Log(); on(L, 1); up(L); on(L, 1); up(L); assert.equal(L.land(off).words.join(' '), 'edge grind, 180 off');
+  L = new Log(); on(L, 1); up(L); on(L, -1); up(L); assert.equal(L.land(off).words.join(' '), 'edge grind transfer, 180 off');
+});
+
 test('nearly hitting something counts, hitting it or giving it room does not, and it keeps a chain going without adding to it', async () => {
   const { Ride } = await load('ride.js'), { height, centre, heading } = await load('path.js');
   const past = (side, { kind = 'rock', v = 26, combo = 0, air = false, slow = false } = {}) => { const S = new Ride(300), t = 316, x = centre(300) + Math.tan(heading(300)) * 16 + side, o = { kind, x, t, y: height(x, t) - .2, s: 1, ry: 0, rad: 1 }, seen = []; let land; S.v = v; S.combo = combo; S.chain = combo ? 1 : 0; S.on = (k, q) => { seen.push(k); if (k === 'land') land = q; };
