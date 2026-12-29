@@ -1,29 +1,13 @@
 name: Dream Slope tricks (scratch)
 on:
   push:
-    branches: [dream-slope-tricks-scratch]
+    branches: [dream-slope-tricks-scratch-shots]
 jobs:
-  look:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { group: [words] } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: timeout 420 node tools/zz-tricks.cjs ${{ matrix.group }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "tricks-${{ matrix.group }}", path: out }
-  collect:
-    needs: look
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: zz-out, merge-multiple: true }
-      - run: git config user.name bot && git config user.email bot@localhost && git add -f zz-out && git commit -qm pictures && git push origin HEAD:dream-slope-tricks-scratch
+        with: { path: zz-first, merge-multiple: true, run-id: 52463340032, github-token: "${{ github.token }}" }
+      - run: git config user.name bot && git config user.email bot@localhost && git add -f zz-first && git commit -qm pictures && git push origin HEAD:refs/heads/dream-slope-tricks-scratch-shots
