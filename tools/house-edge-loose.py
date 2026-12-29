@@ -103,7 +103,7 @@ def parts(p):
     d['handle']=np.maximum(np.hypot(arch*0.9,h[...,2]*0.62)-1.25,-h[...,1])
     return d
 KEYS=['body','face','grille','dial','knob','feet','handle']
-COL={'body':(0.20,0.42,0.39),'face':(0.92,0.80,0.60),'grille':(0.50,0.27,0.15),'dial':(0.10,0.06,0.09),'knob':(0.86,0.64,0.24),'feet':(0.07,0.05,0.05),'handle':(0.27,0.12,0.10)}
+COL={'body':(0.20,0.42,0.39),'face':(0.92,0.80,0.60),'grille':(0.50,0.27,0.15),'dial':(0.05,0.03,0.045),'knob':(0.86,0.64,0.24),'feet':(0.07,0.05,0.05),'handle':(0.27,0.12,0.10)}
 def field(p):
     d=parts(p); return np.stack([d[k] for k in KEYS],-1)
 def render(cfg,ss=6):
@@ -134,7 +134,7 @@ def render(cfg,ss=6):
     pl=p; g=which==KEYS.index('grille'); slat=np.abs(((pl[...,1]-3.0)/1.9)%1-0.5)*2; col=np.where(g[...,None],col*(0.45+0.85*smooth(np.clip(slat*1.5,0,1)))[...,None],col)
     kn=which==KEYS.index('knob')
     vdir=-dirs; hv=L+vdir; hv/=np.linalg.norm(hv,axis=-1,keepdims=True); spec=np.clip((nrm*hv).sum(-1),0,1)
-    gloss=np.array([0.35,0.10,0.05,0.5,0.75,0.1,0.35])[which]; po=np.array([30,12,8,60,22,8,24])[which]
+    gloss=np.array([0.35,0.10,0.05,0.15,0.75,0.1,0.35])[which]; po=np.array([30,12,8,60,22,8,24])[which]
     key=np.array(cfg['key']); amb=np.array(cfg['amb'])
     c3=col*(key*(dif*sh)[...,None]+amb*(up*ao)[...,None])+key*(gloss*spec**po*sh)[...,None]
     # light catching the top edge
@@ -163,7 +163,7 @@ def render(cfg,ss=6):
 
 # Where it stands, and the light there. x and y are the middle of its front edge on the box, TOP is the top of the box.
 CFG={
- 'w':dict(size=(50,44),cx=25,cy=40.0,k=1.07,down=0.10,side=0.05,persp=0.0012,yaw=-0.16,light=(0.55,0.95,0.55),key=(0.92,0.72,0.60),amb=(0.44,0.36,0.37),ink=1.25,line=0.9),
+ 'w':dict(size=(50,44),cx=25,cy=40.0,k=1.07,down=0.10,side=0.05,persp=0.0012,yaw=-0.16,light=(0.55,0.95,0.55),key=(1.16,0.94,0.78),amb=(0.56,0.47,0.46),ink=1.25,line=0.9),
  'p':dict(size=(50,44),cx=25,cy=40.0,k=1.12,down=0.34,side=0.0,persp=0.0012,yaw=0.12,light=(-0.45,1.0,0.75),key=(1.15,0.96,0.74),amb=(0.66,0.56,0.48),ink=1.25,line=0.9)}
 AT={'w':(325.2,349.2),'p':(222.6,459.6)}
 TOP={'w':[(304.5,352),(309.8,346.6),(344.6,346.6),(344,352)],'p':[(200.5,463.6),(203.6,452.6),(243,452.6),(242.4,463.6)]}
