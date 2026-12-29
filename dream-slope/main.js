@@ -215,6 +215,8 @@ async function start() {
     if (!S.air && !S.grind && !S.way && !S.roof) tracks.drop(0, S.x, S.t, .15 + .13 * Math.abs(S.lean) + .55 * S.skid, .9); tracks.drop(1, R.x, R.t, .16 + .14 * Math.abs(R.lean), R.y > height(R.x, R.t) + .05 ? 0 : .9); tracks.seam(); carve();
   }
 
+  // sticker lettering is a word three times over: a dark edge, a white one, and the colour. The last two are drawn from data-t (see style.css), so that is kept the same as the text
+  { const copy = e => { if (!e.children.length && e.textContent) e.dataset.t = e.textContent; }, all = () => { copy($('score')); copy($('chain-n')); $('trick').querySelectorAll('b, .pts span, .pts em').forEach(copy); }, seen = new MutationObserver(all); for (const id of ['score', 'chain-n', 'trick']) seen.observe($(id), { childList: true, characterData: true, subtree: true }); }
   // ---- words
   // two places for them: a small plate for where you are, and a line for what you just did
   const STOPS = ['#2f74e0', '#35803f', '#e58aa8', '#7d53a8', '#f0b32c', '#157f86'], MARKS = [['良', 'good'], ['優', 'great'], ['秀', 'superb']];
