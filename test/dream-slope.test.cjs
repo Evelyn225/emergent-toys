@@ -1061,6 +1061,18 @@ test('chair lifts go by a long way off, over the snow and clear of everything, a
   } finally { P.reseed(0); }
 });
 
+test('beams of light come down in every place, each with its own picture, but never under a roof or into a tunnel, and there are fewer of them when detail is low', async () => {
+  const P = await load('path.js'), { beam, STYLE, Beams, gobos } = await load('beams.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'); assert.equal(STYLE.length, 6);
+  try { for (const seed of [0, 3, 8]) { P.reseed(seed); let near = 0, all = 0; for (let z = 0; z < 12; z++) { const s = STYLE[P.zoneOf(z)], l = []; for (let n = 0; n * s.gap < P.ZONE; n++) { const o = beam(P.zoneOf(z), z, n); if (!o) continue; l.push(o); all++; assert.deepEqual(beam(P.zoneOf(z), z, n), o, 'the same every time');
+      assert.ok(o.r >= s.r[0] && o.r <= s.r[1] && Math.abs(o.x - P.centre(o.t)) <= s.out); if (Math.abs(o.x - P.centre(o.t)) < o.r) near++; const w = P.nave(o.t), y = P.yarn(o.t), r = P.tram(o.t); assert.ok(!(w && o.t > w.from && o.t < w.to), 'not in the cathedral'); assert.ok(!(y && o.t > y.from && o.t < y.to), 'not in the street'); if (r && o.t > r.from && o.t < r.to) assert.ok(Math.abs(o.x - P.centre(o.t) + P.aside(r, o.t)) >= o.r + 9, 'not into the tunnel'); }
+      assert.ok(l.length > P.ZONE / s.gap * .4, `${l.length} in place ${z}`); } assert.ok(near > all * .15, `you ride through ${near} of ${all}`); }
+    for (const _ of gobos()); const T = U.uGobo.value.image; assert.deepEqual([T.width, T.height, T.depth], [256, 256, 6]); for (let l = 0; l < 6; l++) { const at = T.data.subarray(l * 262144, (l + 1) * 262144); let lo = 255, hi = 0; for (let i = 1; i < at.length; i += 4) { lo = Math.min(lo, at[i]); hi = Math.max(hi, at[i]); } assert.ok(hi - lo > 60, `picture ${l} is only ${lo} to ${hi}`); }
+    P.reseed(2); const B = new Beams(new THREE.Scene()), S = { t: 1000 }, off = { x: 0, y: 0, z: 0 }, lit = () => U.uRayP.value.filter(p => p.w > 0).length, n = [0, 1, 2, 3].map(level => { B.update(S, off, 3, 0, level); return [B.mesh.count, lit()]; }); assert.ok(n[0][0] > 0 && n[0][0] < n[1][0] && n[1][0] < n[2][0], n.join()); assert.ok(n[0][1] <= 3 && n[2][1] <= 6);
+    for (let t = 60; t < 9000; t += 90) { B.update({ t }, off, t, 0, 3); assert.ok(B.mesh.count <= B.mesh.instanceMatrix.count); assert.ok(B.mesh.instanceMatrix.array.every(Number.isFinite)); const k = U.uRayK.value.x; assert.ok(k > .4 && k <= 1); const d = U.uRayD.value; assert.ok(Math.abs(d.length() - 1) < 1e-6 && d.y > .7, 'from overhead'); }
+    const half = P.ZONE * .82; let at = half; for (let t = P.ZONE * .64; t < P.ZONE; t += 1) if (Math.abs(P.becoming(t) - .5) < Math.abs(P.becoming(at) - .5)) at = t; B.update({ t: at }, off, 0, 0, 2); assert.ok(U.uRayK.value.x > .98, 'gone at the border, where one kind turns into the next'); B.update(S, off, 0, 1, 2); assert.ok(!B.mesh.visible && !lit(), 'none while you are inside'); B.warm(true); assert.ok(B.mesh.visible && B.mesh.count === 1);
+  } finally { P.reseed(0); }
+});
+
 test('built a piece at a time while the page loads, everything is there that is there built in one go', async () => {
   const { Dream } = await load('dream.js'), { Terrain } = await load('terrain.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), lattice = new Lattice(new THREE.Material()), doc = globalThis.document;
   const count = o => { let n = 0; o.traverse(() => n++); return n; }, both = make => [false, true].map(later => { const scene = new THREE.Scene(), [o, bits] = make(scene, later); let n = 0; if (later) for (const _ of bits) n++; return { o, n, all: count(scene), keys: Object.keys(o).sort().join() }; });

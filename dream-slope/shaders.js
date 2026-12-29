@@ -7,10 +7,14 @@ export const U = { // shared by every material
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
   uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uKow: { value: 0 }, uSigns: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
-  uBore: { value: new THREE.Vector4(0, 1, 0, 1) }, uBoreMap: { value: null }, uStreet: { value: new THREE.Vector4() }, uStreetMap: { value: null }, uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
+  uGobo: { value: null }, uRayD: { value: new THREE.Vector3(0, 1, 0) }, uRayA: { value: new THREE.Vector3() }, uRayB: { value: new THREE.Vector3() }, uRayK: { value: new THREE.Vector4(1, 0, 0, 0) }, uRayS: { value: 0 }, uRayP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uRayC: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uRayT: { value: Array.from({ length: 6 }, () => new THREE.Vector2(1, 0)) }, uBore: { value: new THREE.Vector4(0, 1, 0, 1) }, uBoreMap: { value: null }, uStreet: { value: new THREE.Vector4() }, uStreetMap: { value: null }, uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
 export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x ^ i.y, y = i.y; return (float((x & 1) << 5 | (y & 1) << 4 | (x & 2) << 2 | (y & 2) << 1 | (x & 4) >> 1 | (y & 4) >> 2) + .5) / 64.; }`;
+// what is in a beam from overhead, a little way from the middle of it: see beams.js. uRayK: how much of the sun is left, which picture, how strong, how much
+// of the picture is left out. uRayS: it is water, so there are two of them, going different ways, and light only where they both have some
+export const PICTURE = /* glsl */`uniform sampler2DArray uGobo; uniform vec4 uRayK; uniform float uRayS;
+vec3 picture(vec2 u, float lod) { vec2 p = u * .5 + .5; vec3 g; if (uRayS > 0.) { p += uTime * vec2(.013, .006); vec2 w = (texture(uNoise, u * .21 + uTime * .006).rg - .5) * .22; float k = min(textureLod(uGobo, vec3(p + w, uRayK.y), lod).g, textureLod(uGobo, vec3(p.yx * 1.31 - uTime * vec2(.021, -.009) - w, uRayK.y), lod).g); return vec3(.72, 1.02, 1.0) * smoothstep(.45, .78 - lod * .06, k) * 2.6; } else g = textureLod(uGobo, vec3(p, uRayK.y), lod).rgb; g *= g * 4.; return g * max(1. - uRayK.w / max(dot(g, vec3(.3, .6, .1)), .001), 0.); }`;
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
 uniform float uTime, uFogD, uNight, uSkyMix; uniform vec3 uSun, uSunCol, uSkyCol, uBounce, uFogA, uFogB, uSnowCol, uOff;
@@ -22,7 +26,13 @@ float facing(vec3 a, vec3 b) { return clamp(dot(a, b), 0., 1.); }
 vec3 sane(vec3 c) { return vec3(c.r >= 0. && c.r < 24. ? c.r : c.r >= 24. ? 24. : 0., c.g >= 0. && c.g < 24. ? c.g : c.g >= 24. ? 24. : 0., c.b >= 0. && c.b < 24. ? c.b : c.b >= 24. ? 24. : 0.); }
 vec3 skyTex(vec3 d) { vec2 q = vec2(atan(d.x, -d.z) / TAU + .5, asin(clamp(d.y, -1., 1.)) / 3.14159265 + .5); return min(sane(mix(textureLod(uSkyA, q, 0.).rgb, textureLod(uSkyB, q, 0.).rgb, uSkyMix)), vec3(2.6)); } // the sun itself, seen in a far window, is a single blinding pixel
 float tap(sampler2DShadow s, vec3 p, float t) { float a = 0., r = fract(52.9829189 * fract(dot(gl_FragCoord.xy + floor(fract(uTime) * 60.) * 5.588, vec2(.06711056, .00583715)))) * TAU; vec2 e = vec2(cos(r), sin(r)) * t; /* a turning cross, averaged from frame to frame into a soft edge */ a += texture(s, vec3(p.xy + e * .55, p.z)) + texture(s, vec3(p.xy - e * 1.7, p.z)); e = vec2(-e.y, e.x); a += texture(s, vec3(p.xy + e * 1.15, p.z)) + texture(s, vec3(p.xy - e * 2.2, p.z)); return a * .25; }
-float sunlight(vec3 P, vec3 N) {
+// the beams overhead, where they land: see beams.js. Worked out once for each bit of the picture, together with the shadows
+${PICTURE} uniform vec3 uRayD, uRayA, uRayB, uRayC[6]; uniform vec4 uRayP[6]; uniform vec2 uRayT[6]; vec3 RAY = vec3(0.);
+vec3 rayAt(vec3 P) { if (uRayP[0].w <= 0.) return vec3(0.); float best = 1.35; vec2 at = vec2(0.), T; vec3 C, D_; float R; // only the one you are deepest in, so that the picture is looked up once
+  for (int i = 0; i < 6; i++) { vec4 F = uRayP[i]; if (F.w <= 0.) break; vec3 d = P - F.xyz; vec2 u = vec2(dot(d, uRayA), dot(d, uRayB)) / F.w; float q = length(u); if (q < best) { best = q; at = u; T = uRayT[i]; C = uRayC[i]; D_ = d; R = F.w; } }
+  if (best >= 1.35) return vec3(0.); best += (texture(uNoise, D_.xz / 31. + R).r - .5) * .55 + (texture(uNoise, D_.xz / 7. + R).g - .5) * .2; if (best >= 1.) return vec3(0.); // it goes ragged and soft towards the edge
+  vec3 c = picture(vec2(at.x * T.x - at.y * T.y, at.x * T.y + at.y * T.x), .6) * C * pow(1. - smoothstep(.12, 1., best), 1.3); c /= 1. + .30 * dot(c, vec3(.3, .6, .1)); return c * (mix(vec3(dot(uSunCol, vec3(.3, .6, .1))), uSunCol, .22) + .10); }
+float sunlight(vec3 P, vec3 N) { RAY = rayAt(P);
   float k = 1. - max(dot(N, uSun), 0.);
   vec3 a = (uSM0 * vec4(P + N * (.03 + .07 * k), 1.)).xyz, b = (uSM1 * vec4(P + N * (.2 + .5 * k), 1.)).xyz, c = (uSM2 * vec4(P + N * (1. + 2.6 * k), 1.)).xyz;
   float s = 1.;
@@ -122,10 +132,11 @@ vec3 air(vec3 c, vec3 P) {
   if (uBow.w > 0.) c = bowed(c, bow(v) * smoothstep(.15, .55, f) * .85); // it stands in the air between here and there, so far things are behind it
   return sane(mix(c, mix(uFogB, uFogA, .72) * 1.06 + uSunCol * pow(g, 8.) * .10, m * .9));
 }
+vec3 rays(vec3 N) { return RAY * (max(dot(N, uRayD), 0.) * .8 + .2); }
 vec3 litOut(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   float nl = max(dot(N, uSun), 0.); vec3 h = unit(uSun + V, N);
   vec3 amb = mix(uBounce, uSkyCol, N.y * .5 + .5);
-  vec3 c = alb * (uSunCol * nl * sh + amb * ao);
+  vec3 c = alb * (uSunCol * nl * sh * uRayK.x + amb * ao + rays(N));
   float fr = pow(1. - facing(N, V), 5.);
   c += uSunCol * sh * nl * pow(facing(N, h), mix(8., 220., gloss)) * gloss * .9;
   c += uSkyCol * fr * (.05 + gloss * .4) * ao;
@@ -142,7 +153,7 @@ vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
 }
 vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
   float nl = dot(N, uSun), w = max((nl + .35) / 1.35, 0.);
-  vec3 c = alb * (uSunCol * mix(max(nl, 0.), w * w, .5) * sh + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao * 1.08);
+  vec3 c = alb * (rays(N) + uSunCol * mix(max(nl, 0.), w * w, .5) * sh * uRayK.x + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao * 1.08);
   c += alb * uSkyCol * vec3(.02, .09, .20) * (1. - clamp(nl, 0., 1.) * sh) * ao; // what is left in the hollows and shadows
   float far = length(P - cameraPosition);
   if (far < 90. && sh > .05) { // crystals facing the right way: the grid coarsens with distance so that each one is about a pixel, however far off
