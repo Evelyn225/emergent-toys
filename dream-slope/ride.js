@@ -151,7 +151,7 @@ export class Ride {
     if (Math.abs(S.x - centre(S.t)) < FRONT && yarn(S.t)) { const up_ = S.y - base(S.t) - 5.2; if (up_ > 0) { S.vy -= Math.min(34, up_ * 14) * dt; if (!S.caught) { S.caught = 1; S.on('yarn'); } } else S.caught = 0; } // up into the yarn, which gives, and puts you back
     if (indoors(S.t) && Math.abs(S.x - centre(S.t)) < 13) { const up_ = S.y - base(S.t) - (nave(S.t).alley ? 8.5 : 5) - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
-    { const f = flume(S.t); if ((f || !auto) && this.rail(false, ox, oy, ot)) return; if (f) this.pipe(f, dt); } if (this.cup(ox, oy, ot, auto, dt)) return;
+    { const f = flume(S.t); if ((f || !auto) && this.rail(false, ox, oy, ot)) return; if (f) this.pipe(f, dt); } if (this.slide(ox, oy, ot, auto, dt)) return;
     if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
   }
   tricks(dt, input, s, left) { // turning over and round, while there is air under you. left: seconds until there isn't
@@ -191,7 +191,7 @@ export class Ride {
   onto(r, ox, oy, ot) { const S = this; if (S.t < r.from || S.t > r.to) return false; const a = oy - railTop(ot, r), b = S.y - railTop(S.t, r); if (a < -.02 || b > 0 || a <= b) return false; const u = a / (a - b), t = ot + (S.t - ot) * u; return Math.abs(ox + (S.x - ox) * u - centre(t) - r.off) < (r.tube ? PIPE + .15 : .7); }
   // The rest of a slide, out over the drop. The open chute is something to land in, from however high; get to it from below or from
   // the side and it is in your way. The covered pipe that feeds it is round, and you glance off that
-  cup(ox, oy, ot, auto, dt) {
+  slide(ox, oy, ot, auto, dt) {
     const S = this, A = .80, OUT = CUP * Math.sin(A), LIP = CUP * (1 - Math.cos(A)), TALL = 1.7;
     for (const w of slides(S.t)) {
       const b = w.box ||= [w.P, w.feed].map(P => [0, 1, 2].map(a => [Math.min(...P.map(p => p[a])) - 8, Math.max(...P.map(p => p[a])) + 8])), in_ = b => [S.x, S.y, S.t].every((v, a) => v > b[a][0] && v < b[a][1]);
