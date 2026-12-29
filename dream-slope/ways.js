@@ -2,7 +2,7 @@
 // path, where you can jump up on to it. Stay on to the end of the pipe and it lets you down into an open chute that swings out
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
-import { base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
+import { yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
@@ -68,6 +68,7 @@ export class Ways {
   constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t)); }
   free(w) { // room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
+    if (yarn(w.to, 30) || yarn(w.c, 24)) return 'yarn'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && yarn(t, 8)) return 'yarn';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
     w.feed = w.pipe(); for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
     for (let i = 0; i < pts.length; i += 6) { const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
@@ -77,7 +78,7 @@ export class Ways {
     const T = (k + .5) * CELL, o = this.park.find('pool', k), no = w => { const r = this.clash(w) ? 'clash' : this.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!no(w)) return w; yield; } return null; }
     const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
-    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480]) { const w = new Way(kind, k, c, (mill ? MILL : FAIR).map(at), m.t + out, at(mill ? [-4, 34, 14] : [-28, 30, -9])); w.by = m; yield; if (!no(w)) return w; yield; } }
+    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480, 550, 630]) { const w = new Way(kind, k, c, (mill ? MILL : FAIR).map(at), m.t + out, at(mill ? [-4, 34, 14] : [-28, 30, -9])); w.by = m; yield; if (!no(w)) return w; yield; } }
     return null;
   }
   clash(w) { for (const q of [1, 2]) { const o = this.find(w.k - q); if (o && o.to + 80 > w.c) return true; } return false; } // one at a time

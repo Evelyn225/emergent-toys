@@ -608,3 +608,17 @@ test('the fairground: stands clear, and its switchback takes you over the hills,
     assert.ok(rides > 3);
   } finally { P.reseed(0); }
 });
+test('the street with a roof of yarn: turns up, hangs clear of the run, keeps you in, and gives when you jump into it', async () => {
+  const P = await load('path.js'), Y = await load('yarn.js'), { Ride } = await load('ride.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (let k = 0; k < Y.KINDS; k++) for (const lod of [0, 1]) { for (const g of [Y.street(k, lod), Y.tangle(k, lod)]) for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), `${k} ${lod} ${a}`); const p = Y.tangle(k, lod).attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 6.5) assert.ok(p.getY(i) > 4.8, `yarn at ${p.getY(i)}`); const h = Y.street(k, lod).attributes.position; for (let i = 0; i < h.count; i++) if (h.getY(i) < 5) assert.ok(Math.abs(h.getX(i)) > P.FRONT - 1.6, `a house ${h.getX(i)} m from the middle`); }
+  let streets = 0; try {
+    for (const seed of [0, 1, 2]) { P.reseed(seed); let n = 0; for (let z = 0; z < 7; z++) { const y = P.yarn(z * P.ZONE + 2100); if (!y) continue; n++; streets++;
+        for (let t = y.from - 5; t < y.to + 5; t += 4) { assert.ok(!P.nave(t) || t < P.nave(t).from); assert.ok(!P.flume(t) && !P.extra(t)?.off || Math.abs(P.extra(t).t - t) > 20); for (const x of [-17, -9, 0, 9, 17]) assert.ok(Math.abs(P.height(P.centre(t) + x, t) - P.base(t)) < 3.2, `seed ${seed}, ${t | 0}, ${x}: ${P.height(P.centre(t) + x, t) - P.base(t)}`); }
+        for (const w of [0, 1, 2, 3, 4].map(k => ways.look(z * 4 + k)).filter(Boolean)) for (const [x, , t] of w.P) assert.ok(!P.yarn(t) || Math.abs(x - P.centre(t)) > 24, 'a slide through the street');
+        for (const how of ['along', 'into', 'jump', 'round']) { const S = new Ride(y.from - (how === 'round' ? 30 : 60)); let high = 0, hits = 0, wide = 0, T = 0; S.v = 24; S.on = e => { if (e === 'wall' || e === 'fall') hits++; }; if (how === 'round') { S.x += 26; S.y = P.height(S.x, S.t); } const side = how === 'round' ? 26 : 0;
+          for (; S.t < y.to + 5 && T < 9000; T++) { const aim = P.centre(S.t + 15) + side - S.x, axis = how === 'into' && S.t > y.from + 30 && S.t < y.from + 90 ? 1 : Math.max(-1, Math.min(1, (Math.atan(aim / 15) - S.th) * 3)); S.step(1 / 120, { ...I, axis: S.air ? 0 : axis, jump: how === 'jump' && T % 240 > 140 && T % 240 < 200 ? 1 : 0, pop: how === 'jump' && T % 240 === 200 ? 1 : 0 }, {}); if (P.yarn(S.t, -3)) { const d = Math.abs(S.x - P.centre(S.t)); if (how !== 'round') wide = Math.max(wide, d); else assert.ok(d > P.BACK, `inside a house: ${d}`); high = Math.max(high, S.y - P.base(S.t)); } }
+          assert.ok(S.t >= y.to, `seed ${seed}, ${how}: stuck at ${S.t - y.from | 0}`); if (how === 'along') assert.equal(hits, 0); assert.ok(wide < P.FRONT + .3, `${how}: ${wide} m out`); assert.ok(high < 9.5, `${how}: ${high} m up`); } }
+      assert.ok(n > 1, `seed ${seed}: ${n}`); }
+    assert.ok(streets > 6);
+  } finally { P.reseed(0); }
+});

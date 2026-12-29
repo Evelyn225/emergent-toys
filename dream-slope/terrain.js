@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { tram, TRAM, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
+import { tram, yarn, TRAM, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -180,6 +180,7 @@ export class Terrain {
       if (f) { const mark = (kind, d, q, s = 1, more = {}) => { const t = f.t + q, x = centre(t) + f.off + d; l.push({ kind, x, y: height(x, t), t, s, ry: -heading(t), rad: 0, lean: 0, ...more }); }, W = LANE + .5, pair = q => { mark('flag0', -W, q, 1.45); mark('flag1', W, q, 1.45); };
         if (f.kind === 'kick') { pair(-.4); pair(-14); const y = height(centre(f.t) + f.off, f.t - .25); l.push({ kind: 'dye', x: centre(f.t) + f.off, y: y + .01, t: f.t - .25, s: LANE * 2, sy: 1, ry: -heading(f.t), rad: 0, lean: 0, flat: 1 }); } else if (f.kind === 'rolls') { pair(-16); pair(-1); pair(14); } else if (f.kind === 'box') pair(-15); else for (const q of [-15, -7.5, 0, 7.5, 15]) mark(q % 15 ? 'flag1' : 'flag0', f.sg * 3.7, q, 1.5); } }
     for (let i = l.length - 1; i >= 0; i--) { const o = l[i], q = tram(o.t), d = centre(o.t) - o.x; if (q && !o.far && d > 0 && o.t > q.from - 20 && o.t < q.to + 20 && Math.abs(d - TRAM) < 2 + Math.max(o.rad || 0, .3) * o.s) l.splice(i, 1); } // off the railway line
+    if (yarn(t0 + LEN / 2, 60)) return l.filter(o => { const a = Math.abs(o.x - centre(o.t)), n = yarn(o.t, 14); return !n || /^rail/.test(o.kind) || a > 24 + (o.far ? 40 : o.s * 2); }); // a street with nothing standing in it
     if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' && !(n.alley && o.t > n.from && o.t < n.to) || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
   }
