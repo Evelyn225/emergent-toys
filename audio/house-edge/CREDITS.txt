@@ -1,12 +1,12 @@
-House Edge: music by Kevin MacLeod (https://incompetech.com)
+House Edge: music composed by Elektrobear
 
-"Soaring" (soaring.mp3)
-"Space 1990" (space.mp3)
-"Infinite Perspective" (infinite.mp3)
+"Lobby Time" (lobby-time.mp3): the basement
+"Bobo B Sides" (bobo-b-sides.mp3): ordinary waves
+"Bobo C Sides to Be Honest" (bobo-c-sides.mp3): bosses
+"Fight with a Capricornian Foe" (capricornian-foe.mp3): the House
 
-All three: Kevin MacLeod (incompetech.com)
-Licensed under Creative Commons: By Attribution 4.0 License
-https://creativecommons.org/licenses/by/4.0/
+"Lobby Time" is from Elektrobear's 80 Songs Pack, and the others are from the 81 Song Pack. They are here for this game only, not to take and reuse.
 
-Changed from the originals: silence trimmed from the start, volume evened out, and saved as smaller files.
-The game also softens the high notes while it plays them.
+Changed from the originals: volume evened out, the silence at the ends trimmed, and saved as smaller files. In "Lobby Time" the quiet
+opening and ending are louder too, and the first few seconds are cut.
+The game also muffles the music between waves.
