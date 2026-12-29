@@ -11,7 +11,7 @@ const PI = Math.PI, EDGE = .150;
 // you are doing. square: how far your chest comes round from the way you are going to do it
 export const GRABS = {
   indy: { hand: 1, at: [EDGE, .085, .02] },
-  melon: { hand: 0, at: [-EDGE, .085, -.04], still: 'method' }, // turning frontside
+  melon: { hand: 0, at: [-EDGE, .085, -.12], still: 'method' }, // turning frontside
   mute: { hand: 0, at: [EDGE, .085, -.06], still: 'japan', square: 1 }, // turning backside
   nose: { hand: 0, at: [.02, .17, -.60], name: 'nose grab' }, // pushing forward
   tail: { hand: 1, at: [.02, .17, .60], name: 'tail grab', square: 1.3 }, // pulling back
