@@ -3,11 +3,12 @@
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
 import { yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
-import { clamp, smooth } from './util.js';
+import { clamp, smooth, hash2 } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
 export const WAVE = 52, HIGH = 3.0; // a switchback: how far it is from one top to the next, and how high they are
 export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
+export const SLIDES = .88; // of the places a slide could go, how many get one
 const TUBE = 70, lerp = (a, b, k) => a + (b - a) * k;
 
 // a smooth line through points, however they are spaced, as points STEP apart
@@ -64,8 +65,14 @@ export const MILL = [[29.5, 23.7, 46.8], [7.3, 20.5, 32.7], [-23, 20.9, 3.8], [-
 // through the fair: in under the sunburst, between the carousel and the chairs, under the wheel and out over the back rail
 export const FAIR = [[-5, 17, 78], [0, 9.5, 50], [1.5, 4.6, 22], [0, 3.6, -8], [-2, 4.4, -34], [3, 7, -62]];
 
+// the place along a line of points nearest to x, t, looking straight down: how far along (s), and how far to the right of it (l), or null if it is nowhere near
+export function along(P, x, t) {
+  let m = 64, i = -1; for (let j = 0; j < P.length; j++) { const p = P[j], d = (p[0] - x) ** 2 + (p[2] - t) ** 2; if (d < m) { m = d; i = j; } } if (i < 0) return null;
+  let best = null; for (const j of [i - 1, i]) { const a = P[j], b = P[j + 1]; if (!a || !b) continue; const ex = b[0] - a[0], et = b[2] - a[2], n = ex * ex + et * et || 1, u = clamp(((x - a[0]) * ex + (t - a[2]) * et) / n), dx = x - a[0] - ex * u, dt = t - a[2] - et * u, d = Math.hypot(dx, dt); if (!best || d < best.d) best = { d, s: (j + u) * STEP, l: d * (Math.sign(dx * et - dt * ex) || 1), y: a[1] + (b[1] - a[1]) * u, a: Math.atan2(ex, et), g: (b[1] - a[1]) / Math.sqrt(n) }; } return best;
+}
+
 export class Ways {
-  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t)); }
+  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t), t => this.near(t, 60)); }
   free(w) { // room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
     if (yarn(w.to, 30) || yarn(w.c, 24)) return 'yarn'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && yarn(t, 8)) return 'yarn';
@@ -74,7 +81,7 @@ export class Ways {
     for (let i = 0; i < pts.length; i += 6) { const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {
-    if (k < 1) return null; for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
+    if (k < 1 || hash2(k + seed * 101, 59) > SLIDES) return null; for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
     const T = (k + .5) * CELL, o = this.park.find('pool', k), no = w => { const r = this.clash(w) ? 'clash' : this.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!no(w)) return w; yield; } return null; }
     const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
