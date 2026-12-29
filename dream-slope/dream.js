@@ -7,13 +7,14 @@ import { solidMaterial, cityMaterial, U } from './shaders.js';
 import { standing } from './people.js';
 import { Train } from './train.js';
 import { Spider } from './spider.js';
-import { Park } from './park.js';
-import { Mills } from './mill.js';
+import { Park, SHAPE as PARK } from './park.js';
+import { Mills, SHAPE as MILL } from './mill.js';
 import { Peak } from './peak.js';
 import { Ways } from './ways.js';
 import { Chutes } from './chute.js';
-import { Crescents } from './crescent.js';
-import { Fairs } from './fair.js';
+import { Crescents, SHAPE as MOSS } from './crescent.js';
+import { Fairs, SHAPE as FAIR } from './fair.js';
+import { put } from './room.js';
 
 // papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
 export const PAPERS = [['目', 'eyes', [1.0, .42, .52]], ['市松', 'checks', [.98, .74, .16]], ['波', 'contours', [.12, .62, .52]], ['赤', 'red', [.72, .05, .06]]];
@@ -48,6 +49,10 @@ function elephant() { // the body, 0 where the legs go in, about 1.5 long, looki
 }
 const shank = (() => { let g; return () => g ??= merge([paint(new THREE.CylinderGeometry(.050, .030, 2.4, 9), [.34, .31, .35], .9, new THREE.Matrix4().makeTranslation(0, -1.2, 0)), paint(new THREE.SphereGeometry(.052, 10, 8), [.31, .28, .32], .9)]); })();
 
+// how much room the three that go by take up, as balls round the middle of each: across, up, along the way it is going, how big
+const legs = [-4, 4].flatMap(x => [-9, 6].flatMap(z => [10, 24, 40, 56].map(y => [x, -y, z, 3]))), BODY = {
+  whale: [[0, 0, 14, 8], [0, 0, 0, 9], [0, 1, -14, 6], [0, 2, -28, 7], [13, -5, 6, 4], [-13, -5, 6, 4]], elephant: [[0, 4, 8, 9], [0, 4, -5, 9], [0, 4, 17, 6], [0, -8, 21, 4], ...legs], walker: [12, 26, 40, 54, 68].map(y => [0, y, 0, 11]) };
+
 export class Dream {
   constructor(scene, on = () => {}, lattice) {
     this.on = on; const add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25 });
@@ -55,7 +60,7 @@ export class Dream {
     const w = add(whale(), solidMaterial({ swim: true })); w.scale.setScalar(26); const e = new THREE.Group(), hide = solidMaterial({}); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24);
     const r = add(standing(4), plain); r.scale.setScalar(44);
     this.spider = new Spider(scene, on);
-    this.kinds = [{ spider: 1 }, { o: w, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
+    this.kinds = [{ spider: 1 }, { o: w, body: BODY.whale, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, body: BODY.elephant, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, body: BODY.walker, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
     this.train = new Train(this.giants, on); if (lattice) { this.park = new Park(this.giants, lattice); const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); this.mills = new Mills(this.giants, this.park, this.crescents, mossy); this.fairs = new Fairs(this.giants, this.park, this.mills); this.ways = new Ways(this.park, this.mills, this.fairs); this.chutes = new Chutes(this.giants, this.ways); this.peak = new Peak(this.giants, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
   }
@@ -64,6 +69,17 @@ export class Dream {
     const l = [], a = Math.floor(t / CELL), pick = [...Array(26)].map((_, i) => a + 4 + i).sort(() => Math.random() - .5), T = performance.now(); for (let n = 1; n < 40; n++) { const q = nave(n * ZONE); if (q && q.n === n && q.from > t + 1500 && q.from < t + 22000) l.push([q.alley ? 'alley' : 'cathedral', q.from, 230]); const r = tram(n * ZONE + CELL + 600); if (r && r.from > t + 1500 && r.from < t + 22000) l.push(['tram', r.from, 90]); const y = yarn(n * ZONE + 2100); if (y && y.from > t + 1500 && y.from < t + 22000) l.push(['yarn', y.from, 80]); }
     for (const k of pick) { if (l.length > 6 || performance.now() - T > 45) break; const w = this.ways.look(k); if (w) { l.push(['slide', w.c, 120]); continue; } const p = this.park.find('pool', k); if (p) { l.push(['park', p.t, 470]); continue; } const c = this.crescents.known.get(k); if (c) { l.push(['moss', c.t, 420]); continue; } const m = this.mills.known.get(k); if (m) { l.push(['mill', m.t, 330]); continue; } const f = this.fairs.known.get(k); if (f) l.push(['fair', f.t, 330]); } return l;
   }
+  // is there room for all of these, [x, y, t, how big], among the streets, everything that hangs over the drop, and the slides?
+  free(points) {
+    if (!this.park) return true; const rows = new Map(); for (const p of points) { const k = Math.floor(p[2] / CELL); rows.has(k) ? rows.get(k).push(p) : rows.set(k, [p]); }
+    for (const [k, l] of rows) { const there = []; for (let q = k - 1; q <= k + 1; q++) for (const [o, shape] of [[this.park.known.get('pool' + q), PARK], [this.crescents.known.get(q), MOSS], [this.mills.known.get(q), MILL], [this.fairs.known.get(q), FAIR]]) if (o) there.push(...put(shape, o));
+      for (const w of this.ways.near((k + .5) * CELL, CELL)) { for (let i = 0; i < w.P.length; i += 2) there.push([w.P[i][0], w.P[i][1] + 1, w.P[i][2], 4]); for (let i = 0; i < w.feed.length; i += 2) there.push([...w.feed[i], 2]); }
+      if (l.some(([x, y, t, r]) => there.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - t) ** 2 < (p[3] + r) ** 2)) || !this.park.clear(l, k)) return false; } return true;
+  }
+  height(k, t, age) { return base(t) + k.low + (k.up - k.low) * smooth(0, 13, age); } // of one of the giants, coming up out of the mist
+  reach(k, t) { // how far one that comes up at t can go before it runs into something
+    const at = (t, age) => { const x = centre(t) + k.side, y = this.height(k, t, age); return k.body.map(([a, b, c, r]) => [x + a, y + b, t + c, r]); }; if (!k.v) return this.free([0, 2, 4, 5, 6, 7, 8, 9, 11, 13].flatMap(age => at(t, age))) ? t + 1e4 : t;
+    for (let d = 0; d < 800; d += 100) if (!this.free([0, 20, 40, 60, 80].flatMap(e => at(t + d + e, (d + e) / k.v)))) return t + d - 10; return t + 800; }
   // the wave starts at x, y, t. After a while another one, from wherever you are by then, puts everything back
   touch(x, y, t, kind) { if (this.wave) return false; this.wave = { x, y, t, age: 0, kind: kind ?? (this.last = ((this.last ?? Math.floor(Math.random() * 4)) + 1 + Math.floor(Math.random() * 3)) % 4), end: null }; this.on('shift', PAPERS[this.wave.kind]); return true; }
   meet(S) { const t = S.t + 135; this.see = { t, x: centre(t) + (Math.random() - .5) * 2 * halfWidth(t), up: 0, met: false }; }
@@ -80,8 +96,8 @@ export class Dream {
     if (!this.bow && playing && U.uNight.value < .05 && !W && (this.nextBow -= dt) < 0) { this.bow = 1e-3; const a = (Math.random() - .5) * .7; U.uBow.value.set(Math.sin(a), -.47, -Math.cos(a), 0).normalize(); }
     if (this.bow) { this.bow += dt; U.uBow.value.w = smooth(0, 9, this.bow) * (1 - smooth(BOW - 12, BOW, this.bow)) * (1 - smooth(.05, .4, U.uNight.value)) * (1 - this.k); if (this.bow > BOW) { this.bow = 0; U.uBow.value.w = 0; this.nextBow = 230 + Math.random() * 200; } }
     // one at a time, out of the mist below, alongside for a while, and behind you
-    if (!this.big && (this.nextBig -= dt) < 0) { if (this.n % 4 === 3 && this.crescents?.near(S.t + 620)) this.n++; /* it would stand in the way of that */ let k = this.kinds[this.n % 4], at = null; if (k.spider && (at = Spider.place(S.t)) == null) { if (this.show) { this.nextBig = 1; return; } k = this.kinds[1 + Math.floor(Math.random() * 3)]; this.n--; } /* no room for it here, but it is next */ this.n++; this.big = { k, t: at ?? S.t + 620, age: 0 }; if (k.spider) this.spider.start(at, Math.random() < .5 ? -1 : 1); else k.o.visible = true; } const B = this.big;
-    if (B?.k.spider) { this.spider.update(dt, S, off); if (!this.spider.now) { this.big = null; this.nextBig = 28 + Math.random() * 30; } } else if (B) { const { k } = B, o = k.o; B.age += dt; B.t += k.v * dt; const y = base(B.t) + k.low + (k.up - k.low) * smooth(0, 13, B.age), swim = Math.sin(T * .35), x = centre(B.t) + k.side; o.position.set(x - off.x, y - off.y + (k.v > 9 ? 5 * swim : 0), -B.t - off.z);
+    if (!this.big && (this.nextBig -= dt) < 0) { if (this.n % 4 === 3 && this.crescents?.near(S.t + 620)) this.n++; /* it would stand in the way of that */ let k = this.kinds[this.n % 4], at = null; let turn = 1; if (k.spider && (at = Spider.place(S.t, t => this.free(Spider.room(t)))) == null) { if (this.show) { this.nextBig = 1; return; } k = this.kinds[1 + Math.floor(Math.random() * 3)]; turn = 0; } /* no room for it here, but it is next */ const from = at ?? S.t + 620, to = k.spider ? from : this.reach(k, from); if (!k.spider && to < from + 450) { this.nextBig = 1.5; return; } /* it would go through something: a bit further on, then */ this.n += turn; this.big = { k, t: from, to, age: 0 }; if (k.spider) this.spider.start(at, Math.random() < .5 ? -1 : 1); else k.o.visible = true; } const B = this.big;
+    if (B?.k.spider) { this.spider.update(dt, S, off); if (!this.spider.now) { this.big = null; this.nextBig = 28 + Math.random() * 30; } } else if (B) { const { k } = B, o = k.o; B.age += dt; B.t = Math.min(B.t + k.v * dt, B.to); const y = this.height(k, B.t, B.age), swim = Math.sin(T * .35), x = centre(B.t) + k.side; o.position.set(x - off.x, y - off.y + (k.v > 9 ? 5 * swim : 0), -B.t - off.z);
       if (k.v > 9) o.rotation.set((1 - smooth(4, 14, B.age)) * .55 - .10 + .07 * Math.cos(T * .35), .10 * Math.sin(T * .21), .10 * swim, 'YXZ'); else if (k.v) { o.rotation.set(-.03, .06 * Math.sin(T * .2), .025 * Math.sin(T * 1.05)); for (const l of this.legs) { const p = T * .17 + l.at, s = Math.sin(p * 6.283), c = Math.cos(p * 6.283); l.a.rotation.x = .20 * s + .04; l.b.rotation.x = -.42 * Math.max(0, c); } } else o.rotation.set(0, Math.atan2(S.x - x, B.t - S.t), 0);
       if (S.t - B.t > 150 || Math.abs(S.t - B.t) > 1200) { o.visible = false; this.big = null; this.nextBig = 28 + Math.random() * 30; } }
   }

@@ -175,7 +175,7 @@ export class Mills {
     this.wet = [new THREE.Mesh(g.water, waterMaterial('STREAM', SEE)), new THREE.Mesh(g.drops, dropMaterial(SEE))]; this.wet.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 2 + i; m.matrixAutoUpdate = false; box.add(m); }); this.V = V(); this.R = M4(); this.at = g.turns.map(() => M4());
   }
   *tries(k) { // the same room the water park would like, but higher, on either side
-    if (k < 2 || rooms(k) || flip(k) > .52 || this.park.find('pool', k) || this.others.find(k)) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - 420 && T < n.to + 330) return null; 
+    if (k < 2 || rooms(k) || flip(k) > .75 || this.park.find('pool', k) || this.others.find(k)) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - 420 && T < n.to + 330) return null; 
     // it wants sky behind it. From where you first see it, and again from nearer: no cliff in front of the wheel, and nothing much standing behind the sails for a good way
     const open = (x, y, t, s) => { for (const back of [250, 130]) { const e = [centre(t - back), base(t - back) + 2, t - back], at = (h, q) => [lerp(e[0], x, q), lerp(e[1], y + h * s, q), lerp(e[2], t, q)];
       for (let q = .06; q < .95; q += .06) { const [X, Y, t_] = at(-12, q); if (Math.abs(X - centre(t_)) < 130 && height(X, t_) > Y) return false; } let bad = 0; for (const [h, r] of [[120, 34], [84, 34], [12, 24]]) for (let q = .5; q < 2.7; q += q < 1 ? .2 : .24) if (Math.abs(q - 1) > .12) { const p = at(h, q); if (!this.park.clear([[...p, r]], Math.floor(p[2] / CELL)) && ++bad > (q < 1 ? 0 : 1)) return false; } } return true; };

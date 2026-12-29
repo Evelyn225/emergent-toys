@@ -80,7 +80,7 @@ export function fall_() { const l = [pipe(3.0, 3.0, .9, 0, 0, 0, RED, .5, 16), p
 
 // what of it might touch something: [x, y, z, how much round it]
 const ESCAPED = 22, SPARE = [[27, 82, -13, .40, .5, .35], [46, 98, -4, .22, -.7, .8]]; // horses that have left, and wheels that have come away
-export const SHAPE = [...SPARE.map(([x, y, z, k]) => [x, y, z, 32 * k]), [-25, 45, 23, 19], [0, -12, 60, 9], [0, -12, -60, 9], [60, -12, 0, 9], [-60, -12, 0, 9], ...[0, 1, 2, 3, 4, 5].map(i => [Math.cos(i * TAU / 6) * 36, 2, Math.sin(i * TAU / 6) * 36, 21]), [0, -10, 0, 34], [0, -28, 0, 18], ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * TAU / 8) * 24, 46 + Math.sin(i * TAU / 8) * 24, -10, 9]), [40, 40, -10, 7], [40, 56, -10, 7], [-28, 28, -15, 10]];
+export const SHAPE = [...SPARE.map(([x, y, z, k]) => [x, y, z, 32 * k]), [-25, 45, 23, 19], ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => [Math.cos(i * TAU / 12) * 58, -16, Math.sin(i * TAU / 12) * 58, 16]), ...[0, 1, 2, 3, 4, 5].map(i => [Math.cos(i * TAU / 6) * 36, 2, Math.sin(i * TAU / 6) * 36, 21]), [0, -10, 0, 34], [0, -28, 0, 18], ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * TAU / 8) * 24, 46 + Math.sin(i * TAU / 8) * 24, -10, 9]), [40, 40, -10, 7], [40, 56, -10, 7], [-28, 28, -15, 10]];
 const flip = h => hash2(h * 17 + seed * 59, 331);
 export class Fairs {
   constructor(group, park, mills) { // an opening that nothing else has taken

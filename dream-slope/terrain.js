@@ -1,12 +1,14 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { tram, yarn, TRAM, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
+import { tram, yarn, TRAM, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
 import { Debris } from './debris.js';
 import { grown, cog, HALL, TURN } from './halls.js';
+import { Plot, within, hallAt } from './room.js';
+import { Tramway } from './tramway.js';
 
 export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
@@ -132,6 +134,15 @@ const NEON = [['夢', 'の', '湯'], ['出', '口'], ['ラ', '|', 'メ', 'ン'],
 const LAMP = new THREE.Color(1, .72, .38), COLD = new THREE.Color(.7, .88, 1);
 function neonTexture() { const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#05060a'; x.fillRect(0, 0, 1024, 1024); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; NEON.forEach((w, i) => { const X = i * 256, [a, b] = TUBE[i], line = f => { x.strokeStyle = a; x.lineWidth = 13; f(); x.strokeStyle = b; x.lineWidth = 5; f(); }; line(() => x.strokeRect(X + 24, 24, 208, 976)); const H = 900 / w.length; w.forEach((s, j) => { const y = 62 + H * (j + .5); if (s === '|') return line(() => { x.beginPath(); x.moveTo(X + 128, y - 70); x.lineTo(X + 128, y + 70); x.stroke(); }); x.font = `${Math.min(158, H * .8)}px DreamSign, sans-serif`; line(() => x.strokeText(s, X + 128, y)); }); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; return t; }
 
+// How much of the snow each thing takes up when it is of size 1: how tall it is, its place in the queue, and circles, [across, along, how big].
+// Cliffs are meant to run into each other, so one crag never minds another
+const ROOM = Object.fromEntries(Object.entries({ gate: [12, 0, ...[-6, -5.2, -4, 4, 5.2, 6].map(x => [x, 0, .8])], torii: [6, 0, [-2.9, 0, .3], [2.9, 0, .3]], flag: [2.4, 0, [0, 0, .1]], crag: [17, 1, [0, 0, 4.1]], boulder: [1.3, 2, [0, 0, .9]],
+  post: [2.2, 3, [-.8, 0, .15], [0, 0, .15], [.8, 0, .15]], vending: [1.9, 3, [-.3, 0, .45], [.3, 0, .45]], phone: [2.4, 3, [0, 0, .6]], door: [2.4, 3, [-.5, 0, .25], [0, 0, .3], [.5, 0, .25]], lamp: [5, 3, [0, 0, .2], [.8, 0, .25]], neon: [4.4, 3, [-.5, 0, .15], [0, 0, .15], [.5, 0, .15]], who: [1.8, 3, [0, 0, .35]], chair: [1, 3, [0, 0, .3]],
+  rock: [1.3, 4, [0, 0, .9]], pine: [8.5, 5, [0, 0, 1.35]], twig: [.4, 6, [0, 0, .15]] }).map(([k, [tall, rank, ...on]]) => [k, { tall, rank, on }]));
+const roomOf = o => o.far ? null : ROOM[o.kind === 'rock' && o.s > 1.3 ? 'boulder' : o.kind.replace(/\d+$/, '')];
+// where else to try, [away from the run, along it], before it is left out
+const ELSEWHERE = [[0, 0], [0, 1.7], [0, -1.7], [1.7, 0], [2, 2], [2, -2], [0, 3.4], [0, -3.4], [3.4, 0], [3, 3], [3, -3]], LINE = new Tramway();
+
 export class Terrain {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.mat = terrainMaterial(); this.chunks = new Map(); this.hit = []; this.arches = [];
@@ -146,8 +157,31 @@ export class Terrain {
     this.boards = LINES.map((_, i) => { const g = new THREE.PlaneGeometry(2.4, .5); g.translate(0, 1.82, .03); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setY(q, 1 - (i + 1 - uv.getY(q)) / LINES.length); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1.12), 4)); return inst(g, this.signMat, 12, 1); });
     this.debris = new Debris(this);
   }
-  things(k) { const l = Terrain.prototype.stand.call(this, k), e = this.extra; if (e && e.k === k && e.seed === seed) l.push(e.o); return l; }
-  stand(k) { // what stands on this strip, the same every time it is asked
+  things(k) { const l = Terrain.prototype.settle.call(this, k), e = this.extra; if (e && e.k === k && e.seed === seed) l.push(e.o); return l; }
+  // everything on this strip once it has room. It asks the strips on either side what they would like, not what they got, so that the answer is always the same
+  settle(k) {
+    const was = this.raw ??= new Map(), ask = q => { const id = `${seed} ${q}`; let l = was.get(id); if (!l) { if (was.size > 5) was.delete(was.keys().next().value); was.set(id, l = Terrain.prototype.stand.call(this, q)); } return l; }, before = ask(k - 1), after = ask(k + 1), mine = ask(k), t0 = k * LEN, t1 = t0 + LEN, plot = new Plot(), others = new Plot(), out = [];
+    const circles = (o, m, f, dx = 0, dt = 0, y = o.y) => { const c = Math.cos(o.ry), n = Math.sin(o.ry), hi = y + m.tall * (o.sy ?? o.s); return m.on.every(([a, d, r]) => f(o.x + dx + (a * c + d * n) * o.s, o.t + dt - (d * c - a * n) * o.s, r * o.s, y, hi) !== false); }, claim = (p, o, m, ...at) => circles(o, m, (x, t, r, lo, hi) => { p.claim(x, t, r, lo, hi); }, ...at);
+    // what passes over or through: slides, the pipe over the path and the little train's line
+    for (const w of slides(t0 + LEN / 2)) { for (const [x, y, t] of w.P) if (t > t0 - 12 && t < t1 + 12) plot.claim(x, t, 3.6, y - 2.6, y + 4.5); for (const [x, y, t] of w.feed) if (t > t0 - 12 && t < t1 + 12) plot.claim(x, t, 1.5, y - 1.5, y + 1.5); }
+    for (let t = t0 - 4; t < t1 + 4; t += 2) { const f = flume(t), n = tram(t); if (f) { const y = railTop(t, f); plot.claim(centre(t), t, 1.3, y - 2.3, y + 2); } if (n) { if (LINE.line?.from !== n.from || LINE.is !== seed) { LINE.line = LINE.lay(n); LINE.is = seed; } const q = LINE.at(t); plot.claim(q.x, t, 1.8, q.y - .6, q.y + 5); } }
+    const streets = []; if (this.lattice) for (let q = Math.floor((t0 - 90) / CELL); q <= Math.floor((t1 + 90) / CELL) + 1; q++) for (let i = -1; i < 2; i++) for (let j = Math.floor((base(t1) - 260) / CELL); j <= Math.floor((base(t0) + 60) / CELL); j++) for (const b of this.lattice.cell(i, j, q).list) { const t = q * CELL - b.z, x = b.x + i * CELL - centre(t0), r = 83 * b.s; if (t > t0 - r - 5 && t < t1 + r + 5 && Math.abs(x) < 200 + r) streets.push([b, i * CELL, j * CELL, q * CELL]); }
+    const housed = (x, t, y, tall) => streets.some(([b, X, Y, T]) => [.2, .5, .75, 1].some(f => within(b, x - X, y + tall * f - Y, T - t, .5)));
+    const queue = [[], [], [], [], [], [], []], sort = (l, side) => { for (const o of l) { const m = roomOf(o); if (m && (!side || o.t > t0 - 26 && o.t < t1 + 26)) queue[m.rank].push([o, m, side]); else if (!m && !side) out.push({ ...o }); } }; sort(before, -1); sort(mine, 0); sort(after, 1);
+    for (const l of queue) for (const [o, m, side] of l) if (side) claim(others, o, m); // nothing moves over into any of these
+    for (const l of queue) {
+      const crags = l[0]?.[1] === ROOM.crag; for (const [o, m, side] of l) if (side < 0 && !crags) claim(plot, o, m);
+      const stay = []; for (const [o, m, side] of l) if (!side) {
+        const sg = Math.sign(o.x - centre(o.t)) || 1, fixed = !m.rank || crags || o.t < t0 + 7 || o.t > t1 - 7; let at = null;
+        for (const [a, d] of ELSEWHERE) { const dx = a * sg, moved = a || d; if (moved && (fixed || o.t + d < t0 + 7 || o.t + d > t1 - 7)) break; const y = moved ? o.y + height(o.x + dx, o.t + d) - height(o.x, o.t) : o.y; if (moved && (Math.abs(y - o.y) > 3 || lane(o.x + dx, o.t + d) > .02)) continue;
+          if (circles(o, m, (x, t, r, lo, hi) => plot.free(x, t, r, lo, hi) && (!moved || others.free(x, t, r, lo, hi)), dx, d, y) && !(streets.length && housed(o.x + dx, o.t + d, y, m.tall * (o.sy ?? o.s)))) { at = [dx, d, y]; break; } }
+        if (!at) continue; if (crags) stay.push([o, m]); else claim(plot, o, m, ...at); out.push({ ...o, x: o.x + at[0], t: o.t + at[1], y: at[2] });
+      }
+      for (const [o, m] of stay) claim(plot, o, m); for (const [o, m, side] of l) if (side > 0 || side && crags) claim(plot, o, m);
+    }
+    return out;
+  }
+  stand(k) { // what would like to stand on this strip, the same every time it is asked
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
     const steep = (x, t) => Math.hypot(height(x + 1, t) - height(x - 1, t), height(x, t + 1) - height(x, t - 1)) / 2;
     for (let i = 0; i < 210; i++) { const a = 11 + Math.pow(r(), 1.1) * 165, sg = r() < .5 ? -1 : 1, t = t0 + r() * LEN, x = centre(t) + sg * a, d = fbm(x / 70 + 9, t / 70, 2) + (a > 34 ? .24 : -.14) + (side(t) * sg < -.1 && a > 24 ? .12 : 0); if (d < .24 + r() * .26 || steep(x, t) > 1.1 || Math.abs(x - Math.round(x / CELL) * CELL) < 56) { r(); continue; } put('pine', x, t, r.range(.55, 1.35) * (a < 18 ? .75 : 1), r() * 6.28, .25, .45, r.range(-.05, .05)); }
@@ -170,7 +204,7 @@ export class Terrain {
     }
     if (k > 1) { const w = rng(k * 41 + 7 + seed * 7919); if (w() < .62) { const n = w.int(1, 3), sg = w() < .5 ? -1 : 1, a = w.range(8.2, 11), t = t0 + w() * LEN * .7; for (let i = 0; i < n; i++) { const tt = t + i * 9, x = centre(tt) + sg * (a + i * .8); if (steep(x, tt) < .8 && !l.some(o => o.kind !== 'twig' && Math.abs(o.t - tt) < 2.5 && Math.abs(o.x - x) < 2.5)) put('neon' + w.int(0, 3), x, tt, w.range(1, 1.35), -heading(tt) - sg * .35, .1, .2); } } }
     { // a long way off over the drop: a library, a warehouse or white rooms, grown out of themselves (halls.js), the open end towards you
-      const w = rng(k * 53 + 19 + seed * 7919), cell = Math.floor(t0 / CELL), at = cell * CELL + 400; if (at >= t0 && at < t0 + LEN && k > 3 && rooms(cell)) { const z = zoneOf(Math.floor(t0 / ZONE)), kind = ['library', 'store', 'room'][(BIOMES[z].town + (w() < .4 ? w.int(1, 2) : 0)) % 3], x = centre(at) + 182, ry = Math.atan2(centre(at - 130) - x, 130), c = Math.cos(ry), n = Math.sin(ry), S = HALL.s, put = (kind, X, Y, Z, s) => l.push({ kind, x: x + (X * c + Z * n) * S, t: at - (Z * c - X * n) * S, y: base(at) + 34 + Y * S, s: s * S, ry, rad: 0, lean: 0, far: 1 }); put(kind, 0, 0, 0, 1); for (const [X, Y, Z, s, i] of HALL.cogs) put(`cog${i}${kind}`, X, Y, Z, s); }
+      const w = rng(k * 53 + 19 + seed * 7919), cell = Math.floor(t0 / CELL), at = cell * CELL + 400; if (at >= t0 && at < t0 + LEN && k > 3 && rooms(cell)) { const z = zoneOf(Math.floor(t0 / ZONE)), kind = ['library', 'store', 'room'][(BIOMES[z].town + (w() < .4 ? w.int(1, 2) : 0)) % 3], { x, turn: ry } = hallAt(cell), c = Math.cos(ry), n = Math.sin(ry), S = HALL.s, put = (kind, X, Y, Z, s) => l.push({ kind, x: x + (X * c + Z * n) * S, t: at - (Z * c - X * n) * S, y: base(at) + 34 + Y * S, s: s * S, ry, rad: 0, lean: 0, far: 1 }); put(kind, 0, 0, 0, 1); for (const [X, Y, Z, s, i] of HALL.cogs) put(`cog${i}${kind}`, X, Y, Z, s); }
     }
     for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: q.box ? 'box' : 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }
     for (let i = 0; i < LEN / 4; i++) { const t = t0 + i * 4 + 2, q = flume(t); if (!q) continue; const n = Math.floor((t - q.from) / 4), a = q.k * 7 % 3, seg = u => ({ x: centre(u) + q.off, y: railTop(u, q), t: u, s: 1, ry: -heading(u), rad: 0, lean: Math.atan((railTop(u + 1, q) - railTop(u - 1, q)) / 2) }); // a slide, over the path

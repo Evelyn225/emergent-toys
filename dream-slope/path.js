@@ -52,7 +52,7 @@ const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = has
 // And some of the jumps are for getting up on to a water slide, which comes over from a water park or a windmill, runs along
 // above the path for a bit, high enough to ride about underneath if you miss it, and goes back there with you on it (ways.js)
 export const PIPE = 1.05, GAP = 13, RISE = 3.3;
-let way = () => null; export function lead(f) { way = f; }
+let way = () => null; export let slides = () => []; export function lead(f, g = slides) { way = f; slides = g; } // slides: the ones that pass anywhere near t
 const piped = o => { const w = way(o.k, o.c); return w && w.slot === o.k ? w : null; };
 export function flume(t) { const o = slot(t - GAP), w = t >= o.c + GAP && o.jump && piped(o); return w && t <= w.until ? { from: w.from, to: w.until, off: 0, tube: true, k: o.k, way: w } : null; }
 // out over the drop there is room for one thing in each opening: rooms without a roof (terrain.js) in these, and in the others a water park or a great mossy building

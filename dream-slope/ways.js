@@ -2,7 +2,7 @@
 // path, where you can jump up on to it. Stay on to the end of the pipe and it lets you down into an open chute that swings out
 // over the drop, goes through the place it came from, and brings you back to the run further down.
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
-import { yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
+import { tram, TRAM, yarn, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
@@ -65,16 +65,17 @@ export const MILL = [[29.5, 23.7, 46.8], [7.3, 20.5, 32.7], [-23, 20.9, 3.8], [-
 export const FAIR = [[-5, 17, 78], [0, 9.5, 50], [1.5, 4.6, 22], [0, 3.6, -8], [-2, 4.4, -34], [3, 7, -62]];
 
 export class Ways {
-  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t)); }
+  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t), t => [-1, 0, 1].map(d => this.look(Math.floor(t / CELL) + d)).filter(Boolean)); }
   free(w) { // room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
+    { const q = tram(w.c); if (q && w.c < q.near) return 'tram'; for (const [l, r] of [[w.P, 6], [w.pipe(), 4]]) for (const [x, y, t] of l) if (tram(t) && Math.abs(centre(t) - TRAM - x) < r && y < height(x, t) + 9) return 'tram'; } // not where the little train comes down, nor through it
     if (yarn(w.to, 30) || yarn(w.c, 24)) return 'yarn'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && yarn(t, 8)) return 'yarn';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
     w.feed = w.pipe(); for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
     for (let i = 0; i < pts.length; i += 6) { const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {
-    if (k < 1) return null; for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
+    if (k < 1) return null; yield* this.park.ask(k); for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
     const T = (k + .5) * CELL, o = this.park.find('pool', k), no = w => { const r = this.clash(w) ? 'clash' : this.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!no(w)) return w; yield; } return null; }
     const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
@@ -92,6 +93,6 @@ export class Ways {
   look(k) { if (this.busy) return null; this.busy = true; try { return this.find(k); } finally { this.busy = false; } }
   near(t, far = 1500) { const out = []; for (let k = Math.floor((t - far) / CELL) - 1; k <= Math.floor((t + far) / CELL) + 1; k++) { const w = this.known.get(k); if (w && w.c < t + far && w.to > t - 300) out.push(w); } return out; }
   // a question or two each frame, well ahead of where the mountain is being made
-  ahead(t) { this.fresh(); if (this.busy) return; this.busy = true; try { const a = Math.floor(t / CELL); for (let k = a - 1; k <= a + 5; k++) if (!this.known.has(k)) { if (this.at !== k || !this.go) { this.at = k; this.go = this.make(k); } const r = this.go.next(); if (r.done) { this.known.set(k, r.value); this.go = null; } break; } if (this.known.size > 80) for (const k of this.known.keys()) if (k < a - 6) this.known.delete(k); } finally { this.busy = false; } }
+  ahead(t) { this.fresh(); if (this.busy) return; this.busy = true; try { const a = Math.floor(t / CELL); for (let k = a - 1; k <= a + 6; k++) if (!this.known.has(k)) { if (this.at !== k || !this.go) { this.at = k; this.go = this.make(k); } const r = this.go.next(); if (r.done) { this.known.set(k, r.value); this.go = null; } break; } if (this.known.size > 80) for (const k of this.known.keys()) if (k < a - 6) this.known.delete(k); } finally { this.busy = false; } }
   first(kind, from = 1) { for (let k = from; k < from + 140; k++) { this.busy = true; let w; try { w = this.find(k); } finally { this.busy = false; } if (w && (!kind || w.kind === kind)) return w; } return null; }
 }
