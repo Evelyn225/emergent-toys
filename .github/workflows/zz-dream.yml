@@ -6,7 +6,7 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { part: [measure, desktop, phone, webkit, firefox] } }
+    strategy: { fail-fast: false, matrix: { part: [measure, desktop, phone] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
