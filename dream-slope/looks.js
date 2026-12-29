@@ -75,7 +75,7 @@ const basics = (cl, o) => { makeup(cl, o); strands(cl); cl.on('knit', (c, h, W, 
 
 // ---- Bubblegum. Baby pink, chocolate and white, and it is all there for the jacket: short, soft, fur at the neck, and a heart across the back
 const PINK = '#f59cc2', HOT = '#ee4f94', CREAM = '#fff3f4', BROWN = '#5a3a37', SILVER = '#d5d9e6';
-const FLARE = { foot: -TH - SH - .052, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, slouch: .8, over: .16, pinch: .44, waist: [.100, .112, .140] };
+const FLARE = { foot: -TH - SH - .052, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.148, slouch: .8, over: .16, pinch: .44, waist: [.100, .112, .140] };
 export const bubblegum = {
   frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.146, .318, 0], hang: [-.112, -.075, -.092], goes: { board: 'sweetheart', charm: 'heart' },
   charms: [.85, 1.0], kit: { glove: [lin('#f48fba'), .95], glove2: [lin('#ea78ab'), .95], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },

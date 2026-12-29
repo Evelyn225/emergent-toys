@@ -6,13 +6,13 @@ import { Cloth, V, noise, lerp, smooth, clamp, TAU, PI, through, SEW } from './c
 
 export const TH = .435, SH = .420, HIP = [.004, -.030, .080], LEG = 9;
 const gauss = (x, w) => Math.exp(-(x * x) / (w * w)), ridge = v => 1.1 - Math.sqrt(Math.sin(v) ** 2 + .035), fold_ = v => 1.09 - Math.sqrt(Math.sin(v) ** 2 + .20), soft = v => .5 + .5 * Math.sin(v);
-const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p, CROTCH = -.170;
+const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p, FORK = -.170;
 
 // how far down the leg a height is on the sheet, and back
 export const CUT = { rise: -.050, foot: -TH - SH - .018 }, tall = (o = CUT) => o.foot + HIP[1] - o.rise;
 // one half. a: 0 the front seam, .25 the outside of the leg, .5 the back seam, .75 the inside. t: 0 the waist, 1 the hem
 export function half(o = {}) {
-  const { rise = CUT.rise, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080, pinch = .17 } = o;
+  const { rise = CUT.rise, crotch: CROTCH = FORK, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080, pinch = .17 } = o;
   const F = foot + HIP[1], K = -TH + HIP[1], H = through([[rise, ...waist], [rise - .030, lerp(waist[0], seat[0], .55), lerp(waist[1], seat[1], .55), lerp(waist[2], seat[2], .60)], [-.135, ...seat], [-.190, seat[0] * .97, seat[1] * .94, seat[2]], [-.30, thigh, thigh, hz + thigh]]), R = through([[.02, thigh * 1.02], [-.16, thigh * 1.03], [-.30, thigh * .97], [K + .05, knee * 1.05], [K - .03, knee], [K - .15, calf], [F + .10, lerp(calf, hem, .7)], [F, hem]]), k3 = side * 7 + 2;
   const at = (t, a) => { a -= Math.floor(a);
     const y = lerp(rise, F, t), q = a * TAU, c = Math.cos(q), d = Math.sin(q), k = smooth(-.080, -.235, y), n = noise(c * 1.1 + k3, y * 6 + d), n2 = noise(d * 1.3 + 5, y * 11 + c + k3), low = smooth(K, F, y);
@@ -32,7 +32,7 @@ export function half(o = {}) {
   const bone = p => p.y > K + .16 ? [0, L, own(p)] : [L, L + 1, smooth(K + w, K - w, p.y + .10 * (p.x) * gauss(p.y - K, .08))];
   return { at, bone, side, K, F, rise };
 }
-const ROWS = (h, n) => { const w = y => 1 + 1.3 * gauss(y - h.K, .10) + 1.2 * gauss(y - CROTCH, .06) + 1.1 * gauss(y - h.F - .06, .08), T = [0]; const N = 400; let s = 0; for (let i = 0; i < N; i++) { s += w(lerp(h.rise, h.F, (i + .5) / N)); T.push(s); } const out = []; let j = 0; for (let i = 0; i <= n; i++) { const g = i / n * s; while (j < N && T[j + 1] < g) j++; out.push(clamp((j + (g - T[j]) / Math.max(1e-6, T[j + 1] - T[j])) / N)); } return out; };
+const ROWS = (h, n) => { const w = y => 1 + 1.3 * gauss(y - h.K, .10) + 1.2 * gauss(y - FORK, .06) + 1.1 * gauss(y - h.F - .06, .08), T = [0]; const N = 400; let s = 0; for (let i = 0; i < N; i++) { s += w(lerp(h.rise, h.F, (i + .5) / N)); T.push(s); } const out = []; let j = 0; for (let i = 0; i <= n; i++) { const g = i / n * s; while (j < N && T[j + 1] < g) j++; out.push(clamp((j + (g - T[j]) / Math.max(1e-6, T[j + 1] - T[j])) / N)); } return out; };
 export function pants(P, o = {}) {
   const both = []; for (const s of [-1, 1]) { const h = half({ ...o, side: s }), { rough = .90, n = 74, m = 40, tint } = o; both.push(h);
     P.loft({ on: 'leg', mirror: s, ts: ROWS(h, n), m, rough, bone: h.bone, at: h.at, tint, shade: (t, a, p) => p.y < h.F + .012 ? .86 : 1 });
