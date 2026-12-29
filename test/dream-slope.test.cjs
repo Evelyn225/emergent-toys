@@ -606,6 +606,13 @@ test('the little train: comes down beside the run clear of everything, and you c
         assert.ok(on > (assist ? 8 : 2.5), `${seed} ${k}, ${v} m/s, assist ${assist}: on it ${on.toFixed(1)} s, as far as ${far | 0} of ${LONG_ | 0}`); assert.ok(!S.roof && !did.has('fall'), 'and off again'); } }
     assert.ok(lines >= 2, `${lines} in 69 km`); } } finally { P.reseed(0); }
 });
+test('a jump off the roof of the train takes you off it, and so does the tunnel at the end, once', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { Tramway } = await load('tramway.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  try { P.reseed(0); let n; for (let k = 0; !n; k++) n = P.tram(k * P.ZONE + P.CELL + 600);
+    for (const u of [20, 34, 60, 80]) for (const end of [false, true]) { const W = new Tramway(), t = end ? n.far + 24 : n.near + 260, S = new Ride(t); W.line = W.lay(n); W.tail = t - u; W.v = 23; const q = W.at(t); let off = 0, ended = 0, high = 0; S.on = e => { if (e === 'alight') ended++; }; Object.assign(S, { x: q.x, y: q.y + 4.4, v: 23, th: q.a, dir: q.a, vy: q.g * 23, air: .4, tram: W }); for (let i = 0; i < 120 && !S.roof; i++) { W.update(1 / 60, S); if (end) S.t = Math.min(S.t, n.far + 25); S.step(1 / 60, { ...I }); }
+      assert.ok(S.roof || ended, `${u}: on it`); if (!end) { S.step(1 / 60, { ...I, pop: 1 }); for (let i = 0; i < 12; i++) { W.update(1 / 60, S); S.step(1 / 60, { ...I }); if (!S.roof) off++; high = Math.max(high, S.y - W.find(S).q.y); } assert.ok(off === 12 && high > 1.2, `${u}: ${off} of 12 steps in the air, ${high.toFixed(1)} m up`); } else { for (let i = 0; i < 30; i++) { W.update(1 / 60, S); S.step(1 / 60, { ...I }); } assert.ok(ended === 1, `${u}: put off ${ended} times`); } }
+  } finally { P.reseed(0); }
+});
 test('what you can land on holds you, however fast you come down on it and however seldom it is looked at', async () => {
   const P = await load('path.js'), { Ride } = await load('ride.js'), { Tramway, HALF, LONG_, CARS, top } = await load('tramway.js'), { CUP } = await load('ways.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   // let go over the middle of something, and it has to be what stops you. how: anything that was still going on from the last thing you did
