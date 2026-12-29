@@ -8,12 +8,12 @@ export const SONGS = [
 ].map(([name, len], i) => ({ name, len, file: `music/${String(i + 1).padStart(2, '0')}.mp3` }));
 
 const KEEP = 'dream-slope-player', N = SONGS.length;
-// One song at a time, fetched when it is wanted: nothing is loaded until you press play. Near the end of one the next is fetched, so that it follows on.
+// One song at a time, fetched when it is wanted: nothing is loaded until you ride. Near the end of one the next is fetched, so that it follows on.
 // el: something that plays, made once (a phone only lets the one you touched go on by itself)
 export class Tape {
-  i = 0; shuffle = false; on = false; napping = false; lost = false; order = []; at = 0; ready = null; heard = () => {}; // heard(): it started, stopped or changed
+  i = 0; shuffle = false; on = false; napping = false; lost = false; waiting = false; order = []; at = 0; ready = null; heard = () => {}; // heard(): it started, stopped or changed
   constructor(el, { store = globalThis.localStorage, rnd = Math.random, base = import.meta.url } = {}) {
-    this.el = el; this.store = store; this.rnd = rnd; this.base = base; try { const k = JSON.parse(store.getItem(KEEP)); if (Number.isInteger(k?.i) && SONGS[k.i]) this.i = k.i; this.shuffle = !!k?.shuffle; } catch { /* from the top, then */ } this.deal();
+    this.el = el; this.store = store; this.rnd = rnd; this.base = base; try { const k = JSON.parse(store.getItem(KEEP)); if (Number.isInteger(k?.i) && SONGS[k.i]) this.i = this.had = k.i; this.shuffle = !!k?.shuffle; } catch { /* from the top, then */ } this.deal();
     el.addEventListener('ended', () => { if (this.on) this.next(); }); el.addEventListener('timeupdate', () => { if (this.on && this.length - this.time < 20) this.fetch(); });
     el.addEventListener('error', () => { if (this.loaded === undefined) return; this.lost = true; this.loaded = undefined; this.set(false); });
     el.addEventListener('pause', () => { if (this.on && !this.napping && el.paused && !el.ended) this.set(false); }); el.addEventListener('play', () => { if (!this.on && !this.napping) this.set(true); }); // the keys on a keyboard or a headset can do it too
@@ -26,15 +26,17 @@ export class Tape {
   // every song once before any comes round again. What you are on goes first
   deal(first = this.i) { this.order = SONGS.map((_, i) => i); if (this.shuffle) { for (let a = N - 1; a > 0; a--) { const b = Math.floor(this.rnd() * (a + 1)); [this.order[a], this.order[b]] = [this.order[b], this.order[a]]; } const q = this.order.indexOf(first); [this.order[0], this.order[q]] = [this.order[q], this.order[0]]; } this.at = this.order.indexOf(first); }
   get following() { if (this.at + 1 < N) return this.order[this.at + 1]; if (!this.shuffle) return 0; if (this.again === undefined) { do this.again = Math.floor(this.rnd() * N); while (this.again === this.i); } return this.again; }
+  // each ride starts on any song but the one you had on last
+  surprise() { let i; do i = Math.floor(this.rnd() * N); while (i === this.had); this.i = this.had = i; this.again = undefined; this.deal(); this.keep(); }
   mix() { this.shuffle = !this.shuffle; this.again = undefined; this.deal(); this.keep(); this.heard(); }
   url(i) { return new URL(SONGS[i].file, this.base).href; }
   play(i = this.i) {
     if (i !== this.i) { this.i = i; this.at = this.order.indexOf(i); this.again = undefined; this.keep(); }
     if (this.loaded !== i) { const r = this.ready; this.ready = null; if (this.blob) URL.revokeObjectURL(this.blob); this.blob = null; this.el.src = r?.i === i && r.blob ? this.blob = URL.createObjectURL(r.blob) : this.url(i); this.loaded = i; this.lost = false; }
-    this.on = true; if (!this.napping) this.go(); this.heard();
+    this.on = true; this.waiting = false; if (!this.napping) this.go(); this.heard();
   }
-  go() { const i = this.i; this.el.play()?.catch?.(e => { if (e?.name !== 'AbortError' && this.i === i && this.on && !this.napping) this.set(false); }); } // it wasn't allowed to, or it isn't there
-  stop() { this.on = false; this.el.pause(); this.heard(); }
+  go() { const i = this.i; this.el.play()?.catch?.(e => { if (e?.name !== 'AbortError' && this.i === i && this.on && !this.napping) { this.waiting = e?.name === 'NotAllowedError'; this.set(false); } }); } // it wasn't allowed to, or it isn't there
+  stop() { this.on = this.waiting = false; this.el.pause(); this.heard(); }
   toggle() { if (this.on) this.stop(); else this.play(); }
   skip(i) { if (this.on) this.play(i); else { this.i = i; this.keep(); this.heard(); } }
   next() { const i = this.following; if (this.at + 1 < N) this.at++; else { this.deal(i); this.again = undefined; } this.skip(i); }

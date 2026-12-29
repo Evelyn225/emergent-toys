@@ -103,10 +103,11 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 #hold button { font: inherit; color: var(--paper); background: var(--ink); border: 0; padding: 0 14px; min-height: 44px; cursor: pointer; }
 #open-pause:focus-visible, #hold button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 
+#deck-keys kbd { min-width: 22px; line-height: 20px; padding: 0 5px; }
 /* the music player's screen: laid over the lit part of it by player.js, a little light spilling off the words */
-#lcd { position: fixed; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; pointer-events: none; will-change: transform; filter: drop-shadow(0 0 7px #59b4ffb0); }
-#deck-keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translate(-50%, 12px); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 16px; background: #131b31e0; opacity: 0; transition: opacity .2s, transform .3s var(--out); pointer-events: none; }
-.decked #deck-keys { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
+#lcd { position: fixed; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; pointer-events: none; will-change: transform; }
+#deck-keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translate(-50%, 12px); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; width: max-content; max-width: calc(100vw - 32px); padding: 5px 12px; font-size: 16px; line-height: 20px; background: #131b31e0; opacity: 0; transition: opacity .2s, transform .3s var(--out); pointer-events: none; }
+.hinted #deck-keys { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
 .decked #item, .decked #inspect, .decked #card { display: none; }
 
 /* paused: the same sign comes down, and the way on is written beside it */

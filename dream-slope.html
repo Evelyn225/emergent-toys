@@ -32,9 +32,9 @@
     <header id="sign"><h1><span lang="ja">夢の坂</span><b>Dream<br>Slope</b></h1></header>
     <div id="keys">
         <p class="go"><b class="desk">Press any key to ride</b><b class="touch">Tap to ride</b><b class="pad">Press A to ride</b> <span>or just watch</span></p>
-        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li></ul>
-        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>second finger to boost or grab</li><li>tilt steering is in the pause menu</li></ul>
-        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake</li></ul>
+        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li><li><kbd>T</kbd> music player</li></ul>
+        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>second finger to boost or grab</li><li>tilt steering is in the pause menu</li><li>tap music for the player</li></ul>
+        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake</li><li><kbd>View / Create</kbd> music player</li></ul>
         <button id="skip">Skip</button>
     </div>
     <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
@@ -65,7 +65,7 @@
         <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Second finger to boost, or to grab in the air. The way you drag picks which grab.</p>
         <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air, and the way you lean picks which grab. Hold the left side to brake. However you're holding it when you resume is straight ahead.</p>
     </dialog>
-    <ul id="deck-keys" aria-hidden="true"><li class="desk"><kbd>↑</kbd><kbd>↓</kbd> songs</li><li class="desk"><kbd>space</kbd> play</li><li class="desk"><kbd>←</kbd><kbd>→</kbd> skip</li><li class="desk"><kbd>R</kbd> shuffle</li><li class="desk"><kbd>T</kbd> put away</li><li class="pad"><kbd>D-pad</kbd> songs, skip</li><li class="pad"><kbd>A / ✕</kbd> play</li><li class="pad"><kbd>X / □</kbd> shuffle</li><li class="pad"><kbd>B / ○</kbd> put away</li></ul>
+    <ul id="deck-keys" aria-hidden="true"><li class="desk"><kbd>↑</kbd><kbd>↓</kbd> songs</li><li class="desk"><kbd>enter</kbd> play</li><li class="desk"><kbd>←</kbd><kbd>→</kbd> skip</li><li class="desk"><kbd>R</kbd> shuffle</li><li class="desk"><kbd>T</kbd> put away</li><li class="pad"><kbd>D-pad</kbd> songs, skip</li><li class="pad"><kbd>X / □</kbd> play</li><li class="pad"><kbd>LB</kbd> shuffle</li><li class="pad"><kbd>View / Create</kbd> put away</li></ul>
     <div id="hold"><button id="open-deck">music</button><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">inspect</button></div>
     <script type="module" src="dream-slope/main.js"></script>
 </body>

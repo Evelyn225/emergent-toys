@@ -9,12 +9,12 @@ const PI = Math.PI, W = .042, H = .055, D = .0105, FRONT = D;
 // what a piece is made of, kept where the other things keep their roughness
 const SHELL = 0, JELLY = 1, PEARL = 2, CHROME = 3, GLASS = 4, PANEL = 5, DARK = 6;
 const BLUE = [.34, .55, 1], LILAC = [.70, .52, 1], ICE = [.55, .86, 1], ROSE = [1, .50, .74], WHITE = [.93, .94, 1], INK = [.10, .07, .34], NONE = [.03, .03, .075];
-export const LCD = { w: 136, h: 96, x: 0, y: .0215, hw: .0298, hh: .02104, z: FRONT + .0012 };
+export const LCD = { w: 136, h: 96, x: 0, y: .0238, hw: .0298, hh: .02104, z: FRONT - .0009 };
 // the controls, by where they are on its face: how far each way they reach, how far they stand out and how far they go in
-// t: where the thumb goes for it, from its middle. s: how the hand slides along behind to let it, since a thumb is only so long
+// t: where the thumb goes for it, from its middle. The ones without are out of its way: those move by themselves
 export const CONTROLS = {
-  play: { x: 0, y: -.0378, w: .0105, h: .0105, up: .0042, go: .0026, t: [.0015, -.003], s: [-.036, -.012] }, back: { x: -.0225, y: -.0338, w: .0080, h: .0072, up: .0036, go: .0022, t: [.0015, -.003], s: [-.036, -.002] }, next: { x: .0225, y: -.0338, w: .0080, h: .0072, up: .0036, go: .0022, t: [.0015, -.003], s: [0, -.024] },
-  mix: { x: -.0268, y: -.0128, w: .0068, h: .0046, up: .0030, go: .0018, t: [.0015, -.003], s: [-.036, 0] }, away: { x: .0268, y: -.0128, w: .0068, h: .0046, up: .0030, go: .0018, t: [.0015, -.003], s: [.012, -.024] }, roll: { x: 0, y: -.0130, w: .0148, h: .0078, up: .0040, go: 0, t: [.0055, -.003], s: [.036, 0] },
+  play: { x: 0, y: -.0378, w: .0105, h: .0105, up: .0042, go: .0026, t: [.0015, -.002] }, back: { x: -.0225, y: -.0338, w: .0080, h: .0072, up: .0036, go: .0022, t: [.0015, -.002] }, next: { x: .0225, y: -.0338, w: .0080, h: .0072, up: .0036, go: .0022, t: [.0015, -.002] },
+  mix: { x: -.0268, y: -.0128, w: .0068, h: .0046, up: .0030, go: .0018 }, away: { x: .0268, y: -.0128, w: .0068, h: .0046, up: .0030, go: .0018 }, roll: { x: 0, y: -.0140, w: .0148, h: .0070, up: .0040, go: 0 },
 };
 const NOTCH = PI / 7; // how far round the drum goes for one song
 
@@ -28,7 +28,8 @@ const hypot2 = (x, y) => Math.sqrt(x * x + y * y);
 const outline = (x, y) => { const w = W + .0022 * smooth(.01, -.045, y), r = .034, qx = Math.abs(x) - w + r, qy = Math.abs(y) - H + r, body = hypot2(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; return body; };
 const pillow = p => { const d = outline(p[0], p[1]), r = .0088, thick = D * (.62 + .38 * smooth(.004, -.022, d)), a = d + r, b = Math.abs(p[2]) - thick + r * .72; return hypot2(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r * .72; };
 function shell() {
-  const wells = Object.values(CONTROLS), f = p => { let d = pillow(p); if (p[2] > 0) for (const c of wells) { const e = hypot2((p[0] - c.x) / (c.w + .0016), (p[1] - c.y) / (c.h + .0016)) - 1; d = Math.max(d, -Math.max(e * Math.min(c.w, c.h), FRONT - .0030 - p[2])); } return d; };
+  const wells = Object.values(CONTROLS), plate = (x, y, w, h, r) => { const a = Math.abs(x) - w + r, b = Math.abs(y - LCD.y) - h + r; return hypot2(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r; },
+    f = p => { let d = pillow(p); if (p[2] > -.002) { const e = plate(p[0], p[1], .0370, .0283, .0140) + .0015, z = Math.abs(p[2]) - FRONT - .0002 + .0015; /* the shell comes up to meet the screen all the way round */ d = sd.mix(d, hypot2(Math.max(e, 0), Math.max(z, 0)) + Math.min(Math.max(e, z), 0) - .0015, .0060); d = Math.max(d, -Math.max(plate(p[0], p[1], .0342, .0255, .0104), FRONT - .0028 - p[2])); } /* and it sits down in there */ if (p[2] > 0) for (const c of wells) { const e = hypot2((p[0] - c.x) / (c.w + .0016), (p[1] - c.y) / (c.h + .0016)) - 1; d = Math.max(d, -Math.max(e * Math.min(c.w, c.h), FRONT - .0030 - p[2])); } return d; };
   return mesh(f, [-.054, -.061, -.0145], [.050, .063, .0145], .0016, () => [...WHITE, SHELL], true);
 }
 const dome = (rx, ry, h, c, n = 20) => { const g = new THREE.SphereGeometry(1, n, 8, 0, PI * 2, 0, PI / 2); g.rotateX(PI / 2); g.scale(rx, ry, h); g.computeVertexNormals(); return paint(g, [...c, JELLY], JELLY); }, stem = (rx, ry, h, c) => { const g = new THREE.CylinderGeometry(1, 1, h, 20, 1, true); g.rotateX(PI / 2); g.scale(rx, ry, 1); g.translate(0, 0, -h / 2); return paint(g, [...c, JELLY], JELLY); };
@@ -50,7 +51,9 @@ const material = caps => new THREE.ShaderMaterial({ uniforms: { ...U, uCaps: { v
     void main() {
       vec3 V = unit(-vR, vec3(0., 0., 1.)), N = unit(vN, V); if (!gl_FrontFacing) N = -N; vec3 L = unit(vL, vec3(0., 0., 1.)); int kind = int(vC.a + .5); float nv = facing(N, V), hid = nearby(vR, N), sh = (.55 + .45 * tap(uShadow1, (uSM1 * vec4(cameraPosition + uSun * .8, 1.)).xyz, 1. / 1024.)) * mix(.4, 1., hid), ao = (.80 + .20 * N.y) * hid, wrap = max((dot(N, uSun) + .6) / 1.6, 0.);
       vec4 n = texture(uNoise, vO.xy * 9. + vO.z * 6.); vec3 R = reflect(-V, N), sky = skyTex(R), lamp = uSunCol * sh * wrap + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao, c; float f = pow(1. - nv, 5.), on = uOn * (1. + .8 * uBeat);
-      if (kind == 5) { vec2 q = (vO.xy - vec2(0., ${LCD.y.toFixed(4)})) / vec2(${LCD.hw.toFixed(4)}, ${LCD.hh.toFixed(4)}); float e = 1. - .32 * dot(q, q); gl_FragColor = vec4(mix(vec3(.010, .016, .05), vec3(.020, .13, .95) * (.62 + .10 * uBeat) * e, uOn), 1.); return; }
+      if (kind == 5) { // the screen, down inside its frame: lit from behind, darker towards the edge, with the frame's shadow on it
+        vec2 p = vO.xy - vec2(0., ${LCD.y.toFixed(4)}), q = p / vec2(${LCD.hw.toFixed(4)}, ${LCD.hh.toFixed(4)}), h = vec2(.0333, .0246) - .0095, k = abs(p) - h; float in_ = -(length(max(k, 0.)) + min(max(k.x, k.y), 0.) - .0095), lip = smoothstep(0., .0030, in_); vec2 o = abs(p + L.xy / max(L.z, .35) * .0016 + vec2(.0004, .0009)) - h; float shade_ = smoothstep(-.0004, .0022, -(length(max(o, 0.)) + min(max(o.x, o.y), 0.) - .0095));
+        c = mix(vec3(.010, .016, .05), vec3(.020, .13, .95) * (.62 + .10 * uBeat) * (1. - .22 * dot(q, q)), uOn) * mix(.30, 1., lip) * mix(.45, 1., shade_) + sky * (.012 + .55 * f) * hid; gl_FragColor = vec4(sane(c), 1.); return; }
       if (kind == 0) { // the shell
         vec3 tint = mix(vec3(.40, .60, .98), vec3(.74, .52, .95), smoothstep(-.05, .055, vO.y + (n.r - .5) * .02)); vec2 in_ = vO.xy - L.xy / max(L.z, .35) * (vO.z + .002); float deep = smoothstep(.35, .95, nv);
         vec3 alb = mix(tint, inside(in_, tint), .85 * deep); c = alb * lamp * .58 + vec3(.80, .86, 1.) * lamp * .08; // most of the light goes in and round
@@ -67,8 +70,8 @@ const material = caps => new THREE.ShaderMaterial({ uniforms: { ...U, uCaps: { v
 // ---- the thing itself, for Held. add: what the others are made with, wanted here for the fingers' shadows
 export function make(add) {
   const mats = [], piece = (g, own) => { const m = material(add.caps); mats.push(m); const o = new THREE.Mesh(g, own ? m : mats[0]); if (!own) mats.pop(); o.frustumCulled = false; return o; }; mats.push(material(add.caps));
-  const root = new THREE.Group(), ring = round(.0345, .0258, .0105); ring.holes.push(new THREE.Path(round(.0333, .0246, .0095).getPoints(8).reverse()));
-  root.add(piece(flat([shell(), slab(round(.0336, .0249, .0098), .0026, .0008, WHITE, GLASS, M(0, LCD.y, FRONT - .0020)), slab(ring, .0036, .0005, WHITE, CHROME, M(0, LCD.y, FRONT - .0022)), slab(round(LCD.hw, LCD.hh, .0020), .0003, 0, WHITE, PANEL, M(0, LCD.y, LCD.z - .0004)),
+  const root = new THREE.Group(), ring = round(.0359, .0272, .0119); ring.holes.push(new THREE.Path(round(.0333, .0246, .0095).getPoints(8).reverse()));
+  root.add(piece(flat([shell(), slab(round(.0345, .0258, .0107), .0010, 0, WHITE, PANEL, M(0, LCD.y, LCD.z - .0010)), slab(ring, .0040, .0009, WHITE, CHROME, M(0, LCD.y, FRONT - .0030)),
     ...Object.values(CONTROLS).map(c => { const s = new THREE.Shape(); s.absellipse(0, 0, c.w + .0009, c.h + .0009, 0, PI * 2); return slab(s, .0004, 0, NONE, DARK, M(c.x, c.y, FRONT - .0030)); }), ...Object.values(CONTROLS).map(c => { const g = new THREE.TorusGeometry(1, .0014, 8, 36), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), l = hypot2(x, y), a = x / l, b = y / l; p.setXY(i, a * (c.w + .0020 + l - 1), b * (c.h + .0020 + l - 1)); } return paint(g, [...WHITE, SHELL], SHELL, M(c.x, c.y, FRONT - .0006)); }), (() => { const g = new THREE.TorusGeometry(.0056, .0009, 8, 22); return paint(g, [...WHITE, CHROME], CHROME, M(-.0478, .0420, 0, 0, .95, 0)); })(), paint(new THREE.TorusGeometry(.0062, .0023, 10, 24), [...WHITE, SHELL], SHELL, M(-.0405, .0472, 0))])));
   const parts = {}, button = (k, col, shape) => { const c = CONTROLS[k], g = piece(flat([dome(c.w, c.h, c.up, col), stem(c.w, c.h, .0040, col), ...shape.map(s => mark(s, c.up - .0009))]), true); g.position.set(c.x, c.y, FRONT); root.add(g); parts[k] = g; };
   const tri = (x, s, d = 1) => poly([x - .55 * s * d, s], [x - .55 * s * d, -s], [x + .75 * s * d, 0]), bar = (x, w, h) => poly([x - w, h], [x - w, -h], [x + w, -h], [x + w, h]);
@@ -80,7 +83,7 @@ export function make(add) {
     const g = piece(flat(l), true); g.position.set(c.x, c.y, FRONT + c.up - r - .0008); root.add(g); parts.roll = g; }
   // the strap: beads on a cord, and a star. They hang from the ear and swing
   const beads = [], bead = (r, c, kind) => paint(new THREE.SphereGeometry(r, 12, 8), [...c, kind], kind); for (let i = 0; i < 6; i++) { const o = piece(i === 5 ? mesh(star, [-.012, -.012, -.007], [.012, .012, .007], .0010, () => [...ICE, JELLY]) : bead(i % 2 ? .0021 : .0027, [ROSE, WHITE, BLUE, WHITE, LILAC][i], i % 2 ? PEARL : JELLY), i === 5); beads.push(o); root.add(o); o.matrixAutoUpdate = false; }
-  return { node: root, parts, beads, mats, hits: [{ o: root, c: [0, 0, 0], h: [W - .001, H - .002, D - .0008], m: new THREE.Matrix4() }], points: { thumb: [.0565, .018, .002] }, move() {} };
+  return { node: root, parts, beads, mats, hits: [{ o: root, c: [0, 0, 0], h: [W - .001, H - .002, D - .0008], m: new THREE.Matrix4() }], points: { thumb: [...HOLD.rest] }, move() {} };
 }
 
 // ---- what is on the screen: 136 dots by 96, each on or off. The words are laid over the picture as dots of their own, so they stay sharp
@@ -125,36 +128,38 @@ export class Screen {
 // ---- taking it out, working it and putting it away
 const spring = (s, to, k, d, dt) => { const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n; for (let i = 0; i < n; i++) { s.v += ((to - s.x) * k - s.v * d) * h; s.x += s.v * h; } return s.x; }, still = () => ({ x: 0, v: 0 });
 const Y = new THREE.Vector3(0, 1, 0), T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), T3 = new THREE.Vector3(), T4 = new THREE.Vector3(), EU = new THREE.Euler(0, 0, 0, 'YXZ'), Q1 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4();
-export const HOLD = { turn: .80, at: [-.055, -.035, -.050], grip: [.90, .56, .62, .74] }; // how it lies in the hand: turned that far from straight across the fingers
+export const HOLD = { turn: 1.24, at: [-.056, -.027, -.074], rest: [.034, -.044, .030], grip: [.90, .56, .62, .74] }; // how it lies in the hand: turned that far from straight across the fingers
 const basis = ({ turn: a, at }) => [at, [-Math.sin(a), 0, Math.cos(a)], [-Math.cos(a), 0, -Math.sin(a)]];
 export class Deck {
   // held: the hand. sound: the game's own (for clicks, and what the songs go through). say(open): when it is taken out or put away
   constructor(held, sound, { audio = () => new Audio(), say = () => {} } = {}) {
-    this.held = held; this.sound = sound; this.say = say; this.open = false; this.audio = audio; this.w = 0; this.time = 0; this.list = 0; this.pick = 0; this.top = 0; this.power = 0; this.bands = new Float32Array(20); this.beat = 0; this.low = 0; this.rolled = 0; this.drum = still(); this.tx = still(); this.ty = still(); this.slip = [0, 0]; this.lead = [0, 0]; this.point = [0, 0]; this.frame = 1; this.rope = null;
-    this.keys = Object.fromEntries(Object.keys(CONTROLS).map(k => [k, { s: still(), down: 0, until: 0, lit: 0 }])); this.thumb = { at: 'rest', until: 0 };
+    this.held = held; this.sound = sound; this.say = say; this.open = false; this.audio = audio; this.w = 0; this.time = 0; this.list = 0; this.pick = 0; this.top = 0; this.power = 0; this.bands = new Float32Array(20); this.beat = 0; this.low = 0; this.rolled = 0; this.drum = still(); this.tx = still(); this.ty = still(); this.lead = [0, 0]; this.point = [0, 0]; this.frame = 1; this.rope = null;
+    this.keys = Object.fromEntries(Object.keys(CONTROLS).map(k => [k, { s: still(), down: 0, land: 0, in: 0, until: 0, lit: 0 }])); this.thumb = { at: 'rest', until: 0 };
     this.thing = { name: 'music player', make: add => this.it = make(add), rest: {}, hold: HOLD.grip, at: basis(HOLD), idle: [[.1, -.1, -.3], [0, 0, 0]], clips: [], thumb: 'thumb', pose: (o, dt, where) => this.pose(o, dt, where), splay: 1 };
     this.screen = new Screen(); document.body.append(this.screen.el); held.also(this.thing);
   }
   get tape() { return this.tape_ ??= (() => { const el = this.el = this.audio(); el.preload = 'none'; const t = new Tape(el); t.heard = () => { this.sound.bed?.(t.on); this.tell(); }; this.pick = t.i; return t; })(); }
+  // the ride has begun, so a song comes on
+  begin() { this.tape.surprise(); this.pick = this.tape.i; this.join(); this.tape.play(); }
   // ---- out and away
   take() { if (this.open) return; this.open = true; this.tape; this.pick = this.tape.i; this.list = 0; this.sound.touch('rustle', .7); this.held.bring(this.thing); this.say(true); }
-  away() { if (!this.open) return; this.open = false; for (const k in this.keys) this.keys[k].down = 0; this.held.bring(null); this.say(false); }
+  away() { if (!this.open) return; this.open = false; for (const k in this.keys) this.keys[k].down = this.keys[k].land = this.keys[k].in = 0; this.held.bring(null); this.say(false); }
   toggle() { if (this.open) this.away(); else this.take(); }
   // ---- the controls. Down is what does it: a button that waits until you let go feels slow
   down(k) {
-    const c = this.keys[k], C = CONTROLS[k]; if (!this.open || c.down) return; c.down = 1; c.until = this.time + .10; this.thumb = { at: k, until: this.time + .55 }; this.sound.touch('press', k === 'play' ? 1.6 : 1.3); this.tx.v += -C.y * -90; this.ty.v += C.x * 130; const t = this.tape;
+    const c = this.keys[k], C = CONTROLS[k]; if (!this.open || c.down) return; c.down = 1; c.land = this.time + (!C.t || this.thumb.at === k && this.time < this.thumb.until ? .02 : .07 - C.x); c.until = c.land + .10; if (C.t) this.thumb = { at: k, until: this.time + .60 }; const t = this.tape;
     if (k === 'play') { this.join(); if (this.list && this.pick !== t.i) t.play(this.pick); else t.toggle(); this.list = 0; } else if (k === 'next' || k === 'back') { this.join(); if (k === 'next') t.next(); else t.back(); this.pick = t.i; this.list = 0; } else if (k === 'mix') t.mix(); else if (k === 'away') this.leaving = this.time + .16;
   }
   up(k) { const c = this.keys[k]; if (c.down) c.down = 2; } // it comes back once it has been all the way
-  roll(n) { if (!this.open || !n) return; const to = clamp(this.pick + n, 0, SONGS.length - 1), by = to - this.pick; this.list = this.time + 4; this.thumb = { at: 'roll', until: this.time + .7 }; if (!by) { this.drum.v += Math.sign(n) * 3; this.sound.touch('stop', 1); return; } /* the end of the list: it gives a little and springs back */ this.pick = to; this.rolled += by; this.tx.v += Math.sign(by) * .35; for (let i = 0; i < Math.min(3, Math.abs(by)); i++) this.sound.touch('notch', 1.3 - i * .3); }
+  roll(n) { if (!this.open || !n) return; const to = clamp(this.pick + n, 0, SONGS.length - 1), by = to - this.pick; this.list = this.time + 4; if (!by) { this.drum.v += Math.sign(n) * 3; this.sound.touch('stop', 1); return; } /* the end of the list: it gives a little and springs back */ this.pick = to; this.rolled += by; this.tx.v += Math.sign(by) * .35; for (let i = 0; i < Math.min(3, Math.abs(by)); i++) this.sound.touch('notch', 1.3 - i * .3); }
   choose(row) { const i = Math.round(this.top) + row; if (SONGS[i]) { this.pick = i; this.join(); this.tape.play(i); this.sound.touch('tap', .5); this.list = this.time + .5; } }
   join() { this.sound.start(); if (this.tape && !this.joined) this.joined = this.sound.plug?.(this.el); }
   tell() { const m = globalThis.navigator?.mediaSession, t = this.tape_; if (!m || !t || !globalThis.MediaMetadata) return; try { m.playbackState = t.on ? 'playing' : 'paused'; if (t.on) m.metadata = new MediaMetadata({ title: t.song.name, artist: ARTIST }); if (!this.told) { this.told = true; for (const [k, f] of [['play', () => t.play()], ['pause', () => t.stop()], ['nexttrack', () => t.next()], ['previoustrack', () => t.back()]]) m.setActionHandler(k, f); } } catch { /* some browsers know fewer of these */ } }
   // ---- where it is held: near enough to read whatever the shape of the window, off to one side so you can see the hill
   pose(o, dt, where) {
-    const asp = innerWidth / innerHeight, tall = asp < 1, tan = .601 * 1.6 * (tall ? 1.15 : 1) / where.zoom, w = smooth(0, 1, this.w), big = tall ? Math.min(.46, .66 * asp * (H * 2) / (W * 2)) : innerHeight < 480 ? .74 : .56, z = H * 2 / (2 * tan * big), cx = tall ? .10 : clamp(.46, 0, 1 - .74 * big / asp * 1.05), cy = tall ? -.26 : innerHeight < 480 ? -.06 : -.16;
+    const asp = innerWidth / innerHeight, tall = asp < 1, tan = .601 * 1.6 * (tall ? 1.15 : 1) / where.zoom, w = smooth(0, 1, this.w), big = tall ? Math.min(.36, .50 * asp * (H * 2) / (W * 2)) : innerHeight < 480 ? .56 : .42, z = H * 2 / (2 * tan * big), cx = tall ? .34 : clamp(.64, 0, 1 - .74 * big / asp * 1.25), cy = tall ? -.42 : innerHeight < 480 ? -.26 : -.42;
     const sx = where.x - (tall ? .13 : .235) * where.wide, sy = where.y - (tall ? -.02 : -.062); const T = this.time, tx = spring(this.tx, 0, 260, 17, dt), ty = spring(this.ty, 0, 260, 17, dt); this.lead[0] = damp(this.lead[0], this.point[0], 6, dt); this.lead[1] = damp(this.lead[1], this.point[1], 6, dt);
-    T1.set(cx * tan * asp * z + sx * .35, cy * tan * z + sy * .35 + .0012 * Math.sin(T * 1.5), -z); EU.set(-.10 + tx + this.lead[1] * .06 + .012 * Math.sin(T * 1.1), -.20 + ty + this.lead[0] * .08 + .014 * Math.sin(T * .7 + 1), .12 + sx * .8 + .010 * Math.sin(T * .9 + 2)); M1.compose(T1, Q1.setFromEuler(EU), T2.set(1, 1, 1)); this.shift(dt); M1.multiply(M2.copy(this.held.G).invert()); M1.decompose(o.pos, o.quat, T2); this.w = clamp(this.w + dt * 4); return o;
+    T1.set(cx * tan * asp * z + sx * .35, cy * tan * z + sy * .35 + .0012 * Math.sin(T * 1.5), -z); EU.set(-.10 + tx + this.lead[1] * .06 + .012 * Math.sin(T * 1.1), (tall ? -.24 : -.34) + ty + this.lead[0] * .08 + .014 * Math.sin(T * .7 + 1), .12 + sx * .8 + .010 * Math.sin(T * .9 + 2)); M1.compose(T1, Q1.setFromEuler(EU), T2.set(1, 1, 1)); M1.multiply(M2.copy(this.held.G).invert()); M1.decompose(o.pos, o.quat, T2); this.w = clamp(this.w + dt * 4); return o;
   }
   // every frame, after the camera and the hand. cam: to know where on the page the screen is
   update(dt, cam, white = 0) {
@@ -162,21 +167,16 @@ export class Deck {
     this.hear(dt); if (!it || !out) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; this.power = 0; this.w = 0; this.rope = this.hung = null; return; }
     const t = this.tape; this.power = clamp(this.power + (this.open ? dt * 2.6 : -dt * 7)); if (this.list && T > this.list) { this.list = 0; } if (!this.list) this.pick = t.i;
     // buttons go down fast and come back past where they were; the drum catches on each notch
-    for (const k in this.keys) { const c = this.keys[k], C = CONTROLS[k]; if (c.down === 2 && T > c.until) { c.down = 0; this.sound.touch('lift', k === 'play' ? 1.3 : 1); } const latched = k === 'mix' && t.shuffle ? .45 : 0; spring(c.s, c.down ? 1 : latched, c.down ? 3800 : 1500, c.down ? 95 : 34, dt); c.lit = damp(c.lit, c.down ? 1 : latched || (k === 'play' && t.on ? .35 + .4 * this.beat : 0), c.down ? 40 : 7, dt); const m = it.parts[k]; if (k !== 'roll') m.position.z = FRONT - clamp(c.s.x, -.12, 1.1) * C.go; m.material.uniforms.uLit.value = c.lit; }
+    for (const k in this.keys) { const c = this.keys[k], C = CONTROLS[k]; if (c.land && T >= c.land) { c.land = 0; c.in = 1; this.sound.touch('press', k === 'play' ? 1.6 : 1.3); this.tx.v += C.y * 40; this.ty.v += C.x * 50; } /* the thumb is on it: it goes in, it clicks and the whole thing gives a little, all at once */ if (c.down === 2 && T > c.until) { c.down = c.in = 0; this.sound.touch('lift', k === 'play' ? 1.3 : 1); } const latched = k === 'mix' && t.shuffle ? .45 : 0; spring(c.s, c.in ? 1 : latched, c.in ? 3800 : 1500, c.in ? 95 : 34, dt); c.lit = damp(c.lit, c.in ? 1 : latched || (k === 'play' && t.on ? .35 + .4 * this.beat : 0), c.in ? 40 : 7, dt); const m = it.parts[k]; if (k !== 'roll') m.position.z = FRONT - clamp(c.s.x, -.12, 1.1) * C.go; m.material.uniforms.uLit.value = c.lit; }
     spring(this.drum, this.rolled * NOTCH, 900, 34, dt); it.parts.roll.rotation.x = this.drum.x; it.parts.roll.material.uniforms.uLit.value = clamp(Math.abs(this.drum.v) * .06 + (this.list ? .25 : 0));
     this.reach(dt); this.hang(dt); const on = smooth(0, .6, this.power); for (const m of it.mats) { m.uniforms.uOn.value = on; m.uniforms.uBeat.value = this.beat; }
     { const to = clamp(this.pick - 2, 0, SONGS.length - ROWS); this.top = Math.abs(to - this.top) > 6 ? to : damp(this.top, to, 18, dt); if (Math.abs(to - this.top) < .02) this.top = to; }
     const root = it.node; this.held.root.updateWorldMatrix(true, true); cam.updateMatrixWorld(); /* both have moved since the last picture */ M3.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(root.matrixWorld); (this.seen ??= new THREE.Matrix4()).copy(M3); const q = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { T1.set(LCD.x + a * LCD.hw, LCD.y + b * LCD.hh, LCD.z).applyMatrix4(M3); return { x: (T1.x * .5 + .5) * innerWidth, y: (.5 - T1.y * .5) * innerHeight }; }); this.screen.place(q); el.style.visibility = 'visible'; el.style.opacity = clamp(1 - white * 1.2);
     this.frame += dt; if (this.frame > 1 / 24) { this.screen.draw({ tape: t, list: this.list, pick: this.pick, top: this.top, bands: this.bands, beat: this.beat, time: T, on: this.power }, this.frame); this.frame = 0; }
   }
-  // the thumb waits off to the side, so you can see what is on it, and comes over for whatever you press. What it can't quite reach, the hand shifts for
+  // the hand never lets go or slides about: only the thumb moves. It waits just over the buttons, goes down on the one you press and follows it in
   reach(dt) {
-    const th = this.thumb, busy = this.time < th.until || (this.keys[th.at]?.down), k = busy ? th.at : 'rest', C = CONTROLS[k], p = this.it.points.thumb, x = C ? C.x + C.t[0] : .0565, y = C ? C.y + C.t[1] + (k === 'roll' ? clamp((this.drum.x - this.rolled * NOTCH) * .010, -.005, .005) : 0) : .018, z = C ? FRONT + C.up - (k === 'roll' ? 0 : clamp(this.keys[k].s.x, 0, 1) * C.go) + .0104 + (this.keys[k].down || k === 'roll' ? 0 : .0045) : .002, v = busy ? 34 : 9;
-    p[0] = damp(p[0], x, v, dt); p[1] = damp(p[1], y, v, dt); p[2] = damp(p[2], z, v * 1.3, dt);
-  }
-  shift(dt) { // behind the thing, where you hardly see it
-    const G = this.held.G, k = this.thumb.at, C = (this.time < this.thumb.until || this.keys[k]?.down) && CONTROLS[k], s = this.slip, to = C ? C.s : [-.002, .002]; for (const i of [0, 1]) s[i] = damp(s[i], to[i], C ? 30 : 9, dt);
-    const [p, x, y] = this.thing.at; G.makeBasis(T2.set(...x), T3.set(...y), T4.set(0, -1, 0)).setPosition(p[0] + s[0], p[1], p[2] + s[1]);
+    const th = this.thumb, busy = this.time < th.until || this.keys[th.at]?.down, k = busy ? th.at : 'rest', C = CONTROLS[k], c = this.keys[k], p = this.it.points.thumb, to = C ? [C.x + C.t[0], C.y + C.t[1], FRONT + C.up + .0104 - clamp(c.s.x, 0, 1) * C.go + (c.down ? 0 : .0050)] : HOLD.rest; for (let i = 0; i < 3; i++) p[i] = damp(p[i], to[i], C ? 42 : 11, dt);
   }
   // the strap: each bead a fixed way from the last, and all of them falling
   hang(dt) {
@@ -188,9 +188,10 @@ export class Deck {
   }
   // ---- keys, pointers and pads, while it is out. live(): whether you are riding and not stopped
   listen({ canvas, live }) {
-    this.live = live; const KEYS = { ArrowLeft: 'back', ArrowRight: 'next', Space: 'play', Enter: 'play', KeyR: 'mix', Escape: 'away', Backspace: 'away' }, eat = e => { e.preventDefault(); e.stopImmediatePropagation(); }, fingers = new Map();
+    this.live = live; const KEYS = { ArrowLeft: 'back', ArrowRight: 'next', Enter: 'play', NumpadEnter: 'play', KeyR: 'mix', Escape: 'away', Backspace: 'away' }, eat = e => { e.preventDefault(); e.stopImmediatePropagation(); }, fingers = new Map();
+    for (const k of ['keydown', 'pointerdown']) addEventListener(k, () => { if (this.tape_?.waiting) { this.join(); this.tape.play(); } }, true); // a browser may want a key or a tap before it lets a song on, and a controller's buttons are neither
     addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey || !live()) return; if (e.code === 'KeyT') { eat(e); if (!e.repeat) this.toggle(); return; } if (!this.open || e.target.closest?.('button, input')) return; if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { eat(e); this.roll(e.code === 'ArrowUp' ? -1 : 1); } else if (KEYS[e.code]) { eat(e); if (!e.repeat) this.down(KEYS[e.code]); } else if (/^Key[FQE]$/.test(e.code)) eat(e); }, true);
-    addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && this.keys[k].down) { this.up(k); eat(e); } else if (this.open && /^Arrow|^Space$/.test(e.code)) eat(e); }, true);
+    addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && this.keys[k].down) { this.up(k); eat(e); } else if (this.open && /^Arrow/.test(e.code)) eat(e); }, true);
     addEventListener('pointerdown', e => { if (!this.open || !live() || e.target !== canvas) return; const u = this.under(e.clientX, e.clientY, e.pointerType === 'mouse' ? 1 : 2.4); if (!u) { if (e.pointerType === 'mouse' && e.button === 0) this.away(); return; } /* a click on the mountain is back to riding. A finger there steers */ eat(e); if (e.button > 0) return; try { canvas.setPointerCapture(e.pointerId); } catch { /* it has gone already */ } fingers.set(e.pointerId, { k: u.k, y: u.y, from: u.y, moved: 0 }); if (u.k === 'screen') { if (this.list) this.choose(u.row); else { this.list = this.time + 6; this.sound.touch('tap', .4); } } else if (u.k !== 'roll' && u.k !== 'shell') this.down(u.k); }, true);
     addEventListener('pointermove', e => { if (!this.open) return; const f = fingers.get(e.pointerId); if (!f && e.pointerType !== 'mouse') return; const u = this.under(e.clientX, e.clientY); if (e.pointerType === 'mouse') { this.point[0] = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); this.point[1] = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); const c = f || u && u.k !== 'shell' ? 'pointer' : ''; if (canvas.style.cursor !== c) canvas.style.cursor = c; } if (!f) return; e.stopImmediatePropagation(); if (f.k === 'roll' || f.k === 'screen' && this.list) { const y = this.plane(e.clientX, e.clientY)[1], step = f.k === 'roll' ? .0042 : -LCD.hh * 2 * ROW / LCD.h, n = Math.trunc((f.from - y) / step); if (n) { this.roll(n); f.from -= n * step; f.moved = 1; } } }, true);
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); e.stopImmediatePropagation(); if (f.k === 'roll') { if (!f.moved && n === 'pointerup') this.roll(f.y > CONTROLS.roll.y ? -1 : 1); } else if (this.keys[f.k]) this.up(f.k); }, true);
@@ -198,7 +199,7 @@ export class Deck {
   }
   // a controller. now: which of its buttons are down. What this uses it takes out of there, until you let go of it
   pad(now, at = performance.now()) {
-    const raw = [...now], was = this.padWas || [], hit = i => raw[i] && !was[i], used = this.used ??= new Set(); this.padWas = raw; if (this.live?.()) { if (raw[8] && !was[8]) { this.toggle(); used.add(8); } else if (this.open) { const B = { 0: 'play', 1: 'away', 2: 'mix', 14: 'back', 15: 'next' }; for (const i in B) { if (hit(i)) { this.down(B[i]); used.add(+i); } else if (!raw[i] && was[i]) this.up(B[i]); } const d = raw[13] ? 1 : raw[12] ? -1 : 0; if (!d) this.held_ = 0; else { used.add(12).add(13); if (!this.held_ || at > this.held_) { this.held_ = at + (this.held_ ? 130 : 360); this.roll(d); } } for (const i of [4, 5]) if (raw[i]) used.add(i); } }
+    const raw = [...now], was = this.padWas || [], hit = i => raw[i] && !was[i], used = this.used ??= new Set(); this.padWas = raw; if (this.live?.()) { if (raw[8] && !was[8]) { this.toggle(); used.add(8); } else if (this.open) { const B = { 2: 'play', 4: 'mix', 14: 'back', 15: 'next' }; /* what you ride with stays what you ride with */ for (const i in B) { if (hit(i)) { this.down(B[i]); used.add(+i); } else if (!raw[i] && was[i]) this.up(B[i]); } const d = raw[13] ? 1 : raw[12] ? -1 : 0; if (!d) this.held_ = 0; else { used.add(12).add(13); if (!this.held_ || at > this.held_) { this.held_ = at + (this.held_ ? 130 : 360); this.roll(d); } } if (raw[5]) used.add(5); } }
     for (const i of used) { if (raw[i]) now[i] = false; else used.delete(i); }
   }
   // the music as the screen sees it: how much there is of each pitch, and the beat

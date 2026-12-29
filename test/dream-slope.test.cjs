@@ -426,11 +426,13 @@ test('every song on the player is there, and no bigger than it need be', async (
   const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'); assert.ok(page.includes(`Music by ${ARTIST}`), 'whose music it is, in the pause menu'); assert.ok(!page.includes('.mp3'), 'the page fetches none of it by itself');
 });
 
-test('the player plays one song at a time, asks for none before you press play, and follows on by itself', async () => {
+test('the player plays one song at a time, asks for none before it is on, and follows on by itself', async () => {
   const { Tape, SONGS } = await load('songs.js'), el = player(), shop = pocket(), t = new Tape(el, { store: shop, base: 'http://x/dream-slope/songs.js' }); t.next(); t.next(); t.back(); assert.deepEqual([t.i, el.given.length, el.plays, t.on], [1, 0, 0, false], 'looking through them costs nothing');
   t.toggle(); assert.deepEqual(el.given, ['http://x/dream-slope/music/02.mp3']); assert.ok(t.on); t.toggle(); assert.ok(!t.on && el.paused); t.toggle(); assert.equal(el.given.length, 1, 'it goes on from where it was');
   for (let i = 2; i < SONGS.length + 3; i++) { el.end(); assert.equal(t.i, i % SONGS.length); assert.ok(t.on && !el.paused); } t.play(5); el.currentTime = 9; t.back(); assert.deepEqual([t.i, el.currentTime], [5, 0], 'back is first the start of this one'); t.back(); assert.equal(t.i, 4);
   assert.equal(new Tape(player(), { store: shop }).i, 4, 'it remembers the last one'); assert.equal(new Tape(player(), { store: pocket({ 'dream-slope-player': '{"i":99,"shuffle":"' }) }).i, 0, 'and gets over nonsense'); assert.equal(new Tape(player(), { store: null }).i, 0);
+  { const kept = pocket(), seen = new Set(); let last; for (let i = 0; i < 120; i++) { const q = new Tape(player(), { store: kept }); q.surprise(); assert.notEqual(q.i, last, 'never the same one twice running'); last = q.i; seen.add(last); } assert.ok(seen.size > 15, `${seen.size} different songs to start on`); }
+  { const e = player(), q = new Tape(e, { store: pocket() }), play = e.play; e.play = () => Promise.reject(Object.assign(new Error(), { name: 'NotAllowedError' })); q.play(); await new Promise(r => setTimeout(r)); assert.ok(q.waiting && !q.on, 'held back by the browser, it waits for a key'); e.play = play; q.play(); assert.ok(q.on && !q.waiting); }
   t.nap(true); assert.ok(el.paused && t.on, 'out of sight it waits'); t.nap(false); assert.ok(!el.paused); el.say('error'); assert.ok(t.lost && !t.on, 'a song that is not there stops it, and it says so'); t.toggle(); assert.ok(t.on && !t.lost, 'and you can try again');
 });
 
@@ -439,12 +441,16 @@ test('shuffled, every song comes round once before any comes round again', async
   for (let round = 0; round < 3; round++) { const seen = [t.i]; assert.notEqual(t.i, last); for (let i = 1; i < SONGS.length; i++) { t.next(); seen.push(t.i); } assert.equal(new Set(seen).size, SONGS.length); assert.notDeepEqual(seen, [...seen].sort((a, b) => a - b)); last = t.i; t.next(); } const at = t.i; t.next(); t.back(); assert.equal(t.i, at, 'back goes back the way it came'); assert.ok(new Tape(player(), { store: shop }).shuffle, 'and it stays shuffled');
 });
 
-test('the hand holds the player without going through it, and the thumb gets to the buttons', async () => {
-  const { Hand } = await load('hand.js'), { CONTROLS, HOLD } = await load('player.js'), a = HOLD.turn, X = [-Math.sin(a), 0, Math.cos(a)], Y = [-Math.cos(a), 0, -Math.sin(a)];
-  for (const k of [null, ...Object.keys(CONTROLS)]) { const c = CONTROLS[k], hand = new Hand(Array.from({ length: 30 }, () => ({ set() {} }))), p = c ? [c.x + c.t[0], c.y + c.t[1], .0201 + c.up - c.go] : [.0565, .018, .002], [x, z] = c ? c.s : [-.002, .002], at = [HOLD.at[0] + x, HOLD.at[1], HOLD.at[2] + z];
-    const inside = q => { const u = q[0] - at[0], v = q[2] - at[2]; return [u * X[0] + v * X[2], u * Y[0] + v * Y[2], at[1] - q[1]]; }, gap = q => { const l = inside(q).map((v, i) => Math.abs(v) - [.040, .051, .0089][i]); return Math.hypot(...l.map(v => Math.max(v, 0))) + Math.min(0, Math.max(...l)); }, to = [at[0] + X[0] * p[0] + Y[0] * p[1], at[1] - p[2], at[2] + X[2] * p[0] + Y[2] * p[1]];
-    for (let i = 0; i < 60; i++) hand.solve(1 / 60, HOLD.grip, to, gap); for (const f of hand.chains) for (const j of [1, 2, 3]) if (f !== hand.chains[4] || j > 1) assert.ok(gap(f.p[j]) > .003, `${k}: a finger is in it`);
-    if (c && k !== 'mix') { const q = inside(hand.chains[4].p[3]), far = Math.hypot(q[0] - c.x, q[1] - c.y) * 1000; assert.ok(far < 12 && q[2] - p[2] < .012, `${k}: the thumb is ${far.toFixed(0)} mm off and ${((q[2] - p[2]) * 1000).toFixed(0)} mm up`); } } // the shuffle button is the far side of it: the thumb only leans that way
+test('the hand holds the player in one steady grip, going through none of it, and the thumb gets to the buttons', async () => {
+  const { Hand } = await load('hand.js'), { CONTROLS, HOLD } = await load('player.js'), a = HOLD.turn, at = HOLD.at, X = [-Math.sin(a), 0, Math.cos(a)], Y = [-Math.cos(a), 0, -Math.sin(a)], hand = new Hand(Array.from({ length: 30 }, () => ({ set() {} })));
+  const inside = q => { const u = q[0] - at[0], v = q[2] - at[2]; return [u * X[0] + v * X[2], u * Y[0] + v * Y[2], at[1] - q[1]]; }, gap = q => { const l = inside(q).map((v, i) => Math.abs(v) - [.040, .051, .0089][i]); return Math.hypot(...l.map(v => Math.max(v, 0))) + Math.min(0, Math.max(...l)); }; let still;
+  const go = p => { const to = [at[0] + X[0] * p[0] + Y[0] * p[1], at[1] - p[2], at[2] + X[2] * p[0] + Y[2] * p[1]]; for (let i = 0; i < 40; i++) { hand.solve(1 / 60, HOLD.grip, to, gap); for (const f of hand.chains) for (const j of [1, 2, 3]) if (f !== hand.chains[4] || j > 1) assert.ok(gap(f.p[j]) > .003, 'a finger is in it'); } return inside(hand.chains[4].p[3]); };
+  for (const [k, c] of Object.entries(CONTROLS)) { if (!c.t) continue; go(HOLD.rest); const fingers = hand.chains.slice(0, 4).map(f => f.p[3]); still ||= fingers; fingers.forEach((q, i) => assert.ok(Math.hypot(...q.map((v, j) => v - still[i][j])) < .002, `${k}: the grip moved`)); const q = go([c.x + c.t[0], c.y + c.t[1], .0201 + c.up - c.go]), far = Math.hypot(q[0] - c.x, q[1] - c.y); assert.ok(far < c.w, `${k}: the thumb is ${(far * 1000).toFixed(0)} mm off`); assert.ok(q[2] - .0201 - c.up < .004, `${k}: it stays ${(q[2] * 1000).toFixed(0)} mm up`); }
+});
+
+test('the player leaves the riding controls alone', () => {
+  const src = fs.readFileSync(path.join(DIR, 'player.js'), 'utf8'), keys = src.match(/const KEYS = (\{[^}]+\})/)[1], pad = src.match(/const B = (\{[^}]+\})/)[1]; for (const k of ['Space', 'Shift', 'KeyW', 'KeyA', 'KeyS', 'KeyD']) assert.ok(!keys.includes(k), k); for (const b of [0, 1, 6, 7]) assert.ok(!new RegExp(`[{ ]${b}:`).test(pad), `pad button ${b}`); assert.ok(keys.includes('Enter'));
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), first = page.slice(page.indexOf('id="keys"'), page.indexOf('id="skip"')); assert.ok(first.includes('<kbd>T</kbd> music player') && first.includes('<kbd>View / Create</kbd> music player') && first.includes('tap music for the player'), 'how to take it out is with the controls at the start');
 });
 
 test('its files are deployed', () => {
