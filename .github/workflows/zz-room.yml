@@ -1,0 +1,21 @@
+name: Dream Slope room (scratch)
+on:
+  push:
+    branches: [dream-slope-room-scratch]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { part: [before, after], half: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: base }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/zz-room.cjs ${{ matrix.part }} ${{ matrix.half }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "room-${{ matrix.part }}-${{ matrix.half }}", path: out }
