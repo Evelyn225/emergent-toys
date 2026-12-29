@@ -5,15 +5,15 @@
 // Every toy has: draw(c), step(dt), down(x, y) which says whether it was caught, move(x, y), up(). They work in art pixels, from the
 // middle of the shelf the toy stands on, so up is negative.
 let room = null, roomBack = null, owed = 0, roomArt = null, scene = null;
-const roomButton = back => ['Back room' + (book.tokens && hasToy('SLOT') ? ' (' + book.tokens + ')' : ''), () => openRoom(back)];
-const UP = 112, SHELF = { LAMP: [-98, 0, -264], RADIO: [2, 0, -168], BOBBLE: [94, 0, -76], SLOT: [92, 1, 34], BELL: [-110, 1, 138], CRADLE: [-18, 1, 236] };     // where each one stands: across, back or front row, and across when they are all in one row
+const roomButton = back => ['Back room' + (book.tokens ? ' (' + book.tokens + ')' : ''), () => openRoom(back)];
+const UP = 112, SHELF = { LAMP: [-98, 0, -264], RADIO: [2, 0, -168], BOBBLE: [94, 0, -76], BELL: [-110, 1, 138], CRADLE: [-18, 1, 236] }, STALL = [92, 1, 34];     // where each one stands: across, back or front row, and across when they are all in one row. The coin pusher is not a toy, but it has a place as well
 // How the room is laid out. Held upright there is a sideboard at the back with a desk in front of it, and turned sideways they stand in a line.
 let planned = null;
 function plan() {
     if (planned && planned.W === W && planned.HH === HH) return planned; const low = HH < 480, wide = W > HH * 0.95, top = low ? 74 : HH < 600 ? 146 : 156, bot = low ? 58 : 78, u = wide ? Math.min(W / 640, HH / 345) : Math.min(W / 300, (HH - top - bot) / 262), front = HH - bot - (wide ? low ? 48 : 62 : 32) * u;
     return planned = { W, HH, u, wide, w: Math.ceil(W / u) + 1, h: Math.ceil(HH / u) + 1, front, back: wide ? front : Math.max(top + 108 * u, front - 150 * u) };
 }
-function toyAt(i) { const z = plan(), [x, row, line] = SHELF[H.TOYS[i].id]; return { x: W / 2 + (z.wide ? line : x) * z.u, y: row ? z.front : z.back, u: z.u, row }; }
+function toyAt(i) { const z = plan(), [x, row, line] = i < 0 ? STALL : SHELF[H.TOYS[i].id]; return { x: W / 2 + (z.wide ? line : x) * z.u, y: row ? z.front : z.back, u: z.u, row }; }
 const hasToy = id => book.toys.includes(id), toyOf = id => H.TOYS.find(t => t.id === id);
 
 // ---------- pictures: small paintings with a dark outline, the same as the cards
@@ -21,9 +21,6 @@ function sprite(w, h, draw, seed = 5) { const p = paint([null, draw], w, h, seed
 const shade = (c, x0, y0, x1, y1, ...tones) => { const f = c.createLinearGradient(x0, y0, x1, y1); tones.forEach((t, i) => f.addColorStop(i / (tones.length - 1), t)); return f; };
 const BRASS = ['#7a4a10', '#ffe9a0', '#e0a02c', '#8a5512'], WOOD = ['#a8582a', '#7a3a1c', '#4f2212'];
 const box = (c, x, y, w, h, r, fill) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const signs = [
-    c => { c.font = '19px House, Georgia'; c.textAlign = 'center'; c.fillStyle = '#d8273a'; c.fillText('7', 9, 16); }, c => { bits2.ball(c, 9, 9, 7, '#ff8090', '#d8273a', '#7a0f1f'); c.strokeStyle = '#fff3d6'; c.lineWidth = 2; c.setLineDash([2.4, 2.4]); c.beginPath(); c.arc(9, 9, 6, 0, 7); c.stroke(); c.setLineDash([]); box(c, 6.5, 6.5, 5, 5, 3, '#fff3d6'); },
-    c => { c.fillStyle = '#ff5d7d'; c.beginPath(); c.moveTo(9, 16); c.bezierCurveTo(-3, 8, 2, 0, 9, 5); c.bezierCurveTo(16, 0, 21, 8, 9, 16); c.fill(); }, c => bits2.star(c, 9, 9.5, 8, 3.6, 5, '#ffb02e', -Math.PI / 2), c => bits2.die(c, 9, 10, 11, { look: 5 }), c => { c.fillStyle = '#1f9a5a'; for (const [x, y] of [[6, 6], [12, 6], [6, 11], [12, 11]]) { c.beginPath(); c.arc(x, y, 3.4, 0, 7); c.fill(); } c.fillRect(8.2, 10, 1.8, 7); }];
 function drawToys() {
     const a = {};
     a.bellBase = sprite(72, 18, c => { box(c, 4, 6, 64, 10, 5, shade(c, 4, 0, 68, 0, '#3a1a10', '#8a4a26', '#5a2a16', '#2a100a')); box(c, 12, 2, 48, 6, 3, shade(c, 12, 0, 60, 0, ...BRASS)); });
@@ -40,11 +37,7 @@ function drawToys() {
     a.balls = [1, 2, 3, 4, 5].map((n, i) => sprite(30, 30, c => bits2.die(c, 15, 16, 16, { look: n, ...(i === 2 ? { hue: 352, sat: 78, l: 62 } : {}) })));
     a.suit = sprite(62, 42, c => { box(c, 6, 32, 50, 8, 3, shade(c, 0, 32, 0, 40, ...WOOD)); bits2.poly(c, '#1d1a2e', 14, 33, 18, 10, 26, 5, 36, 5, 44, 10, 48, 33); bits2.poly(c, '#fff3d6', 26, 5, 36, 5, 31, 24); bits2.poly(c, '#d8273a', 31, 9, 23, 5, 23, 14); bits2.poly(c, '#d8273a', 31, 9, 39, 5, 39, 14); box(c, 29.5, 7.5, 3, 4, 1, '#ff8090'); bits2.poly(c, '#343052', 18, 10, 26, 5, 30, 25, 25, 33, 20, 33); bits2.poly(c, '#2a2644', 44, 10, 36, 5, 32, 25, 37, 33, 42, 33); });
     for (const look of ['angry', 'scared', 'dead', 'happy']) a[look] = sprite(64, 64, c => { bits2.die(c, 32, 36, 40, { look }); });
-    a.cab = sprite(82, 104, c => {
-        box(c, 3, 16, 76, 84, 8, shade(c, 3, 0, 79, 0, '#7a0f2a', '#e8405a', '#c0243f', '#6a0c22')); box(c, 9, 3, 64, 20, 9, shade(c, 0, 3, 0, 23, '#fff6c8', '#ffce3a', '#c8811a')); box(c, 13, 7, 56, 12, 5, '#3a0818'); box(c, 7, 27, 68, 36, 5, shade(c, 0, 27, 0, 63, ...BRASS)); box(c, 10, 30, 62, 30, 3, '#1a0d18');
-        box(c, 12, 68, 58, 10, 3, '#3a0818'); box(c, 18, 71.5, 46, 3, 1, '#0a0408'); box(c, 5, 88, 72, 12, 4, shade(c, 0, 88, 0, 100, '#e0a02c', '#7a4a10')); });
-    a.arm = sprite(18, 46, c => { box(c, 7, 10, 4, 32, 2, shade(c, 7, 0, 11, 0, '#8a94a8', '#f0f6ff', '#6a7488')); bits2.ball(c, 9, 9, 7, '#ffb0b8', '#e02a40', '#7a0f1f'); }); a.hub = sprite(16, 16, c => bits2.ball(c, 8, 8, 6, '#fff6c8', '#e0a02c', '#7a4a10'));
-    a.signs = signs.map(f => { const k = document.createElement('canvas'); k.width = k.height = 18; f(k.getContext('2d')); return k; });
+    a.pmini = sprite(88, 116, c => { box(c, 4, 6, 80, 106, 6, '#c22c3c'); box(c, 10, 12, 68, 14, 3, '#2a0a26'); box(c, 12, 32, 64, 60, 2, '#2f8a5a'); for (const [x, y, t] of [[24, 50, '#e8344a'], [44, 56, '#2f78e0'], [62, 48, '#ffce54'], [34, 74, '#ffce54'], [56, 76, '#e8344a']]) { c.fillStyle = t; c.beginPath(); c.ellipse(x, y, 9, 7, 0, 0, 7); c.fill(); } box(c, 8, 96, 72, 13, 3, '#7a1428'); });
     // The renders take the place of the paintings, piece for piece, once they have arrived.
     if (sheet3.ready) { const real = n => { const k = document.createElement('canvas'); [k.width, k.height] = PRINTS[n].slice(6); print3(k.getContext('2d'), n); return k; }; for (const n in a) if (Array.isArray(a[n])) { if (n === 'balls') a.balls = a.balls.map((_, i) => real('ball' + (i + 1))); } else { const m = PRINTS['head_' + n] ? 'head_' + n : n; if (PRINTS[m]) a[n] = real(m); } } return a;
 }
@@ -145,40 +138,6 @@ const makeToy = {
             move(px, py) { if (held) { held = [px - grab[0], py - grab[1]]; const n = Math.floor(Math.hypot(x, y) / 5); if (n > (room.creak || 0)) { hiss(500 + n * 130, 700 + n * 150, 0.03, 0.3, 9); tone(160 + n * 22, 170 + n * 22, 0.04, 0.09, 'triangle'); } room.creak = n; } },
             up() { if (!held) return; const far = Math.hypot(x, y); held = null; room.creak = 0; if (far < 5 && now - room.poke[2] < 0.3) { vx += grab[0] > 0 ? -190 : 190; vy += 60; vr += grab[0] > 0 ? -6 : 6; boing(0.6); buzz(10); } else { boing(clamp(far / 26, 0.2, 1)); buzz(14); hiss(700, 2600, 0.12, 0.3); } }
         };
-    },
-    SLOT() {
-        const reels = [0, 1, 2].map(i => ({ at: i * 2, v: 0, to: null, stop: 0 })), REST = -0.5, DOWN = 2.0; let a = REST, va = 0, held = null, notch = 0, pulled = false, t = 0, spin = null, strip = 0, shown = 0, ripped = null, flash = 0, grabY = null, tug = 0;
-        const ax = 34, ay = -42, hand = () => [ax + Math.sin(a) * 9 + 6, ay - Math.cos(a) * 32];
-        const start = () => { if (spin || strip) return false; const r = keep(b => H.lever(b, Math.random)); owed = r.pays; spin = r; t = 0; reels.forEach((e, i) => { e.v = 15 + i * 2; e.to = null; e.stop = 0.65 + i * (i === 2 && r.reels[0] === r.reels[1] ? 0.75 : 0.42); }); if (r.paid) { clay(1, 1); tone(1900, 2100, 0.12, 0.14, 'triangle', 0.05); tone(2500, 2700, 0.2, 0.12, 'triangle', 0.1); } say2('SLOT', r.paid ? 'One token in.' : 'No token, so this one is just for fun.'); return true; };
-        const tear = () => { const n = strip; ripped = { y: 0, v: -30, r: 0, w: rand(-3, 3), n, x: 0 }; strip = shown = tug = 0; owed = 0; grabY = null; rip(); buzz([8, 6, 8, 6, 14]); const s = roomSpot('SLOT', -6, -20); screenBurst(s[0], s[1], 18 + n * 2, '#ffce54', 340); for (let i = 0; i < Math.min(n, 8); i++) tone(780 + i * 110, 790 + i * 110, 0.07, 0.1, 'triangle', 0.06 + i * 0.05); say2('SLOT', 'You got ' + n + (n === 1 ? ' ticket.' : ' tickets.')); treasure(); };
-        const paper = (c, n, y) => { for (let i = 0; i < n; i++) { box(c, -17, y + i * 10, 22, 10, 1, i % 2 ? '#ffd98a' : '#ffe9b8'); c.fillStyle = '#d8273a'; c.fillRect(-14, y + i * 10 + 3, 16, 1.4); c.fillRect(-14, y + i * 10 + 6, 10, 1.2); c.fillStyle = '#1a0d18'; for (let x = -16; x < 5; x += 3) c.fillRect(x, y + i * 10 + 9.4, 1.4, 0.8); } };
-        return {
-            draw(c) {
-                under(c, 42); const [hx, hy] = hand(); c.save(); c.translate(ax, ay); c.scale(1, Math.max(0.12, Math.abs(Math.cos(a * 0.8)))); if (a > 0.95) c.scale(1, -1); put2(c, roomArt.arm, 7, -18, 0); c.restore(); put2(c, roomArt.hub, ax + 5, ay); put2(c, roomArt.cab, -6, -51);
-                c.save(); c.translate(-6, 0); for (let i = 0; i < 3; i++) { const x = -29 + i * 20; c.save(); c.beginPath(); c.rect(x, -71, 18, 28); c.clip(); c.fillStyle = shade(c, 0, -71, 0, -43, '#a89c88', '#fff8e6', '#fff8e6', '#9a8e7c'); c.fillRect(x, -71, 18, 28); const e = reels[i], n = Math.floor(e.at); for (let k = -1; k < 3; k++) { const s = ((n + k) % H.REEL + H.REEL) % H.REEL, y = -57 + (e.at - n - k) * 21; c.globalAlpha = Math.abs(e.v) > 8 ? 0.6 : 1; c.drawImage(roomArt.signs[s], x, y - 9 - (Math.abs(e.v) > 8 ? 3 : 0), 18, Math.abs(e.v) > 8 ? 25 : 18); } c.restore(); }
-                c.globalAlpha = 1; c.fillStyle = '#d8273a99'; c.fillRect(-31, -57.4, 62, 0.9); c.font = '9px House, Georgia'; c.textAlign = 'center'; c.fillStyle = flash > 0 && Math.sin(now * 26) > 0 ? '#fff' : '#ffce54'; c.fillText(flash > 0 ? 'WINNER' : book.tokens ? book.tokens + (book.tokens === 1 ? ' TOKEN' : ' TOKENS') : 'NO TOKENS', 0, -86); for (let i = 0; i < 8; i++) { c.fillStyle = (Math.floor(now * (spin || flash > 0 ? 9 : 1.6)) + i) % 2 ? '#fff6c8' : '#a5640a'; c.beginPath(); c.arc(-28 + i * 8, -78, 1.6, 0, 7); c.fill(); } c.restore();
-                if (shown > 0) { c.save(); c.beginPath(); c.rect(-30, -29, 60, 90); c.clip(); const n = Math.min(4, strip); paper(c, n, -29 - n * 10 + shown * 10 + tug); c.restore(); } if (ripped) { c.save(); c.translate(ripped.x - 6, ripped.y - 8); c.rotate(ripped.r); c.translate(6, 0); paper(c, Math.min(4, ripped.n), -10); c.restore(); }
-            },
-            step(dt) {
-                if (held == null) { va += (REST - a) * 240 * dt - va * 9 * dt; a += va * dt; if (a < REST - 0.12) { a = REST - 0.12; if (va < -3) thunk(0.5); va *= -0.35; } if (a < 0) pulled = false; }
-                if (spin) { t += dt; reels.forEach((e, i) => {
-                    if (e.to == null) { const was = Math.floor(e.at); e.at += e.v * dt; if (Math.floor(e.at) !== was && often('reel', 0.045)) click(0.3, 1.5); if (t > e.stop) { let to = Math.ceil(e.at); while (((to % H.REEL) + H.REEL) % H.REEL !== spin.reels[i]) to++; e.to = to; e.at = to - 0.75; } }
-                    else if (!e.set) { e.v += (e.to - e.at) * 520 * dt - e.v * 17 * dt; e.at += e.v * dt; if (e.at >= e.to) { e.set = true; thunk(0.8); buzz(16); tone(392 * 2 ** (i * 4 / 12), 392 * 2 ** (i * 4 / 12), 0.14, 0.12, 'triangle'); } }
-                    else { e.v += (e.to - e.at) * 520 * dt - e.v * 17 * dt; e.at += e.v * dt; }
-                }); if (t > reels[2].stop + 0.75) { const n = spin.pays, r = spin.reels; for (const e of reels) { e.at = ((e.to % H.REEL) + H.REEL) % H.REEL; e.v = 0; e.to = null; e.set = false; } spin = null; if (n) { strip = n; shown = 0; if (n > 1) { flash = n > 3 ? 3 : 1.4; [0, 4, 7, 12, 16, 19, 24].slice(0, n > 8 ? 7 : n > 3 ? 5 : 3).forEach((x, i) => tone(523 * 2 ** (x / 12), 525 * 2 ** (x / 12), 0.22, 0.15, 'square', i * 0.08)); if (n > 3) { shake = 1; const s = roomSpot('SLOT', -6, -50); for (const k of ['#ffce54', '#fff', '#ff5d7d']) screenBurst(s[0], s[1], n > 8 ? 60 : 26, k, 560); } } say2('SLOT', 'Tear off your tickets.'); } else if (new Set(r).size === 1) { flash = 1.4; say2('SLOT', 'That would have paid, with a token in.'); } } }
-                if (shown < Math.min(4, strip)) { const was = Math.floor(shown * 3); shown = Math.min(Math.min(4, strip), shown + dt * 4.5); if (Math.floor(shown * 3) !== was) { hiss(2400, 1700, 0.02, 0.5, 2); tone(250, 230, 0.02, 0.1, 'square'); } }
-                if (grabY == null) tug *= Math.exp(-dt * 16); if (ripped) { ripped.v += 560 * dt; ripped.y += ripped.v * dt; ripped.r += ripped.w * dt; ripped.x += ripped.w * 8 * dt; if (ripped.y > 400) ripped = null; } flash = Math.max(0, flash - dt);
-            },
-            down(x, y) {
-                if (strip && shown > 0.4 && Math.abs(x + 6) < 24 && y > -34 && y < 28) { grabY = y; room.pulled = 0; hiss(3000, 2400, 0.03, 0.4); return true; }
-                const [hx, hy] = hand(); if (Math.hypot(x - hx, y - hy) < 21 || x > 28 && x < 56 && y > -92 && y < -20) { held = y - hy; notch = 0; click(0.6, 0.8); return true; } if (Math.abs(x + 6) < 40 && y > -102 && y < 0) { thunk(0.4); return true; } return false;
-            },
-            move(x, y) {
-                if (grabY != null) { const d = Math.max(0, y - grabY); tug = 11 * (1 - Math.exp(-d / 18)); const n = Math.floor(d / 4); if (n > room.pulled) hiss(2600 + n * 200, 2000, 0.02, 0.35, 4); room.pulled = n; if (d > 20) tear(); return; }
-                if (held == null) return; a = clamp(Math.acos(clamp((ay - (y - held)) / 32, -1, 1)), REST, DOWN); if (y - held < ay - 30) a = Math.max(REST, Math.min(a, 0)); const n = Math.floor(clamp(a, 0, 2) / 0.22); if (n > notch) { click(0.5, 0.75 + n * 0.07); buzz(5); } notch = n; if (a > 1.75 && !pulled) { pulled = true; thunk(1); buzz(24); start(); }
-            },
-            up() { if (grabY != null) { if (room.pulled < 1) tear(); grabY = null; } if (held != null) { hiss(600, 2200, 0.14, 0.3); held = null; } }
-        };
     }
 };
 
@@ -205,11 +164,12 @@ function buyToy(i) { const t = H.TOYS[i]; if (!keep(b => H.buyToy(b, t.id))) ret
 function switchToy(i) { const t = H.TOYS[i], on = book.toy === t.id; keep(b => { b.toy = on ? '' : t.id; }); click(1, 0.75); buzz(14); tone(on ? 520 : 390, on ? 300 : 780, 0.12, 0.16, 'triangle', 0.03); if (!on) room.pop[i] = 0.6; chooseToy(i, true); layRoom(); }
 // Real buttons along the foot of each toy, for keys and screen readers.
 function layRoom() {
-    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), mine = hasToy(t.id); b.style.cssText = `left:${s.x - 40 * s.u}px;top:${s.y + 5 * s.u}px;width:${80 * s.u}px;height:${20 * s.u}px`; b.setAttribute('aria-label', t.name + (mine ? book.toy === t.id ? ', on' : ', off' : ', ' + t.cost + ' tickets')); b.addEventListener('click', () => { wake(); click(0.5); chooseToy(i); }); return b; }));
+    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), mine = hasToy(t.id); b.style.cssText = `left:${s.x - 40 * s.u}px;top:${s.y + 5 * s.u}px;width:${80 * s.u}px;height:${20 * s.u}px`; b.setAttribute('aria-label', t.name + (mine ? book.toy === t.id ? ', on' : ', off' : ', ' + t.cost + ' tickets')); b.addEventListener('click', () => { wake(); click(0.5); chooseToy(i); }); return b; }), stallButton());
 }
+function stallButton() { const s = toyAt(-1), b = document.createElement('button'); b.style.cssText = `left:${s.x - 36 * s.u}px;top:${s.y - 100 * s.u}px;width:${72 * s.u}px;height:${116 * s.u}px`; b.setAttribute('aria-label', 'Coin pusher, ' + book.tokens + (book.tokens === 1 ? ' token' : ' tokens')); b.addEventListener('click', () => { wake(); openPusher(); }); return b; }
 const roomLocal = (i, e) => { const s = toyAt(i); return [(e.clientX - s.x) / s.u, (e.clientY - s.y) / s.u]; };
 function roomDown(e) {
-    if (!room || room.held) return; let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), wide = Math.max(...BODY[t.id].map(b => Math.abs(b[0]) + b[2])) + 12, k = Math.abs(x) / wide - toyAt(i).row * 0.3; if (k < d && Math.abs(x) < wide && y < 30 && y > -UP) { d = k; best = i; } });
+    if (!room || room.held) return; if (atStall(e)) return openPusher(); let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), wide = Math.max(...BODY[t.id].map(b => Math.abs(b[0]) + b[2])) + 12, k = Math.abs(x) / wide - toyAt(i).row * 0.3; if (k < d && Math.abs(x) < wide && y < 30 && y > -UP) { d = k; best = i; } });
     if (best < 0) return pokeRoom(e.clientX, e.clientY); const at = roomLocal(best, e), it = covered(best) ? room.sheets[best] : room.toys[best]; chooseToy(best); if (it.down(...at)) room.held = { it, i: best, id: e.pointerId };
 }
 function roomMove(e) { const h = room && room.held; if (h && h.id === e.pointerId) h.it.move(...roomLocal(h.i, e)); }
@@ -288,6 +248,12 @@ function drawWindow(c, dt) {
 function drawWallClock(c, dt) {
     const d = new Date(), x = scene.clock[0] + 17, y = scene.clock[1] + 17, s = d.getSeconds(), m = d.getMinutes() + s / 60, hand = (a, l, w, t) => { c.strokeStyle = t; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); c.stroke(); }; room.tock = Math.max(0, (room.tock || 0) - dt); const j = Math.sin(now * 60) * room.tock * 0.12; hand((d.getHours() % 12 + m / 60) * Math.PI / 6 + j, 6, 2.2, '#2a1420'); hand(m * Math.PI / 30 - j, 9.5, 1.6, '#2a1420'); hand(s * Math.PI / 30, 10, 0.8, '#d8273a'); c.fillStyle = '#d8273a'; c.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
 }
+// The coin pusher, from across the room. A tap goes up to it.
+function drawStall(c) {
+    const s = toyAt(-1); room.nudge = Math.max(0, (room.nudge || 0) - 0.05); c.save(); c.translate(s.x, s.y); c.scale(s.u, s.u); under(c, 42); put2(c, roomArt.pmini, Math.sin(room.nudge * 20) * room.nudge * 2, -50);
+    if (book.tokens + book.caps) label(book.caps ? 'Capsule' : String(book.tokens), 0, 10, 13, 'gold', book.caps ? {} : { chip: 'chip' }); c.restore();
+}
+const atStall = e => { const s = toyAt(-1), x = (e.clientX - s.x) / s.u, y = (e.clientY - s.y) / s.u; return Math.abs(x) < 42 && y > -108 && y < 20; };
 function drawRoom(dt) {
     const step = Math.min(dt, 0.034), c = o2; if (!scene || scene.w !== W || scene.h !== HH) scene = paintRoom(); const u = scene.u, off = shake > 0.02 ? [rand(-1, 1) * shake * 4, rand(-1, 1) * shake * 4] : [0, 0];
     room.time = (room.time || 0) + step; let n = 0; while (room.time >= 1 / 120 && n++ < 5) { room.time -= 1 / 120; room.toys.forEach((t, i) => { if (!covered(i)) t.step(1 / 120); }); room.sheets.forEach((s, i) => { if (s) { s.step(1 / 120); if (s.done) room.sheets[i] = null; } }); }
@@ -300,11 +266,12 @@ function drawRoom(dt) {
         // A little lamp set into the wood in front of it shows whether it is on.
         box(c, -9, 6.5, 18, 6, 3, '#1a0a12'); box(c, -7.5, 8, 15, 3, 1.5, on ? '#7dffb0' : '#4a3440');
     });
-    flat(() => { c.drawImage(scene.far, 0, 0); drawWindow(c, dt); drawWallClock(c, dt); }); stood(0); flat(() => c.drawImage(scene.near, 0, 0)); stood(1);
+    flat(() => { c.drawImage(scene.far, 0, 0); drawWindow(c, dt); drawWallClock(c, dt); }); stood(0); flat(() => c.drawImage(scene.near, 0, 0)); stood(1); drawStall(c);
     // Lights out: everything goes blue and dim, and what has a bulb in it stays bright.
     room.dark += ((book.dark ? 1 : 0) - room.dark) * (1 - Math.exp(-dt * 26)); if (room.dark > 0.01) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = room.dark; c.fillStyle = '#2b2450'; c.fillRect(-20, -20, W + 40, HH + 40); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; flat(() => { const [x, y, w, h] = scene.glass; glow(x + w / 2, y + h / 2, 110, '#8fa8ff', 0.28 * room.dark); if (room.flash > 0.4) glow(x + w / 2, y + h / 2, 260, '#dfe8ff', room.flash * 0.6); }); }
     if (scene.neon) flat(() => glow(scene.neon[0] + 33, scene.neon[1] + 40, 74, '#ff4f9a', (Math.sin(now * 0.9) > 0.985 ? 0.12 : 0.36) + room.dark * 0.3));
-    each((t, i) => { if (covered(i)) return; if (t.id === 'LAMP') glow(0, -58, 170, '#ffb850', 0.34 * (1 - room.dark)); if (t.id === 'RADIO') glow(24, -51, 34, '#ffa030', 0.25 + room.dark * 0.45); if (t.id === 'SLOT') glow(-6, -72, 58, '#ff6a50', 0.12 + room.dark * 0.4); if (book.toy === t.id) glow(0, 9, 40, '#7dffb0', 0.4 + room.dark * 0.25); });
+    each((t, i) => { if (covered(i)) return; if (t.id === 'LAMP') glow(0, -58, 170, '#ffb850', 0.34 * (1 - room.dark)); if (t.id === 'RADIO') glow(24, -51, 34, '#ffa030', 0.25 + room.dark * 0.45); if (book.toy === t.id) glow(0, 9, 40, '#7dffb0', 0.4 + room.dark * 0.25); });
+    { const s = toyAt(-1); c.save(); c.translate(s.x, s.y); c.scale(s.u, s.u); glow(0, -96, 60, '#ffd060', 0.16 + Math.sin(now * 5) * 0.03 + room.dark * 0.4); c.restore(); }
     each((t, i) => { const s = room.sheets[i]; if (s && s.off) s.draw(c); });
     c.restore(); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
 }

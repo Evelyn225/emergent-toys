@@ -4,7 +4,7 @@
 // What a sheet lies on: rounded boxes, as middle x, top, half width, height, half depth, corner.
 const BODY = {
     BELL: [[0, -56, 28, 56, 20, 16]], LAMP: [[0, -101, 40, 28, 24, 10], [0, -76, 9, 76, 9, 4]], RADIO: [[0, -70, 47, 70, 18, 6]], CRADLE: [[0, -101, 46, 101, 20, 4]],
-    BOBBLE: [[0, -92, 21, 48, 19, 18], [0, -42, 23, 42, 15, 8]], SLOT: [[-6, -104, 38, 104, 20, 8], [44, -86, 7, 50, 7, 6]]
+    BOBBLE: [[0, -92, 21, 48, 19, 18], [0, -42, 23, 42, 15, 8]]
 };
 const LINEN = ['#4a4064', '#6f6489', '#9a8fae', '#c4bacd', '#e6dfe6', '#fbf7f2'], GRID = 9.5, YAW = 0.24, draped = {};
 function sheetOver(i) {
