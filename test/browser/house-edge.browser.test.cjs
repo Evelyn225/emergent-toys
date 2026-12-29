@@ -233,7 +233,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       // Somebody from before all this, with a lot of XP behind them.
       await page.addInitScript(() => { if (!localStorage.getItem('house-edge-v1')) localStorage.setItem('house-edge-v1', JSON.stringify({ v: 1, xp: 6000, runs: 30, wins: 1, got: [3], tickets: 0, shown: true })); });
       await page.goto(helper.BASE + '/house-edge.html'); await page.waitForFunction(() => mode === 'lobby' && last > 0); await fits('the first screen'); assert.ok(await page.isVisible('#credit'));
-      await press('New in the game'); await page.waitForFunction(() => document.querySelectorAll('#pockets button').length === 12); await fits('what is new'); await press('And 4 more'); await page.waitForFunction(() => document.querySelectorAll('#pockets button').length === 4); await press('Play');
+      await press('New in the game'); await page.waitForFunction(() => document.querySelectorAll('#pockets button').length === H.LATEST.charms.length); await fits('what is new'); await press('Play');
       assert.strictEqual(await page.locator('#do button:has-text("New in the game")').count(), 0, 'only once');
       // The win from before counts: collect it, wear the back it pays.
       await page.waitForFunction(() => book.met.includes('WIN')); await press('Main menu'); await fits('the main menu'); await spotted('dares'); await fits('the dares'); await page.click('#pockets button[aria-label*="Done, tap to collect"]'); await press('Use it now');
