@@ -17,7 +17,7 @@ function placeTex(name) {
     const at = name === 'rack' ? rackRows().map(r => Math.round(r.y) + '/' + Math.round(r.h)).join() : name === 'den' ? book.perks.length : '', key = [name, W, HH, at].join(); let t = spots9.get(key); if (t) return t;
     if (!(NEEDS[name] ? NEEDS[name]() : ['mats', 'bits']).map(shot).every(Boolean)) { t = spots9.get('blank'); if (!t) { const k = document.createElement('canvas'); k.width = k.height = 4; const c = k.getContext('2d'); c.fillStyle = '#2a170d'; c.fillRect(0, 0, 4, 4); spots9.set('blank', t = { tex: texture(k), fit: [1, 1] }); } return t; }       // still on its way
     for (const [k, v] of spots9) if (k.split(',')[0] === name) { gl.deleteTexture(v.tex); spots9.delete(k); }
-    const u = grid(), k = document.createElement('canvas'), w = k.width = Math.ceil(W / u), h = k.height = Math.ceil(HH / u), c = k.getContext('2d'); bits2.seed = 7; SPOT[name](c, w, h, u, W / 2 / u);
+    const u = grid(), k = document.createElement('canvas'), w = k.width = Math.ceil(W / u), h = k.height = Math.ceil(HH / u), c = k.getContext('2d'); bits2.seed = 7; SPOT[name](c, w, h, u, W / 2 / u); if (name === 'den') denPic = k;
     const tex = texture(k); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     t = { tex, fit: [W / u / w, HH / u / h] }; spots9.set(key, t); return t;
 }
@@ -156,7 +156,7 @@ function denSpots() {
 }
 const denCard = () => { const z = denPlan(); return Math.min((z.foot - z.table[0]) * z.u * (z.wide ? 1.45 : 1), z.wide ? 190 : 130); }, onTable = () => { const z = denPlan(); return (z.wide ? z.table[0] - (running() ? 14 : 0) : mix(z.table[0], z.foot, running() ? 0 : 0.3)) * z.u; };
 function nextTable() { tableAt = g.table % book.table + 1; newRun(); size(); lobby(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); clay(1, 0.8); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }
-function layDen() { denFoot = $('do').getBoundingClientRect().top || 1e9; const sign = $('say').getBoundingClientRect(), foot = Math.min(denPlan().foot * grid(), denFoot); $('pockets').replaceChildren(...denSpots().map(s => { const b = document.createElement('button'), w = Math.max(44, s.w), x = clamp(s.x + s.w / 2 - w / 2, 0, W - w), over = x < sign.right && x + w > sign.left, top = over ? Math.max(s.y, Math.min(sign.bottom + 2, s.y + s.h - 32)) : s.y; b.style.cssText = `left:${x}px;top:${top}px;width:${w}px;height:${Math.max(44, Math.min(foot, s.y + s.h + 12) - top)}px`; b.dataset.spot = s.id; b.setAttribute('aria-label', s.text); b.addEventListener('click', () => { wake(); knock(s.id); s.act(); }); return b; })); }
+function layDen() { denFoot = $('do').getBoundingClientRect().top || 1e9; const sign = $('say').getBoundingClientRect(), foot = Math.min(denPlan().foot * grid(), denFoot); $('pockets').replaceChildren(...denSpots().map(s => { const b = document.createElement('button'), w = Math.max(44, s.w), x = clamp(s.x + s.w / 2 - w / 2, 0, W - w), over = x < sign.right && x + w > sign.left, top = over ? Math.max(s.y, Math.min(sign.bottom + 2, s.y + s.h - 32)) : s.y; b.style.cssText = `left:${x}px;top:${top}px;width:${w}px;height:${Math.max(44, Math.min(foot, s.y + s.h + 12) - top)}px`; b.dataset.spot = s.id; b.setAttribute('aria-label', s.text); b.addEventListener('click', () => { wake(); knock(s.id); s.act(); }); return b; })); const main = [...$('pockets').children]; $('pockets').prepend(...propButtons(main.map(b => Object.assign(b.getBoundingClientRect(), { spot: b.dataset.spot })))); }
 // Each thing sounds like what it is.
 const knock = id => { buzz(10); if (id === 'room') { tone(150, 95, 0.09, 0.5); tone(720, 420, 0.22, 0.05, 'sawtooth', 0.05); } else if (id === 'dares') { hiss(2600, 1400, 0.05, 0.6, 2); hiss(3800, 2200, 0.05, 0.4, 2, 'bandpass', 0.05); } else if (id === 'tree') { tone(330, 250, 0.06, 0.4, 'square'); clay(1, 0.8); } else if (id === 'binder') { tone(130, 80, 0.08, 0.5); hiss(900, 2800, 0.14, 0.4); } else if (id === 'today') hiss(1400, 5200, 0.16, 0.7, 1.5); else clay(2, 0.9); };
 // What stands on the table: your best cards if there is a run waiting, and a pack if there is not.
@@ -166,11 +166,12 @@ function denCards(put) {
     put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(g.start).pack] ?? PACK, finish: 1 }); const d = denSpots().find(s => s.id === 'deck'); if (d) put(d.x + d.w / 2, d.y + d.h / 2, 10, { q: qm(qz(0.07), qy(0.25 + sway * 0.4)), h: d.h * 0.92, cell: deckCell(book.deck) });
 }
 function denOver() {
-    o2.globalAlpha = 1; const low = HH < 480; for (const s of denSpots()) {
+    o2.globalAlpha = 1; drawProps(); const low = HH < 480; for (const s of denSpots()) {
         const near = hover[0] > s.x && hover[0] < s.x + s.w && hover[1] > s.y && hover[1] < s.y + s.h, x = s.x + s.w / 2, big = low ? 15 : W < 700 ? 16 : 21, y = s.id === 'room' ? s.y + s.h * 0.5 : s.y + s.h + (s.id === 'binder' ? 4 : s.id === 'today' ? big * 0.55 : 1);
         if (s.id === 'level') { const w = s.w * 0.92, h = s.h * 0.62, t = s.y + s.h * 0.3; plank(o2, x - w / 2, t, w, h, 'red', 2); o2.textAlign = 'center'; o2.fillStyle = '#fff3d6'; o2.font = Math.round(h * 0.8) + 'px HouseBig, Georgia'; o2.fillText(g.table, x, t + h * 0.68); }
         if (near) { o2.globalAlpha = 0.16; o2.fillStyle = '#ffe0a0'; o2.fillRect(s.x, s.y, s.w, s.h); o2.globalAlpha = 1; } const lift = near ? 2 : s.hot && !calm.matches ? Math.max(0, Math.sin(now * 4)) * 2 : 0; o2.font = big + 'px House, Georgia'; const half = o2.measureText(s.text).width / 2 + 10; label(s.text, clamp(x, half + 3, W - half - 3), y - lift, big, s.hot ? 'gold' : 'paper');
     }
+    propWords();
 }
 
 // ---------- who runs the store

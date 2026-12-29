@@ -1,5 +1,5 @@
 // House Edge: the music. Soft pads that sit under the clicks. One tune plays all the way through; the game only changes how bright it
-// is. Which tune is up to the radio in the back room. One player for all of them, because a phone only lets a player start by itself
+// is. Which tune is up to the jukebox, and how loud to the radio. One player for all of them, because a phone only lets a player start by itself
 // once a tap has started it.
 // Tracks by Kevin MacLeod, CC BY 4.0. The credit has to stay: audio/house-edge/CREDITS.txt, and the line on the first screen.
 const STATIONS = [['soaring', 'Soaring'], ['space', 'Space 1990'], ['infinite', 'Infinite Perspective']], LOUDEST = 0.5;
@@ -21,7 +21,7 @@ function setTune(n) { if (tune >= 0) left[tune] = player.currentTime; tune = n; 
 const bright = () => mode === 'finale' ? 9000 : mode === 'fight' ? H.bossOf(g.wave, g.tour) ? 650 : 3200 : mode === 'room' || mode === 'pusher' ? 5000 : 1300;
 function moveMusic(dt) {
     if (!player) return; const same = station === tune, off = quiet || muted, k = 1 - Math.exp(-dt * 1.6);
-    loud = clamp(loud + (same && !off ? dt / 1.8 : -dt / (offAir ? 0.12 : 0.6)), 0, 1); tuneGain.gain.value = loud * loud * LOUDEST * (1 - offAir) ** 2; fuzz.gain.value = off ? 0 : offAir * 0.05;
+    loud = clamp(loud + (same && !off ? dt / 1.8 : -dt / (offAir ? 0.12 : 0.6)), 0, 1); tuneGain.gain.value = loud * loud * LOUDEST * (dials.music / 0.7) ** 2 * (1 - offAir) ** 2; fuzz.gain.value = off ? 0 : offAir * 0.05;
     tuneTone.frequency.value += (bright() - tuneTone.frequency.value) * k;
     if (loud) return; if (off) { if (!player.paused) player.pause(); } else if (!same) setTune(station);
 }

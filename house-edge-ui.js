@@ -24,9 +24,7 @@ const TINY = {
     chip: ['..kkkkk..', '.kawwwak.', 'kaaaaaaak', 'kwaawaawk', 'kwawwwawk', 'kwaawaawk', 'kaaaaaaak', '.kawwwak.', '..kkkkk..'],
     dull: ['..kkkkk..', '.kefffek.', 'keeeeeeek', 'kfeefeefk', 'kfefffefk', 'kfeefeefk', 'keeeeeeek', '.kefffek.', '..kkkkk..'],
     ticket: ['...........', 'kkkkkkkkkkk', 'kyyyyyykyyk', 'kkyyyyyyykk', '.kyyyyykyk.', 'kkyyyyyyykk', 'kyyyyyykyyk', 'kkkkkkkkkkk', '...........'],
-    both: ['...wwwwww', '...wwwwww', '...w....w', '...w....w', '...w....w', '.www..www', 'wwww.wwww', 'wwww.wwww', '.ww...ww.'],
-    plain: ['...w.....', '..ww...w.', 'wwww.w..w', 'wwww..w.w', 'wwww..w.w', 'wwww..w.w', 'wwww.w..w', '..ww...w.', '...w.....'],
-    none: ['...w.....', '..ww.....', 'wwww.r..r', 'wwww.r..r', 'wwww..rr.', 'wwww..rr.', 'wwww.r..r', '..ww.r..r', '...w.....'],
+    gear: ['...www...', '.w.www.w.', '.wwwwwww.', 'www...www', 'www...www', 'www...www', '.wwwwwww.', '.w.www.w.', '...www...'],
     stop: ['.........', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.........'],
     up: ['....k....', '...kyk...', '..kyyyk..', '.kyyyyyk.', 'kyyyyyyyk', 'kkkyyykkk', '..kyyyk..', '..kyyyk..', '..kkkkk..']
 }, TINT2 = { k: INK, a: '#ee3e4e', b: '#ffc2b8', c: '#a81c38', w: '#fff3d6', d: '#b8243a', e: '#57504a', f: '#948a80', y: '#ffce54', r: '#ff6a5e' }, tinies = {};

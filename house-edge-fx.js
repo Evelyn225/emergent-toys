@@ -3,7 +3,11 @@
 // ---------- sound: everything is made here, there are no files
 let ac = null, out = null, noise = null, muted = false;
 try { muted = localStorage.getItem('house-edge-mute') === '1'; } catch (e) {}
-function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); const lim = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = muted ? 0 : 0.55; out.connect(lim).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+// Set in the panel, or on the radio.
+const dials = { music: 0.7, sound: 1, buzz: true, shake: true };
+try { const d = JSON.parse(localStorage.getItem('house-edge-dials')) || {}; for (const k of ['music', 'sound']) if (typeof d[k] === 'number' && d[k] >= 0 && d[k] <= 1) dials[k] = d[k]; for (const k of ['buzz', 'shake']) if (typeof d[k] === 'boolean') dials[k] = d[k]; } catch (e) {}
+const loudness = () => muted ? 0 : 0.55 * dials.sound ** 2;
+function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); const lim = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = loudness(); out.connect(lim).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
 const heard = {};
 function env(v, t, len) { const n = ac.createGain(); n.gain.setValueAtTime(v, t); n.gain.exponentialRampToValueAtTime(0.0008, t + len); n.connect(out); return n; }
 function tone(f, to, len, v, type = 'sine', wait = 0) { if (!ac || muted) return; const t = ac.currentTime + wait, o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); o.connect(env(v, t, len)); o.start(t); o.stop(t + len); }
@@ -14,7 +18,7 @@ const often = (k, gap) => { if (now - (heard[k] ?? -9) < gap) return false; hear
 const FREEZE = 0.13, freeze = (n, long) => { slow = Math.max(slow, long ? n : Math.min(n, FREEZE - tired)); };
 // Clay chips: a click with some weight under it, and another as they settle.
 function clay(n = 1, v = 1, wait = 0) { for (let i = 0; i < n; i++) { const t = wait + i * 0.042 + (i ? rand(0, 0.012) : 0), k = rand(0.92, 1.08); hiss(2100 * k, 1200, 0.018, 0.85 * v, 3.5, 'bandpass', t); hiss(820 * k, 520, 0.035, 0.7 * v, 5, 'bandpass', t); tone(330 * k, 190, 0.045, 0.3 * v, 'sine', t); v *= 0.72; } }
-const buzz = n => { try { if (!muted) navigator.vibrate?.(n); } catch (e) {} };
+const buzz = n => { try { if (!muted && dials.buzz) navigator.vibrate?.(n); } catch (e) {} };
 
 // ---------- effects on the second canvas
 let bits = [], rings = [], bolts = [], nums = [], cuts = [];
