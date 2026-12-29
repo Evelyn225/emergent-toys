@@ -1,0 +1,33 @@
+name: Dream Slope trick fixes (scratch)
+on:
+  push:
+    branches: [dream-slope-trick-fixes-shots]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { group: [before, after, levels, looks, phone] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: old }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: timeout 900 node tools/zz-fixes.cjs ${{ matrix.group }} 2>&1 | tee out-${{ matrix.group }}.txt
+      - if: always()
+        run: mkdir -p out && cp out-*.txt out/
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "fixes-${{ matrix.group }}", path: out }
+  collect:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: zz-out, merge-multiple: true }
+      - run: git config user.name bot && git config user.email bot@localhost && git add -f zz-out && git commit -qm pictures && git push origin HEAD:dream-slope-trick-fixes-shots
