@@ -6,7 +6,7 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { tag: [before, after], view: [wide, phone, ultra] } }
+    strategy: { fail-fast: false, matrix: { tag: [before, after], view: [wide, phone] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
