@@ -278,6 +278,21 @@ test('a rider stays in one piece whatever they do', async () => {
     assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
 });
 
+test('a rider lies flat to the hill, whichever way round the board is, and leans into a turn', async () => {
+  const { stance, lie } = await load('rider.js'), { height, centre, heading, grade } = await load('path.js'), THREE = await load('three.module.min.js'), q = new THREE.Quaternion(), D = Math.PI / 180, at = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q);
+  // on a plain slope: flat, gentle, steep, and uphill. Along the board and across it, both lie in the snow
+  for (const down of [0, 8, 14, 35, -12]) for (const dir of [0, .7, -1.2]) for (const turn of [0, .4, 1.32, Math.PI, -Math.PI, Math.PI + .3]) {
+    stance(q, { dir, tilt: -down * D, turn }); const snow = v => -Math.tan(down * D) * (Math.sin(dir) * v.x - Math.cos(dir) * v.z), name = `${down} down, going ${dir}, board round ${turn.toFixed(1)}`;
+    for (const v of [at(0, 0, -.7), at(0, 0, .7), at(.15, 0, 0)]) assert.ok(Math.abs(v.y - snow(v)) < 1e-9, name); const up = at(0, 1, 0); assert.ok(Math.abs(Math.asin(up.x * Math.sin(dir) - up.z * Math.cos(dir)) - down * D) < 1e-9, `${name}: leaning back`);
+  }
+  // on the real mountain, straight down it, forwards and backwards: both ends of the board are on the snow
+  for (const turn of [0, Math.PI]) { let far = 0, n = 0; for (let t = 200; t < 6000; t += 7) { const x = centre(t), dir = heading(t), y = height(x, t); stance(q, { dir, tilt: lie(x, t, dir), turn }); const ends = [-.7, .7].map(z => at(0, 0, z)); far += Math.abs(ends.reduce((a, v) => a + (y + v.y - height(x + v.x, t - v.z)) * Math.sign(v.z), 0)) / 2; n++; } assert.ok(far / n < .02, `${(far / n * 100).toFixed(1)} cm off the snow`); }
+  // steering right tips you to the right, forwards or backwards
+  for (const turn of [0, Math.PI]) { stance(q, { dir: 0, tilt: -14 * D, turn, edge: -.4 * Math.cos(turn) }); assert.ok(at(0, 1, 0).x > .3); }
+  // high up you lie the way you are flying, and are flat to the snow again by the time you are down
+  assert.equal(lie(centre(900), 900, 0), grade(centre(900), 900, 0)); assert.ok(lie(centre(900), 900, 0, 1, 6, 20) > 0); assert.ok(lie(centre(900), 900, 0, 1, -9, 20) < -.15);
+});
+
 test('the great mossy building stands clear of the streets, the hill, the water park and the rooms without a roof', async () => {
   const { Crescents, SHAPE, crescent } = await load('crescent.js'), { Park } = await load('park.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), P = await load('path.js'), M = new THREE.Material(), L = new Lattice(M), park = new Park(new THREE.Group(), L), C = new Crescents(new THREE.Group(), park, M);
   const g = crescent(1); for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k);
