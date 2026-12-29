@@ -28,7 +28,7 @@ export function half(o = {}) {
     let z = lerp(hz_, lz, k); { const rise_ = smooth(CROTCH - .045, CROTCH + .015, y), m = Math.min(a, Math.abs(a - .5)); if (!inner && rise_ > 0) z *= lerp(1, Math.sin(smooth(0, .13, m) * PI / 2), rise_); } /* down to the crotch the halves meet at the seam */ if (inner || z < .03) z = Math.max(z, .006 * smooth(CROTCH, CROTCH - .06, y)); if (inner && y > CROTCH) z = 0; else if (inner) z *= smooth(CROTCH, CROTCH - .05, y);
     return V(lerp(hx, lx, k), y + (t > .955 ? over * Math.max(0, c * r) * (t - .955) / .045 : 0), z);
   };
-  const L = LEG + (side > 0 ? 2 : 0), own = p => { const z = Math.abs(p.z), u = p.y - HIP[1] - .34 * p.x; return smooth(.045, -.135, u) * (o.hold ? smooth(rise - .025, rise - .085, p.y) : 1) * Math.max(smooth(0, .070, z), smooth(CROTCH + .005, CROTCH - .085, p.y)); }, w = .080;
+  const L = LEG + (side > 0 ? 2 : 0), own = p => { const z = Math.abs(p.z), u = p.y - HIP[1] - .34 * p.x; return smooth(.045, -.135, u) * (o.hold ? smooth(rise - .025, rise - .085, p.y) : 1) * Math.max(smooth(0, .070, z), smooth(CROTCH + .005, CROTCH - .085, p.y), (o.hold ? .55 : 0) * smooth(-.07, CROTCH + .01, p.y) * smooth(-.01, .05, p.x)); }, w = .080;
   const bone = p => p.y > K + .16 ? [0, L, own(p)] : [L, L + 1, smooth(K + w, K - w, p.y + .10 * (p.x) * gauss(p.y - K, .08))];
   return { at, bone, side, K, F, rise };
 }

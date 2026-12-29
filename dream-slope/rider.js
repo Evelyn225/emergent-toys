@@ -147,7 +147,7 @@ export class Rider {
     // chest: folded forward with the knees, but standing back up against the lean, and turned to face where it is going
     a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(s.yaw) + s.turn * .10 + grab * bow, s.yaw * .46 * (1 - square * grab) - s.turn * .35, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
     // head: level, eyes on the way ahead
-    b.set(.006, .432, 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10, s.yaw * .94, -.10 - .10 * cr - grab * .25 + air * .02, 'YXZ')); B[HEAD].compose(b, Q, ONE);
+    b.set(.006, .432 - (this.outfit.frame?.neck || 0), 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10, s.yaw * .94, -.10 - .10 * cr - grab * .25 + air * .02, 'YXZ')); B[HEAD].compose(b, Q, ONE);
     // legs: strapped down at one end
     for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr)); fold(b, a, SH, TH, k_, V2); limb(B, i, a, V2, b, k_); }
     // hands: they want to be somewhere, and get there late
