@@ -500,8 +500,8 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 20 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
@@ -514,7 +514,7 @@ flat varying vec2 vShow;
 uniform float uTurn; // a wheel, turning about its middle
 #endif
 #ifdef JOINTS
-attribute vec4 skin; uniform mat4 uB[20]; varying float vOwn;
+attribute vec4 skin; uniform mat4 uB[26]; varying float vOwn;
 #ifdef HANDS
 attribute vec4 sewn; varying vec4 vSewn;
 #endif
@@ -567,7 +567,7 @@ varying vec4 vC; varying vec3 vP, vN, vO, vR; varying vec2 vUv; uniform float uC
 #ifdef JOINTS
 varying float vOwn;
 #ifdef HANDS
-varying vec4 vSewn;
+varying vec4 vSewn; uniform vec3 uLea;
 #endif
 #endif
 #ifdef WEAR
@@ -624,8 +624,14 @@ void main() {
     float m = a.b * .34 + b.g * .34 + drip * .16 + .30 * up + (e.b - .5) * .14 * near + (vWear - 1.) * .6, grown = smoothstep(.56, .66, m) * smoothstep(-.35, .15, G.y); alb = mix(alb, mix(vec3(.026, .046, .014), vec3(.130, .185, .046), e.g * e.g * 1.7) * (.8 + .5 * a.g), grown * .94);
     vec3 r = vec3(e.r, e.g, e.b) - .5; N = unit(N + r * (.55 * rust + .9 * grown + .12 * vWear) * near, N); gl = mix(gl, .05, max(max(rust, grown), vWear * .55)); ao = mix(1., .72 + .5 * b.r, vWear) * (1. - .25 * lip); }
 #endif
+#ifdef SHEET
+  float leaf = 0.; { vec4 m = texture(uMap, vUv); if (vUv.x > .001 && vUv.x < 1.5) { alb = m.rgb; leaf = (1. - m.a) * 2.; } } // your board's picture. Where it is see-through it is foil
+#endif
 #ifdef WEAR
-  float worn = step(1.5, vUv.x), high = 0.; { vec4 m = texture(uWear, vUv - vec2(2., 0.)); if (worn > .5) { alb *= m.rgb; high = m.a; } } // what you have on: the picture of the cloth, and how high it stands (see clothes.js)
+  float worn = step(1.5, vUv.x) * step(vUv.x, 3.5), high = 0.; { vec4 m = texture(uWear, vUv - vec2(2., 0.)); if (worn > .5) { alb *= m.rgb; high = m.a; } } // what you have on: the picture of the cloth, and how high it stands (see clothes.js)
+  if (vUv.x > 3.5) { // fur, a layer at a time: every hair is a dot, and the further out the layer the fewer and the thinner the dots
+    float k = clamp((vC.a - .98) / .018, 0., 1.); vec2 e = (vUv - vec2(4., 0.)) / .0042 + texture(uNoise, vUv * 9.).rg * (1. + 3. * k); vec2 id = floor(e), f = fract(e) - .5; vec4 a = texture(uNoise, (id + .5) / 256.), tuft = texture(uNoise, vUv * 3.1); float px = length(fwidth(vUv)) / .0042, long_ = .35 + .45 * a.a + .55 * (tuft.g - .3), hair = smoothstep(.62, .30, length(f + (a.rg - .5) * .5) + .42 * k);
+    float cover = mix(hair, clamp(1.25 - k * 1.15, 0., 1.), smoothstep(.5, 1.6, px)) * step(k, long_ + .12); if (cover < .20 + .6 * smoothstep(.5, 1.6, px) * ${DITHER}) discard; alb *= .86 + .28 * a.a; }
 #endif
 #ifdef CRAG
   float bedN;
@@ -649,14 +655,15 @@ void main() {
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(JOINTS) && !defined(HANDS)
   { // shell cloth: soft hollows with creases running between them, and the grid of the weave when you are close enough to see one
-    float cloth = step(.72, vC.a), near = 1. - smoothstep(7., 22., dist), px = length(fwidth(vO)), fine = 1. - smoothstep(.0007, .0022, px); vec4 w = texture(uNoise, vO.zy * vec2(.9, .55) + vO.x * .7), q = texture(uNoise, vO.zy * vec2(2.3, 1.5) + vO.x * 1.9 + w.rg * .25);
+    float cloth = step(.72, vC.a) * step(vC.a, .97), fur = step(.97, vC.a) * step(vC.a, 1.), near = 1. - smoothstep(7., 22., dist), px = length(fwidth(vO)), fine = 1. - smoothstep(.0007, .0022, px); vec4 w = texture(uNoise, vO.zy * vec2(.9, .55) + vO.x * .7), q = texture(uNoise, vO.zy * vec2(2.3, 1.5) + vO.x * 1.9 + w.rg * .25);
     float a = 1. - abs(w.g * 2. - 1.), b = 1. - abs(q.r * 2. - 1.), crease = a * a * .0024 + b * b * .0007 * fine, grid = max(smoothstep(.84, 1., abs(fract(vO.y * 110.) - .5) * 2.), smoothstep(.84, 1., abs(fract(vO.z * 110. + vO.x * 60.) - .5) * 2.)) * fine, h = (crease + grid * .00012) * cloth * near;
 #ifdef WEAR
-    if (worn > .5) { grid *= .35; h = grid * .00012 * cloth * near + high * .0055; w.r = mix(.5, w.r, .5); b = .6; } // its own folds are drawn on it
+    if (worn > .5) { grid *= .35; h = grid * .00012 * cloth * near + high * .0055; w.r = mix(.5, w.r, .5); b = .6; } else if (vUv.x > 3.5) { cloth = 0.; h = 0.; } // its own folds are drawn on it
 #endif
    
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.2, G);
-    alb *= 1. + ((w.r - .5) * .16 + (b - .6) * .10 - grid * .10) * cloth; alb += vC.rgb * .55 * pow(1. - facing(N, V), 3.) * cloth; }
+    alb *= 1. + ((w.r - .5) * .16 + (b - .6) * .10 - grid * .10) * cloth; alb += (worn > .5 ? alb : vC.rgb) * .55 * pow(1. - facing(N, V), 3.) * cloth;
+    if (fur > .5 && vUv.x < 3.5) { vec4 f = texture(uNoise, vO.zy * 7. + vO.x * 5.), e = texture(uNoise, vO.yx * 13. + vO.z * 9.); N = unit(G + (vec3(f.r, f.g, e.r) - .5) * 1.1 * near, G); alb *= .84 + .32 * f.b * near + .08; alb += vC.rgb * .45 * pow(1. - facing(G, V), 2.); } } // fur: every tuft its own way, and bright along the edge
 #elif defined(JOINTS)
   { // the glove, cut out and sewn: leather for the palm and over the fingertips, softshell on the back, a stitched seam where they meet
     vec4 q = texture(uNoise, vO.xz * 9. + vO.y * 7.), w = texture(uNoise, vO.xz * 1.7 + vO.y * 1.9); float px = length(fwidth(vO)), fine = 1. - smoothstep(.0006, .0016, px), glove = step(.75, vSewn.w), up = vSewn.x, tip = vSewn.z - .0165;
@@ -664,7 +671,7 @@ void main() {
     float dash = smoothstep(.16, .30, abs(fract(run * 300.) - .5)) , sew = exp(-st * st / .00000022) * dash * glove * fine;
     float j = abs(vSewn.y - floor(vSewn.y + .5)) * .026, on = step(.5, vSewn.y) * step(vSewn.y, 2.5) * glove, fold = on * exp(-j * j / .000022);
     float h = -seam * .0011 + sew * .00035 + fold * (lea > .5 ? -.00025 * exp(-j * j / .000004) : .00010 * cos(j * 1400.)) + (lea > .5 ? .00022 * q.b + .0003 * w.r : (.00010 * sin(vO.x * 4200. + vO.y * 2500.) * sin(vO.z * 4200.) + .00012 * q.g) * (1. - smoothstep(.0002, .0006, px))) * glove + .0004 * w.g;
-    alb = mix(alb, vec3(.128, .086, .138), lea); alb *= 1. - .55 * seam - .08 * fold * (.5 + .5 * -cos(j * 2100.)) * (1. - lea); alb *= mix(.92 + .16 * q.g, .80 + .55 * smoothstep(.35, .75, q.b), lea); alb += (1. - lea) * glove * .035 * pow(1. - facing(N, V), 3.); alb = mix(alb, vec3(.62, .50, .33), sew * .85);
+    alb = mix(alb, uLea, lea); alb *= 1. - .55 * seam - .08 * fold * (.5 + .5 * -cos(j * 2100.)) * (1. - lea); alb *= mix(.92 + .16 * q.g, .80 + .55 * smoothstep(.35, .75, q.b), lea); alb += (1. - lea) * glove * .035 * pow(1. - facing(N, V), 3.); alb = mix(alb, vec3(.62, .50, .33), sew * .85);
     vec3 sx = dFdx(vR), sy = dFdy(vR), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.1, G); gl = .02 + .05 * lea; }
 #elif defined(HANDS)
   vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth
@@ -688,6 +695,14 @@ void main() {
     float band = vUv.x * .9 + vUv.y * 1.3 + k.x * 2.2 - k.y * 1.6; rain = hue(band + n.r * .22); shine = (uSkin < -.5 ? .10 : uSkin > 3.5 ? .10 + .10 * inArt : uSkin > .5 ? inArt * (.06 + .03 * uSkin) + .02 : .02) * (.6 + .4 * sin(band * 9.) + star * .5); }
 #endif
   vec3 c = lit(alb, N, V, vP, ao, gl, sh);
+#ifdef SHEET
+  if (leaf > .01) { // the colours go by where you see it from, so they run along it as you turn
+    vec4 n = texture(uNoise, vUv * vec2(1.5, 9.)); float band = dot(V, vec3(1.7, .8, 1.1)) + vUv.y * 2.6 + vUv.x * .35 + n.r * .30; vec3 R = reflect(-V, unit(N + (vec3(n.g, n.b, n.r) - .5) * .22, N)), sheen = mix(vec3(1.), hue(band), .80), e = skyTex(R); float g = fract(texture(uNoise, vUv * vec2(9., 54.)).a * 7.3 + dot(V, vec3(5., 3., 4.)));
+    c = mix(c, c * mix(vec3(.50), sheen, .45) + (e * .50 + uSunCol * sh * .08) * sheen * mix(alb, vec3(1.), .30), leaf); c += (uSunCol * sh + uSkyCol) * sheen * smoothstep(.94, 1., g) * leaf * .55; }
+#ifdef JOINTS
+  if (vC.a < 0.) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.30, 1., smoothstep(.02, .42, abs(R.y + .06))); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * alb * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), mix(90., 24., -vC.a * 2.)) * .9; } // metal, or cloth that would like to be
+#endif
+#endif
 #ifdef FOIL
   { vec3 R = reflect(-V, N); float f = .03 + .3 * pow(1. - facing(N, V), 5.); c += rain * shine * (uSkyCol + uSunCol * sh * .6) * ao + skyTex(R) * f * ao + uSunCol * sh * pow(max(dot(R, uSun), 0.), 60.) * .16; }
 #endif
@@ -827,5 +842,5 @@ export const contactMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U
   fragmentShader: `precision highp float; uniform vec3 uSkyCol, uSnowCol; uniform float uDark; varying vec2 q; void main() { vec2 e = vec2(q.x * .31, q.y * 1.); float d = length(vec2(max(abs(e.x) - .09, 0.), max(abs(e.y) - .70, 0.))); gl_FragColor = vec4(uSnowCol * uSkyCol * .34, uDark * .62 * pow(clamp(1. - d / .20, 0., 1.), 1.6)); }` });
 
 // the same, for things with joints
-export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[20]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
+export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[26]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
 export const depthMaterial = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `${VIN} void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * IM * vec4(position, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
