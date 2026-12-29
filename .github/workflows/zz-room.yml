@@ -5,8 +5,8 @@ on:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { part: [before, after], half: [0, 1, 2] } }
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [before, after], half: [0, 1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
