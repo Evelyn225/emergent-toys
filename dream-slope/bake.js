@@ -6,8 +6,8 @@ import { fullscreen } from './sky.js';
 
 const N = 256;
 // Yields how far along it is, so the page can breathe between pictures.
-export function* bakeTowns(renderer, geo, SS = 4) {
-  const mat = cityMaterial(true), scene = new THREE.Scene(), mesh = new THREE.Mesh(undefined, mat), cam = new THREE.OrthographicCamera(-40, 40, 40, -40, 0, 170), big = new THREE.WebGLRenderTarget(N * SS, N * SS, { generateMipmaps: false }); mesh.frustumCulled = false; scene.add(mesh); cam.matrixAutoUpdate = false;
+export function* bakeTowns(renderer, geo, SS = 4, mat = cityMaterial(true)) {
+  const scene = new THREE.Scene(), mesh = new THREE.Mesh(undefined, mat), cam = new THREE.OrthographicCamera(-40, 40, 40, -40, 0, 170), big = new THREE.WebGLRenderTarget(N * SS, N * SS, { generateMipmaps: false }); mesh.frustumCulled = false; scene.add(mesh); cam.matrixAutoUpdate = false;
   const out = [0, 1].map(() => { const t = new THREE.WebGLArrayRenderTarget(N, N, 6 * VARIANTS * 4, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); t.texture.anisotropy = 8; return t; });
   const shrink = new THREE.ShaderMaterial({ uniforms: { t: { value: big.texture } }, depthTest: false, depthWrite: false, vertexShader: `varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }`, fragmentShader: `uniform sampler2D t; varying vec2 q; void main() { vec4 s = vec4(0.); for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) s += texture2D(t, q + (vec2(i, j) - 1.5) / ${N * SS}.); gl_FragColor = s / 16.; }` });
   const night = U.uNight.value, a = [U.uPicA.value, U.uPicB.value]; U.uPicA.value = U.uPicB.value = null; const all = 6 * VARIANTS * 4 * 2; let left = all;
