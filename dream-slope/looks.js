@@ -109,7 +109,7 @@ const FLARE = { rise: -.022, hold: 1, foot: -TH - SH - .022, thigh: .094, knee: 
 const BLONDE = '#f8d0a0';
 export const bubblegum = {
   frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.140, .345, 0], hang: [-.118, -.052, -.030], goes: { board: 'sweetheart', charm: 'heart' },
-  mitt: { glove: lin(HOT), cuff: lin('#fbeef0'), strap: lin(BROWN), tab: lin(CREAM), palm: lin(BROWN) },
+  mitt: { glove: lin(HOT), cuff: lin('#fbeef0'), strap: lin(PINK), tab: lin(CREAM), palm: lin('#c93a7c') },
   charms: [.66, 1.0], kit: { glove: [lin('#fbe3ec'), .85], glove2: [lin('#f4d0de'), .82], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
   sew(P) {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
