@@ -1,0 +1,12 @@
+levels view {"spin, off":["0 deg","0 fov"],"flip, off":["0.1 deg","0 fov"],"both, off":["0 deg","0 fov"],"spin, light":["0 deg","0 fov"],"flip, light":["0 deg","0 fov"],"both, light":["0 deg","0 fov"]}
+off [ 0, 5.339466133387575, 0 ]
+light [ 0.41101806121666806, 5.339466133387575, 0 ]
+strong [ 0.8874194558060852, 5.339466133387575, 0 ]
+riding 0.006020479915729476
+a picture takes {"none":"2507.5 ms","full":"2503.5 ms"}
+fresh: light
+right arrow: strong
+enter: off
+left arrow: strong
+next visit: strong
+on screen: frontflip 0良good / 1370

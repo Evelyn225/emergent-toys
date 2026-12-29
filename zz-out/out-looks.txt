@@ -1,0 +1,1 @@
+looks view {"spin, off":["0 deg","0 fov"],"flip, off":["0.1 deg","0 fov"],"both, off":["0.1 deg","0 fov"],"spin, light":["0 deg","0 fov"],"flip, light":["0 deg","0 fov"],"both, light":["0 deg","0 fov"]}

@@ -1,0 +1,1 @@
+before view {"spin, as it was":["12.5 deg","0 fov"],"flip, as it was":["0.1 deg","0 fov"],"both, as it was":["12.5 deg","0 fov"]}
