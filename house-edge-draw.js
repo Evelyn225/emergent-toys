@@ -112,7 +112,7 @@ const CW = 400, CH = 556, FINE = 0.75, ICON = {      // the size a card is paint
     1: (c) => { c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 48 : i % 4 ? 82 : 112; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 26, 0, 7); c.fill(); },
     11: (c) => { c.lineWidth = 17; c.lineCap = 'round'; for (const [y, l, r, k] of [[-34, -104, 38, -1], [6, -84, 74, -1], [46, -104, 10, 1]]) { c.beginPath(); c.moveTo(l, y); c.lineTo(r, y); c.arc(r, y + k * 28, 28, -k * Math.PI / 2, k * Math.PI * 0.8, k < 0); c.stroke(); } }
 };
-let artSheet = null, dim = 0, myBack = BACK;      // the back your cards have
+let dim = 0, myBack = BACK;      // the back your cards have
 // Every table has a cloth of its own: the cloth, the print on it, the wood, and a pattern worked into it.
 const CLOTH = [
     [[0.035, 0.30, 0.225], [0.93, 0.72, 0.32], [0.42, 0.18, 0.09], ''], [[0.045, 0.17, 0.38], [0.80, 0.88, 0.98], [0.30, 0.20, 0.16], 'diamond'], [[0.36, 0.045, 0.10], [0.98, 0.76, 0.38], [0.26, 0.11, 0.05], 'scale'], [[0.20, 0.075, 0.36], [1.0, 0.62, 0.86], [0.22, 0.10, 0.20], 'star'],
@@ -143,7 +143,7 @@ function build() {
     buildFoil(); cardVao = gl.createVertexArray(); gl.bindVertexArray(cardVao); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW); let a = prog.card.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     flatVao = gl.createVertexArray(); gl.bindVertexArray(flatVao); a = prog.flat.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     flatBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); ['box', 'tone'].forEach((k, i) => { a = prog.flat.a(k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(a, 1); });
-    gl.bindVertexArray(null); artTex = texture(drawArt()); maskTex = texture(maskSheet); feltTex = texture(drawFelt());
+    gl.bindVertexArray(null); drawArt(); artTex = blankSheet(CW * FINE * COLS, CH * FINE * ROWS); maskTex = blankSheet(PW * COLS, PH * ROWS); feltTex = texture(drawFelt());
 }
 function flats(list, table) { const P = prog.flat; gl.useProgram(P.p); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform1f(P.u.table, table); gl.uniform1f(P.u.wide, g.wide); if (table) { const k = clothOf(); if (k !== laid) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); } gl.uniform3fv(P.u.cloth, k[0]); gl.uniform3fv(P.u.print, k[1]); gl.uniform3fv(P.u.wood, k[2]); mood += ((mode === 'fight' && g.fighting && H.bossOf(g.wave, g.tour) ? 1 : 0) - mood) * 0.02; gl.uniform1f(P.u.mood, mood); gl.uniform1f(P.u.time, now); } gl.bindTexture(gl.TEXTURE_2D, feltTex); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / 8); }
 const D = 900;
@@ -152,6 +152,7 @@ function drawCard(c) {       // ui cards are in pixels from the middle of the sc
     gl.uniform1f(u.cell, c.cell); gl.uniform1f(u.back, c.back ?? (c.cell >= HEART && c.cell < DECK_CELL ? c.cell : myBack)); gl.uniform1f(u.sign, c.cell < H.KINDS.length && c.h < 190 && c.ui ? 1 : 0); gl.uniform1f(u.finish, c.finish || 0); gl.uniform1f(u.glow, c.glow || 0); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 function cards(list, ui) {
+    if (wet.size) for (const c of list) { ink(c.cell); ink(c.back ?? myBack); if (c.cell < H.KINDS.length) ink(SIGN_AT + Math.floor(c.cell / 6)); }
     const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1i(P.u.mask, 1); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);
     gl.uniformMatrix4fv(P.u.m, false, ui ? [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D] : cam.m); gl.uniform3fv(P.u.eye, ui ? [0, 0, D] : cam.eye); for (const c of list) { c.ui = ui; drawCard(c); }
 }
