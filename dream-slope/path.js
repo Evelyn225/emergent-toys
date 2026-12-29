@@ -103,6 +103,8 @@ export function lump(x, t) { // how high it stands over the hill there
   if (e.kind === 'rolls') return Math.abs(q) < 15 ? in_ * (.75 + .3 * e.h) * (.5 - .5 * Math.cos((q + 15) / 10 * 6.28318)) : 0;
   const H = 1.6 + e.h * 1.2; return in_ * (q < 0 && q > -14 ? H * ((q + 14) / 14) ** 2 : q >= 0 && q < 1.2 ? H * (1 - q / 1.2) : 0);
 }
+// how much of the hill there is built: a jump on the run, or what stands beside it. hill() has it in already
+export const built = (x, t) => { const a = Math.abs(x - centre(t)); return (a < 7 ? kicker(t) * (1 - smooth(4.2, 6.6, a)) : 0) + (a > 5 && a < 20 ? lump(x, t) : 0); };
 export const railTop = (t, r) => { if (r.high) return base(t) + r.high; if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
 // the foot of the cliff on side sg: how far out it stands and how tall it is
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
