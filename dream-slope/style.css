@@ -118,7 +118,7 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 .menu button:focus-visible, .menu .slide:has(:focus-visible) { background: var(--paper); color: var(--ink); outline: 0; box-shadow: inset 8px 0 0 var(--red); padding-left: 28px; }
 /* a slider is a length of the line, with the stop you are at on it */
 .slide { gap: 14px; }
-.slide span { flex: 0 0 4.2em; }
+.slide span { flex: 0 0 5em; }
 .slide output { flex: 0 0 26px; text-align: right; }
 .slide input { --dot: 22px; flex: 1; min-width: 0; height: 44px; margin: 0; appearance: none; -webkit-appearance: none; outline: 0; cursor: pointer; touch-action: pan-y; color: inherit; background: linear-gradient(currentColor, currentColor) left / calc(var(--dot) / 2 + (100% - var(--dot)) * var(--at, 1)) 6px no-repeat, linear-gradient(#8790a6, #8790a6) center / 100% 2px no-repeat; }
 .slide input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--dot); height: var(--dot); background: var(--paper); border: 5px solid var(--line); border-radius: 50%; }
