@@ -132,7 +132,6 @@ export const bubblegum = {
   // what you see of it when you look down yourself
   lower(P) {
     this.trousers(P, { n: 140, m: 84 }); coat(P, { arms: false, step: .0078 });
-    trim(P, t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.012 + .086 * c, .440, .096 * d); }, .020, on(CHEST), lin('#fbeef0'), { n: 40, m: 10, long: .022 });
   },
   trousers(P, o) { return pants(P, { ...FLARE, n: 90, m: 56, rough: .95, lining: lin('#2a1512'), ...o }); },
   paint() {

@@ -99,8 +99,9 @@ let sheet; export const cloth = o => sheet ??= front(shell(new Cloth()), o).text
 
 // ---- how you stand, seen from inside. Everything is in the board's own space: e is your eye, v which way you look. Your hips stay just behind
 // what you can see and your knees go out over your toes, so looking down you see both legs all the way to the board
+export const SIT = { eye: -.22, air: -.32, back: .08, turn: .15, down: .56, top: .92, nx: .05, ny: .20, nz: .20, k0: -.12, k1: .22 };
 export const POSE = { hips: V(), neck: V(), knees: [V(), V()], open: 0, bow: .25 };
 export function below(e, v) {
-  const l = Math.hypot(v.x, v.z) || 1, x = v.x / l, z = v.z / l, side = Math.abs(x), back = .09 + .17 * side, p = POSE; let a = Math.atan2(-z, x); if (a < -PI / 2) a += TAU;
-  p.hips.set(Math.min(.70 * Math.max(0, -x), e.x - .06 * (1 - side) - x * back), Math.max(e.y - .66 + .10 * Math.max(0, -x), .36), e.z - z * back - .10 * side); p.neck.set(e.x - .05 - x * .22, e.y - .18, e.z - z * .26); p.knees[0].set(1, .35, -.45 + .20 * side); p.knees[1].set(1, .35, .30); p.open = .29 * a; return p;
+  const l = Math.hypot(v.x, v.z) || 1, x = v.x / l, z = v.z / l, side = Math.abs(x), back = SIT.back + SIT.turn * side, p = POSE; let a = Math.atan2(-z, x); if (a < -PI / 2) a += TAU;
+  p.hips.set(Math.min(.70 * Math.max(0, -x), e.x - .06 * (1 - side) - x * back), clamp(e.y - SIT.down, .36, SIT.top), e.z - z * back - .10 * side); p.neck.set(e.x - SIT.nx - x * .16, e.y - SIT.ny, e.z - z * SIT.nz); p.knees[0].set(1, .35, SIT.k0); p.knees[1].set(1, .35, SIT.k1); p.open = .29 * a; return p;
 }

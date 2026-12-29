@@ -10,6 +10,7 @@ const D = [0, -Math.cos(ARMS.out), Math.sin(ARMS.out)], U = [0, Math.sin(ARMS.ou
 // from the chest's space into an arm's own, so the same points can go by either
 export const armRest = i => { const s = i ? 1 : -1, Y = V(0, -D[1], -D[2] * s), X = V(1, 0, 0), Z = V().crossVectors(X, Y); return new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(ARMS.at[0], ARMS.at[1], ARMS.at[2] * s).invert(); };
 
+const LID = .170; // seen from inside there is nothing above this: that is where your own head is
 export const HEM = -.098, NECK = .440, WIDE = .44; // how much of the front, or the back, its picture covers
 const G = through([[.450, .062, .078, .074], [.415, .082, .100, .108], [.380, .104, .118, .142], [.320, .126, .132, .160], [.220, .134, .136, .160], [.110, .132, .136, .158], [.010, .138, .144, .165], [-.040, .154, .150, .175], [-.066, .150, .142, .169], [-.110, .158, .148, .176]]);
 // it is cut shorter in front than behind, so there is room to sit down in it. low(y, x): the height this bit would be at if it weren't
@@ -28,7 +29,7 @@ function cloth_(p, T, S, o) {
   return lerp(t, s, h);
 }
 export function coat(P, { arms = true, step = .0098, tint = [1, 1, 1], rough = .90 } = {}) {
-  const f = p => { const [T, S] = parts(p, arms), d = arms ? sd.mix(T, S, .055) : T; const hem = HEM - low(p[1], p[0]); if (d > .03 || d < -.045) return Math.max(d, hem, p[1] - NECK); let o = cloth_(p, T, S); const x = p[0]; if (x > 0) o += .0035 * smooth(.020, .014, Math.abs(p[2])) * smooth(.40, .38, p[1]) - .0030 * gauss(Math.abs(p[2]) - .022, .005); return Math.max(d - o * (arms ? .95 : 1.45), hem, p[1] - NECK); };
+  const f = p => { const [T, S] = parts(p, arms), d = arms ? sd.mix(T, S, .055) : -sd.mix(-T, LID - p[1], .10); const hem = HEM - low(p[1], p[0]); if (d > .03 || d < -.045) return Math.max(d, hem, p[1] - (arms ? NECK : LID)); let o = cloth_(p, T, S); const x = p[0]; if (x > 0) o += .0035 * smooth(.020, .014, Math.abs(p[2])) * smooth(.40, .38, p[1]) - .0030 * gauss(Math.abs(p[2]) - .022, .005); return Math.max(d - o * (arms ? .95 : 1.45), hem, p[1] - NECK); };
   const reach = arms ? .62 : .24, g = mesh(f, [-.19, HEM - .012, -reach], [.19, .50, reach], step, () => [0, 0, 0, 0], true), p = g.attributes.position, n = g.attributes.normal, I = g.index.array, seen = new Map(), a = V(), b = V();
   const [cx, cy, cw, ch] = AT.coat, [sx, sy, sw, sh] = AT.arm, info = []; for (let i = 0; i < p.count; i++) { const q = [p.getX(i), p.getY(i), p.getZ(i)], [T, S] = parts(q, arms), h = clamp(.5 + .5 * (T - S) / .07), k = down(q), az = Math.abs(q[2]); const [f, b, s] = G(Math.min(.450, Math.max(-.11, low(q[1], q[0])))), r = ((Math.abs(q[0]) / (q[0] > 0 ? f : b)) ** 2.3 + (az / s) ** 2.3) ** (1 / 2.3); info.push({ q, h, k, az, flat: q[2] / lerp(clamp(r, .86, 1.14), 1, smooth(.0, .4, h)), fore: q[0] + n.getX(i) * .004 }); } // flat: where it was before the padding pushed it out
   const bone = ({ q: [x, y, z], h, k, az }) => { const s = z > 0 ? 1 : 0, w = smooth(.15, .85, h) * smooth(-.045, .075, k); if (k > .10 && h > .5) return [ARM + s * 2, ARM + s * 2 + 1, smooth(UA - .075, UA + .075, k)]; if (w > .001) return [CHEST, ARM + s * 2, w]; const lap = smooth(.050, -.050, y) * smooth(-.04, .06, x) * smooth(.0, .060, az) * .22; return lap > 0 ? [PELVIS, LEG + s * 2, lap] : [PELVIS, CHEST, smooth(-.04, .22, y)]; };
