@@ -23,12 +23,17 @@ export class Tramway {
     const key = `${seed} ${n.n}`; if (this.known.has(key)) return this.known.get(key); if (this.known.size > 6) this.known.clear();
     const S = 4, start = n.from - HOOD - 8, N = Math.ceil((n.to + HOOD + 8 - start) / S) + 1, raw = [], hi = [], Y = new Float32Array(N); for (let i = 0; i < N; i++) { const t = start + i * S, x = this.across(n, t); raw.push(Math.max(hill(x - 1.3, t), hill(x, t), hill(x + 1.3, t)) - base(t)); }
     for (let i = 0; i < N; i++) hi.push(Math.max(...raw.slice(Math.max(0, i - 2), i + 3))); for (let i = 0; i < N; i++) { let y = 0, w = 0; for (let j = -4; j <= 4; j++) { const k = clamp(i + j, 0, N - 1), h = 5 - Math.abs(j); y += hi[k] * h; w += h; } const t = start + i * S, in_ = Math.max(0, n.from - t, t - n.to); Y[i] = y / w + LIFT - .13 * in_ * in_ / (in_ + 8); } // over and above the fall of the hill, or the highest would always be the one behind
-    const l = { ...n, Y, S, start }; this.known.set(key, l); return l;
+    const U = [0]; for (let i = 1; i < N; i++) { const t = start + i * S; U.push(U[i - 1] + Math.hypot(S, this.across(n, t) - this.across(n, t - S))); } // how far along the line that is, bends and all
+    const l = { ...n, Y, U, S, start }; this.known.set(key, l); return l;
   }
   across(n, t) { return centre(t) - siding(n, t); }
   at(t, to = {}, l = this.line) { const y = u => { const f = clamp((u - l.start) / l.S, 0, l.Y.length - 1.001), i = Math.floor(f); return l.Y[i] + (l.Y[i + 1] - l.Y[i]) * (f - i) + base(u); }; to.x = this.across(l, t); to.y = y(t); to.a = Math.atan((this.across(l, t + 1) - this.across(l, t - 1)) / 2); to.g = (y(t + 1.5) - y(t - 1.5)) / 3; return to; }
-  // where you are on it: how far from the back, and how far to the right of the middle. Along the line is a little longer than along the hill
-  find(S, q = this.at(S.t, this.q ||= {})) { return { u: (S.t - this.tail) / Math.cos(q.a), l: (S.x - q.x) * Math.cos(q.a), q }; }
+  // Along the line is longer than along the hill, by as much as it bends. along: how far down the line t is. place: where on the hill something u metres
+  // from the back of the train is. What is drawn and what you stand on both go by these, or the roof you see is not the one that holds you
+  along(t, l = this.line) { const f = (t - l.start) / l.S, i = clamp(Math.floor(f), 0, l.U.length - 2); return l.U[i] + (l.U[i + 1] - l.U[i]) * (f - i); }
+  place(u, l = this.line) { const d = this.along(this.tail, l) + u; let a = 0, b = l.U.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (l.U[m] <= d) a = m; else b = m; } return l.start + l.S * (a + (d - l.U[a]) / (l.U[b] - l.U[a])); }
+  // where you are on it: how far from the back, and how far to the right of the middle
+  find(S, q = this.at(S.t, this.q ||= {})) { return { u: this.along(S.t) - this.along(this.tail), l: (S.x - q.x) * Math.cos(q.a), q }; }
   // it keeps by you until you are on it: just ahead, so that you catch it up; past you a little faster if you are alongside; and quickly by if you have got in front
   // It starts and stops inside the tunnels, all of it, wherever you are and whichever way you are looking: nobody ever sees it begin or end
   update(dt, S) {
