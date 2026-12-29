@@ -60,7 +60,7 @@ export class Dream {
   }
   // what there is to come out in front of, a few minutes down the hill: [what, where, how long before it you want to be]
   sights(t) {
-    const l = [], a = Math.floor(t / CELL), pick = [...Array(26)].map((_, i) => a + 4 + i).sort(() => Math.random() - .5), T = performance.now(); for (let n = 1; n < 40; n++) { const q = nave(n * ZONE); if (q && q.n === n && q.from > t + 1500 && q.from < t + 22000) l.push(['cathedral', q.from, 230]); }
+    const l = [], a = Math.floor(t / CELL), pick = [...Array(26)].map((_, i) => a + 4 + i).sort(() => Math.random() - .5), T = performance.now(); for (let n = 1; n < 40; n++) { const q = nave(n * ZONE); if (q && q.n === n && q.from > t + 1500 && q.from < t + 22000) l.push([q.alley ? 'alley' : 'cathedral', q.from, 230]); }
     for (const k of pick) { if (l.length > 6 || performance.now() - T > 45) break; const w = this.ways.look(k); if (w) { l.push(['slide', w.c, 120]); continue; } const p = this.park.find('pool', k); if (p) { l.push(['park', p.t, 470]); continue; } const c = this.crescents.known.get(k); if (c) { l.push(['moss', c.t, 420]); continue; } const m = this.mills.known.get(k); if (m) l.push(['mill', m.t, 330]); } return l;
   }
   // the wave starts at x, y, t. After a while another one, from wherever you are by then, puts everything back

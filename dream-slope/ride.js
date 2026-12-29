@@ -10,6 +10,7 @@ import { outOf } from './doors.js';
 const PI = Math.PI, near = (a, q) => a - Math.round(a / q) * q; // how far a is from a whole number of q
 const STEEP = 1.5; // a hill is for riding up, however slowly; only something steeper than this is a wall
 export const TOP = 50, GRAVITY = 9.8;
+const aloft = t => { const f = flume(t); if (f) return f; const r = rail(t); return r?.wide ? r : null; }; // a slide or a duct: something you jump up on to
 
 // what things are made of, for running into: half sizes across and through, rounding, height, all times the thing's own size.
 // soft ones get out of the way
@@ -89,9 +90,9 @@ export class Ride {
   }
   // a cathedral: smooth from end to end inside, a doorway that narrows down to it, and the same from outside, if you go round
   walls() {
-    const S = this, n = nave(S.t); if (!n) return; const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
+    const S = this, n = nave(S.t); if (!n || S.t < n.from - 40) { S.round = 0; return; } const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
     const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), hit = (x, t, deep) => { this.strike(x * c + t * s, -x * s + t * c, deep, 'wall'); if (!S.air) S.y = height(S.x, S.t); };
-    if (e < 0) { const lim = WALL - e * .8 - BODY - .2; if (a > lim && a < 27) hit(-sg * .78, -.62, (a - lim) * .8); } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
+    if (e < 0) { const lim = WALL - e * .8 - BODY - .2; /* the slant of the doorway leads you in. If you are making for the outside, or are nearer to it, the front turns you that way instead */ if (a > lim && a < 27 + BODY) { if (a > 19 || a > 12 && (S.dir - h) * sg > .12) { S.round = 1; } else if (a < 13) S.round = 0; if (S.round) hit(sg * .8, -.6, Math.min(.35, (27 + BODY - a) * .8)); else hit(-sg * .78, -.62, Math.min(1.2, (a - lim) * .8)); } } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
   }
   // held in one place, in a pocket of rocks or inside a wall, or not getting anywhere for being hit: you are thrown clear, a bit harder each time. Only if that keeps failing is there a blink, and you are just past it
   held_(dt, brake) {
@@ -135,13 +136,13 @@ export class Ride {
     if (!auto && Math.abs(s) > .1) { const out = S.x - centre(S.t), home = out * Math.sin(S.dir) > 0 && out * s < 0 && Math.abs(out) > 9; S.dir = S.th = clamp(S.dir + s * (home ? 1.9 : .22) * dt, -1.45, 1.45); } // you can lean a little in the air, and a good deal if it is to get back to the mountain
     if (!auto) this.tricks(dt, input, s, left);
     if (!auto) {
-      if (S.keep && !flume(S.t + 16)) { const far = Math.max(10, S.v * Math.min(left, 1.6)), aim = Math.atan((centre(S.t + far) + clamp((S.x - centre(S.t)) * .6, -2.5, 2.5) - S.x) / far); S.dir += clamp(aim - S.dir, -.3, .3) * 1.8 * dt; } // a jump off the path bends a little to come down on it
+      if (S.keep && !aloft(S.t + 16)) { const far = Math.max(10, S.v * Math.min(left, 1.6)), aim = Math.atan((centre(S.t + far) + clamp((S.x - centre(S.t)) * .6, -2.5, 2.5) - S.x) / far); S.dir += clamp(aim - S.dir, -.3, .3) * 1.8 * dt; } // a jump off the path bends a little to come down on it
       if (S.boosting > .1) S.v += Math.max(0, TOP - S.v) * .5 * S.boosting * dt;
     }
-    { const f = S.keep && (flume(S.t) || flume(S.t + 16)); if (f && S.loose <= 0 && (S.t < f.from || S.y > railTop(S.t, f) - 1.4)) { // lined up with a slide: you follow the bend of it, and don't sail over the whole length
+    { const f = S.keep && (aloft(S.t) || aloft(S.t + 16)); if (f && S.loose <= 0 && (S.t < f.from || S.y > railTop(S.t, f) - 1.4)) { // lined up with a slide: you follow the bend of it, and don't sail over the whole length
       const far = Math.max(8, S.v * .5); S.dir += clamp(Math.atan((centre(S.t + far) + f.off - S.x) / far) - S.dir, -.4, .4) * 5.5 * dt; const high = S.y - railTop(Math.max(S.t, f.from), f) - 1.6; if (high > 0 && S.t > f.from) { S.vy -= Math.min(14, high * 7) * dt; const down = -.25 * S.v - high / Math.max(.3, (f.from + 26 - S.t) / S.v); if (S.vy > down) S.vy = damp(S.vy, down, 5 * smooth(26, 40, S.v), dt); } } }
     const q = (S.t + 170) % CELL, over = S.y - Math.max(base(S.t) + 17, h0 + 5); if (q < 240 && over > 0) S.vy -= Math.min(30, over * 5) * dt; // keep your head under the roofs
-    if (indoors(S.t)) { const up_ = S.y - base(S.t) - 5 - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
+    if (indoors(S.t) && Math.abs(S.x - centre(S.t)) < 13) { const up_ = S.y - base(S.t) - (nave(S.t).alley ? 8.5 : 5) - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
     { const f = flume(S.t); if ((f || !auto) && this.rail(false)) return; if (f) this.pipe(f, dt); }
     if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
@@ -173,8 +174,8 @@ export class Ride {
     if (S.y < low + 1.1) { const fall = (railTop(S.t + 1, f) - railTop(S.t - 1, f)) / 2 * S.v; S.y = damp(S.y, low, 30, dt); if (S.vy > fall - 1) S.vy = fall - 1; } else S.x += (Math.sign(dx) || 1) * Math.min(in_, 7 * dt);
   }
   rail(ground) { // catch it from above, or run straight on at the near end
-    const S = this, r = rail(S.t) || rail(S.t + 16); if (!r || S.safe > .3 || S.loose > 0) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
-    if (ground ? S.t > r.from + 3 || Math.abs(dx) > .75 : S.vy - (railTop(S.t + 1, r) - railTop(S.t - 1, r)) / 2 * S.v > .8 || Math.abs(dx) > 1.5 * w || up > 1.3 || up < (r.tube ? -1.1 : -.5)) return false;
+    const S = this, r = rail(S.t) || rail(S.t + 16); if (!r || S.safe > .3 || S.loose > 0) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube || r.wide ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
+    if (ground ? S.t > r.from + 3 || Math.abs(dx) > .75 : S.vy - (railTop(S.t + 1, r) - railTop(S.t - 1, r)) / 2 * S.v > .8 || Math.abs(dx) > 1.5 * w || up > 1.3 || up < (r.tube || r.wide ? -1.1 : -.5)) return false;
     if (!ground && (up > .25 || Math.abs(dx) > .7 * w)) { S.x += dx * .02; return false; } // the slightest pull
     const half = Math.round(Math.abs(S.spin) / PI), over = Math.round(Math.abs(S.flip) / (2 * PI)); S.pending += half * 250 + over * 900 + 200; S.spun = near(S.spin + S.spun, 2 * PI); S.face = Math.round(S.spun / PI) * PI; S.flipped = near(S.flip, 2 * PI); S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.grind = .001; S.tube = r.tube ? 1 : 0; S.hit = .25; S.on('grind'); return true;
   }

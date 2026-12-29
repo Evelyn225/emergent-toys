@@ -6,7 +6,7 @@ export const U = { // shared by every material
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
-  uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
+  uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uKow: { value: 0 }, uSigns: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
@@ -58,7 +58,21 @@ vec3 pane(float a, float v, float blur) { // the high windows, by how far along 
   float b = floor(a / 8.), s = a - b * 8., y = max(v - 18., 0.), w = sqrt(max(18.42 - y * y, 0.)) - 1.79, e = .04 + blur * .05; if (a < 0. || a > uHall.y) return vec3(0.);
   float m = smoothstep(e, -e, abs(s - 4.) - w) * smoothstep(-e, e, v - 13.4) * smoothstep(e, -e, v - 21.9), bar = abs(fract((s - 1.5) / 1.25 + .5) - .5) * 1.25; if (m <= 0.) return vec3(0.); vec3 c = textureLod(uPane, vec3((s - 1.5) / 5., (v - 13.4) / 8.5, mod(b, 4.)), blur).rgb; c *= c; c = max(mix(vec3(dot(c, vec3(.33))), c, 1.35), 0.); return c * m * mix(1., smoothstep(.03, .10 + blur * .03, bar), step(y, .01));
 }
+// The alley (alley.js) is lit by its signs and its shops, and a little sky down the middle. uSigns: a column for each 8 m, with the
+// colour and height of the sign on each side, and then the colour and strength of what comes out of the shop under it
+uniform float uKow; uniform sampler2D uSigns;
+vec4 sign4(float b, int row) { return texelFetch(uSigns, ivec2(int(clamp(b, 0., 59.)), row), 0); }
+vec3 kowLight(vec3 q, vec3 N, float soft) {
+  float c = floor(q.z / 8.), up = N.y * .5 + .5; vec3 E = uSkyCol * (.022 + .24 * smoothstep(4., 32., q.y)) * (.4 + .6 * up) + uSkyCol * (exp(-max(q.z, 0.) / 13.) * (.5 + .5 * N.z) + exp(-max(uHall.y - q.z, 0.) / 17.) * (.5 - .5 * N.z)) * .8;
+  for (int i = 0; i < 6; i++) { float b = c + float(i / 2) - 1., sd_ = (i & 1) == 0 ? -1. : 1.; if (b < 0. || b > 59.) continue; vec4 S = sign4(b, i & 1); vec3 d = vec3(sd_ * 6.2 - q.x, S.a - q.y, q.z - b * 8. - 4.); d.y = sign(d.y) * max(abs(d.y) - 2.8, 0.); float l = dot(d, d); E += S.rgb * mix(max(dot(N, d) * inversesqrt(l + .01), 0.), .5, .30 + .45 * soft) * 13. / (2.5 + l); }
+  for (int i = 0; i < 2; i++) { float sd_ = i == 0 ? -1. : 1.; vec4 F = sign4(c, 2 + i); vec3 d = vec3(sd_ * 9.0 - q.x, 2.3 - q.y, q.z - clamp(q.z, c * 8. + 1., c * 8. + 7.)); float l = dot(d, d); E += F.rgb * F.a * mix(max(dot(N, d) * inversesqrt(l + .01), 0.), .5, .25 + .4 * soft) * 3.4 / (1.1 + l); }
+  return E;
+}
+vec3 kowGloss(vec3 q, vec3 R, float sharp) { // signs drawn out into long streaks in anything wet
+  float c = floor(q.z / 8.); vec3 o = vec3(0.); vec2 h = normalize(R.xz + 1e-5); for (int i = 0; i < 8; i++) { float b = c + float(i / 2) * (R.z < 0. ? 1. : -1.), sd_ = (i & 1) == 0 ? -1. : 1.; if (b < 0. || b > 59.) continue; vec4 S = sign4(b, i & 1); vec3 d = vec3(sd_ * 6.2 - q.x, S.a - q.y, q.z - b * 8. - 4.); float l = length(d.xz), e = atan(d.y, l) - atan(R.y, length(R.xz)); o += S.rgb * pow(max(dot(h, d.xz / l), 0.), sharp * 9.) * exp(-e * e * 5.) / (1. + l * .06); } return o; }
+vec3 kowMist(float z) { return (texture(uSigns, vec2(z / 512., .125)).rgb + texture(uSigns, vec2(z / 512., .375)).rgb) * .5; }
 vec3 hallLight(vec3 q, vec3 N, float soft) {
+  if (uKow > 0.) return kowLight(q, N, soft);
   float day = 1. - uNight, sd_ = uHall.z, up = N.y * .5 + .5; vec3 sun = uSunCol * mix(1., 1.6, uNight);
   vec3 E = uSkyCol * (.125 + .075 * up) * (.7 + .3 * smoothstep(0., 14., q.y)) + sun * .012;
   { float b = floor(q.z / 8.); vec3 g = mix(textureLod(uPane, vec3(.5, .5, mod(b, 4.)), 8.).rgb, textureLod(uPane, vec3(.5, .5, mod(b + (fract(q.z / 8.) > .5 ? 1. : 3.), 4.)), 8.).rgb, abs(fract(q.z / 8.) - .5)); E += g * g * (uSkyCol + sun * .45) * .42 * (.55 + .45 * N.x * sd_ + .25 * N.y) * smoothstep(-6., 16., q.y); } // each bay takes on the colour of its glass
@@ -73,7 +87,7 @@ vec3 hallLight(vec3 q, vec3 N, float soft) {
 }
 vec3 air(vec3 c, vec3 P) {
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
-  if (uIn > 0.) { vec3 q = inHall(P); float w = within(q) * uIn; if (w > .99) return sane(mix(c, uSkyCol * .10 + uSunCol * .02 + vec3(.05, .024, .010) * (1. + uNight), 1. - exp(-d / 560.))); } // old smoke
+  if (uIn > 0.) { vec3 q = inHall(P); float w = within(q) * uIn; if (uKow > 0.) { if (w > 0.) { vec3 m = kowMist(q.z) * .15 * exp(-max(q.y - 6., 0.) / 11.) + uSkyCol * mix(.045, .40, smoothstep(5., 28., q.y)); vec3 k = mix(c, m, 1. - exp(-pow(d / 260., 1.25))); if (w > .99) return sane(k); c = mix(c, k, w); } } else if (w > .99) return sane(mix(c, uSkyCol * .10 + uSunCol * .02 + vec3(.05, .024, .010) * (1. + uNight), 1. - exp(-d / 560.))); } // old smoke
  
   float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
@@ -92,6 +106,7 @@ vec3 litOut(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   return c;
 }
 vec3 litIn(vec3 q, vec3 alb, vec3 N, vec3 V, float ao, float gloss) {
+  if (uKow > 0.) { vec3 c = alb * kowLight(q, N, 0.) * ao; if (gloss > .02) c += kowGloss(q, reflect(-V, N), mix(.6, 9., gloss)) * gloss * (.10 + .9 * pow(1. - facing(N, V), 4.)) * ao * 2.2; return c; }
   vec3 c = alb * hallLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float fr = .04 + .96 * pow(1. - facing(N, V), 5.), s = mix(4., 60., gloss); c += (vec3(1., .5, .17) * (pow(max(dot(r, normalize(vec3(sign(q.x) * 8.3 - q.x, 2.95 - q.y, q.z - floor(q.z / 8. + .5) * 8.))), 0.), s) * .5) + uSkyCol * (pow(max(-r.z, 0.), s) * .7 + smoothstep(.1, .5, r.y) * smoothstep(.95, .4, r.y) * .10)) * gloss * (fr * 2. + .12) * ao; } return c;
 }
 vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
@@ -111,7 +126,7 @@ vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light go
   return c;
 }
 vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) {
-  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * E * ao * 1.05; float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * mix(vec3(dot(E, vec3(.3, .5, .2))), E, uKow > 0. ? .68 : 1.) * ao * 1.05; if (uKow > 0.) { float ice = smoothstep(.36, .74, texture(uNoise, vec2(P.x / 4.3, P.z / 21.)).g + .16 * texture(uNoise, P.xz / 1.1).r - .06) * smoothstep(7.8, 5., abs(q.x)); c = mix(c, c * .70, ice); c += kowGloss(q, reflect(-V, normalize(N + vec3(0., 1.6, 0.))), 4.) * ice * (.05 + .85 * pow(1. - facing(N, V), 3.)) * .9; } float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
   return snowOut(N, V, P, ao, sh, alb);
 }`;
 
@@ -342,6 +357,70 @@ void main() {
   else { float w = within(q); c = litIn(q, alb, N, V, ao, gloss); if (k == 7) c += alb * vec3(1., .42, .12) * (.5 + .5 * uNight) * .55; if (snow > 0.) c = mix(c, uSnowCol * hallLight(q, G, .3) * ao, snow); if (w < .999) { float sh = sunlight(vP, G); c = mix(litOut(alb, N, V, vP, ao, gloss, sh), c, w); } }
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
+// The alley: K in alley.js says what each part is made of. tex: across and up a window, and how big it is, or which sign
+export const alleyMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
+  vertexShader: /* glsl */`${VIN}
+attribute vec4 color, tex; attribute float kind; varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec4 vTx; varying vec2 vShow;
+void main() { mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); float lo = instanceMatrix[0][3], hi = instanceMatrix[1][3], d = distance((m * vec4(0., 1., -4., 1.)).xyz, cameraPosition);
+  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vTx = tex; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: /* glsl */`${LIGHT} uniform sampler2DArray uFacade;
+varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec4 vTx; varying vec2 vShow;
+const float LONG_[16] = float[16](4., 4., 3., 2., 3., 2., 2., 3., 2., 2., 4., 3., 2., 3., 2., 3.); // how many characters each strip has (NEON in textures.js)
+float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.55); }
+vec4 nz(vec2 p) { return texture(uNoise, p); }
+vec3 lampOf(float q) { return q < .42 ? vec3(1., .60, .24) : q < .70 ? vec3(.80, 1., .84) : q < .86 ? vec3(.62, .84, 1.) : vec3(1., .30, .42); }
+// a room behind the glass, worked out from which way you are looking through it: walls, a lamp, what is against them, and now and then somebody
+vec3 room(vec3 r, vec2 uv, vec2 wh, float D, float id, float shop) {
+  vec3 p = vec3(uv * wh, 0.), B = vec3(wh, D), dir = vec3(abs(r.x) < 1e-3 ? 1e-3 : r.x, abs(r.y) < 1e-3 ? 1e-3 : r.y, max(r.z, .03)), t3 = (step(0., dir) * B - p) / dir; float t = min(t3.x, min(t3.y, t3.z)); vec3 h = p + dir * t; float back = step(t3.z, t + 1e-4), updown = step(t3.y, t + 1e-4) * (1. - back);
+  vec3 lamp = shop > .5 ? sign4(vI, vO.x < 0. ? 2 : 3).rgb : lampOf(fract(id * 17.3)), wall = mix(vec3(.62, .60, .52), mix(vec3(.34, .52, .46), vec3(.58, .40, .34), fract(id * 7.7)), fract(id * 3.1)), at = vec3(wh.x * .5, wh.y - .12, D * .45), to = at - h; vec3 n = back > .5 ? vec3(0., 0., -1.) : updown > .5 ? vec3(0., -sign(dir.y), 0.) : vec3(-sign(dir.x), 0., 0.); float l = dot(to, to);
+  vec3 al = wall * (updown > .5 ? (dir.y < 0. ? vec3(.35, .28, .24) : vec3(.9)) : vec3(1.)); vec2 a = back > .5 ? h.xy : vec2(h.z + 3., h.y);
+  if (updown < .5) { float row = floor(a.y / .36), f = fract(a.y / .36), u = a.x * mix(4.5, 11., h1(vec3(row, id, 2.))), it = h1(vec3(floor(u), row, id)), tall = .35 + .55 * h1(vec3(floor(u), row, id + 4.)), on = shop > .5 ? 1. : step(h1(vec3(floor(a.x / .8), id, 5.)), .5) * step(a.y, 1.9); vec3 goods = .5 + .5 * cos(6.283 * (it * 3. + vec3(0., .33, .67))); goods = mix(mix(vec3(.62, .56, .44), vec3(.30, .20, .13), fract(it * 5.)), goods, shop > .5 ? .18 + .5 * step(.72, h1(vec3(row, id, 8.))) : .15) * (.35 + .7 * fract(it * 9.)) * (.75 + .35 * smoothstep(0., .5, f)) * (.7 + .3 * step(.3, abs(fract(u) * 2. - 1.12))); float g = step(f, tall) * step(.12, fract(u)) * on; al = mix(al * (1. - .55 * on * step(f, .92)), goods, g); al = mix(al, vec3(.16, .10, .07), on * step(.92, f)); if (shop < .5) { vec2 c = (a - vec2(wh.x * .72, 1.75)) / vec2(.22, .32); if (max(abs(c.x), abs(c.y)) < 1. && back > .5) al = mix(vec3(.85, .82, .72), vec3(.75, .10, .08), step(.25, c.y)); } }
+  vec3 c = al * lamp * (.13 + max(dot(n, to) * inversesqrt(l), .12) * 2.1 / (.5 + l)); if (updown > .5 && dir.y > 0.) c += lamp * 2.8 * smoothstep(.13, .08, abs(h.z - at.z)) * step(abs(h.x - at.x), wh.x * .32); // the tube on the ceiling
+  if (fract(id * 41.) < .22) { float tz = D * .55 / dir.z; if (tz < t) { vec2 q = p.xy + dir.xy * tz - vec2(wh.x * (.3 + .4 * fract(id * 53.)) + .10 * sin(uTime * .35 + id * 40.), 0.); float body = min(length((q - vec2(0., 1.42)) / vec2(.12, .15)), length((q - vec2(0., .72)) / vec2(.26, .60))); c = mix(c, c * .10 + lamp * .015, smoothstep(1.06, .96, body)); } }
+  if (fract(id * 67.) < .13) { float T = floor(uTime * 5. + id * 90.); c += vec3(.20, .34, .62) * (.25 + .5 * fract(sin(T * 7.1) * 91.)) * .5; } // the television is on
+  return c * 1.25;
+}
+void main() {
+  { float q = bayer(gl_FragCoord.xy); if (q < vShow.x || q >= vShow.y) discard; }
+  vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; int k = int(vK + .5); vec3 F = unit(cross(dFdx(vP), dFdy(vP)), vec3(0., 1., 0.)); F *= sign(dot(F, V) + 1e-6); vec3 N = unit(vN, F); if (dot(N, F) < 0.) N = -N;
+  float s = -vO.z + vI * 8., sd = sign(vO.x), close = 1. - smoothstep(5., 26., dist), mid = 1. - smoothstep(30., 130., dist), ao = vC.a, gloss = .04, snow = 0.; vec3 alb = vC.rgb, c, add = vec3(0.), q = inHall(vP), G = N; bool outer = k == 13 || abs(vO.x) > 9.4 && vO.y > 24.2; int row = vO.x < 0. ? 0 : 1; vec4 own = sign4(vI, row);
+  float W = uHall.w * uKow * smoothstep(-3., 1., q.z) * (1. - smoothstep(uHall.y - 1., uHall.y + 3., q.z)); if (outer) W = 0.;
+  if (k == 3 || k == 4 || k == 12) { // signs. A strip has four characters down it, and a lit box has them side by side
+    float n = mod(vTx.z + vI * 5., 16.); vec2 uv = vTx.xy; vec3 hue = k == 12 ? vec3(0.) : vTx.w > .5 ? sign4(mod(vI + vTx.w * 7., 60.), 1 - row).rgb : own.rgb; vec3 g; float layer, on_ = 1.;
+    if (k == 4) { uv = (vec2(mod(n, 4.), 3. - floor(n / 4.)) + mix(vec2(.02), vec2(.98), uv)) / 4.; layer = 28.; } else { if (k == 12) { float len = LONG_[int(n)], q = min(54., 214. / len), z = max(1., len / 3.7), x = (uv.x - .5) * 4. * z + len * .5, i = floor(x), f = fract(x), y = (uv.y - .5) * z + .5; on_ = step(0., x) * step(x, len) * step(0., y) * step(y, 1.); uv = vec2((32. + (f - .5) * q) / 64., 1. - (128. + (i + .5 - len * .5 + .5 - y) * q) / 256.); uv.x = (uv.x - .04) / .92; uv.y = (uv.y - .01) / .98; } uv = vec2((mod(n, 8.) + mix(.04, .96, uv.x)) / 8., (1. - floor(n / 8.) + mix(.01, .99, uv.y)) / 2.); layer = 27.; }
+    vec2 dx = dFdx(vTx.xy), dy = dFdy(vTx.xy); float sc = k == 4 ? .25 : k == 12 ? .4 : .125; g = textureGrad(uFacade, vec3(uv, layer), dx * sc, dy * sc).rgb * on_;
+    if (k == 12) { float t = h1(vec3(n, vI, 3.)); vec3 bg = t < .35 ? vec3(1., .93, .74) : t < .6 ? vec3(.86, .08, .05) : t < .8 ? vec3(1., .72, .10) : vec3(.10, .42, .30), ink = t < .35 || t > .6 && t < .8 ? vec3(.62, .04, .03) : vec3(1., .95, .80); vec2 e = min(vTx.xy, 1. - vTx.xy) * vec2(4., 1.); c = mix(bg, ink, smoothstep(.42, .72, g.r)) * (.75 + .35 * sin(vTx.x * 9.4) * sin(vTx.x * 9.4)) * (.72 + .3 * nz(vec2(s, vO.y) / 1.7).r) * smoothstep(.0, .05, min(e.x, e.y)); c *= 1.15; }
+    else { float edge = min(min(vTx.x, 1. - vTx.x), min(vTx.y, 1. - vTx.y) * (k == 4 ? 1. : 4.)); c = hue * g.g * 1.9 + mix(hue, vec3(1.), .55) * g.r * g.r * 2.4 + hue * (.06 + 1.6 * smoothstep(.045, .02, abs(edge - .05))); c = c * 1.25 + vec3(.012, .012, .016); }
+    gl_FragColor = vec4(air(c, vP), 1.); return; }
+  if (k == 6 || k == 15 || k == 16) { vec3 e = k == 6 ? vC.rgb * 3.2 : k == 15 ? own.rgb * 2.4 + .10 : vec3(1., .16, .05) * (.55 + .9 * pow(facing(N, V), 1.5)) * (.8 + .2 * step(.25, abs(fract(atan(N.x, N.z) * 2.) - .5) * 2.)); gl_FragColor = vec4(air(e, vP), 1.); return; }
+  if (k == 2 || k == 10) { // glass, with a room behind it or nobody home. Or curtains
+    float id = h1(vec3(floor(s * 1.3), floor(vO.y * .7), sd + vI)); bool shop = k == 10; vec2 wh = vTx.zw, m = min(vTx.xy, 1. - vTx.xy) * wh; float lit = shop ? 1. : step(fract(id * 5.3), .70), bars = shop ? 1. : smoothstep(.045, .055, min(m.x, m.y)) * smoothstep(.018, .026, abs(vTx.x - .5) * wh.x) * (fract(id * 29.) < .5 ? smoothstep(.018, .026, abs(vTx.y - .68) * wh.y) : 1.);
+    vec3 r = abs(vN.x) > abs(vN.z) ? vec3(V.z, -V.y, abs(V.x)) : vec3(-V.x * sd, -V.y, abs(V.z)); c = lit > .5 ? room(r, vTx.xy, wh, shop ? 1.6 : 2.6, id, shop ? 1. : 0.) : vec3(.010, .013, .018); if (!shop) { float cu = fract(id * 13.7), fold = .75 + .25 * sin(vTx.x * wh.x * 42. + id * 9.), in_ = cu < .30 ? step(vTx.x, .36) + step(.70, vTx.x) : cu < .42 ? 1. : cu < .55 ? step(.45, vTx.y) : 0.; if (in_ > .5) { vec3 cl = mix(vec3(.72, .62, .46), .5 + .5 * cos(6.283 * (cu * 9. + vec3(0., .33, .67))), .45); c = cl * fold * (lit > .5 ? lampOf(fract(id * 17.3)) * .36 : kowLight(q, N, .5) * .3); } }
+    if (!shop) { float grime = nz(vec2(s, vO.y) / 1.3).r; c *= .72 + .4 * grime; c += kowGloss(q, reflect(-V, N), 5.) * (.05 + .75 * pow(1. - facing(N, V), 4.)) * .8 + uSkyCol * .02 * pow(1. - facing(N, V), 3.); c = mix(vec3(.10, .11, .11) * kowLight(q, N, .2), c, bars); }
+    gl_FragColor = vec4(air(c, vP), 1.); return; }
+  vec3 A = abs(vN); vec2 p = A.x > max(A.y, A.z) ? vec2(s, vO.y) : A.y > A.z ? vec2(s, vO.x) : vec2(vO.x, vO.y); vec4 big = nz(p / 9.), sm = nz(p / 2.1), fi = nz(p / .43); float h = 0.;
+  if (k == 0 || k == 17) { // painted over and over, and every coat of it coming off
+    float unit_ = floor(vO.y / 2.9 + .62) + sd * 13. + vI * 7. + floor(vC.r * 40.), a = h1(vec3(unit_, 1., 2.)), b = h1(vec3(unit_, 5., 2.)); vec3 coat = a < .22 ? vec3(.30, .46, .44) : a < .40 ? vec3(.56, .34, .30) : a < .55 ? vec3(.60, .54, .34) : a < .68 ? vec3(.36, .44, .60) : vec3(.48, .47, .43); coat *= .55 + .5 * b; float peel = smoothstep(.52, .60, sm.r * .6 + big.g * .5 + fi.g * .12 - .04); alb = mix(coat, vec3(.30, .29, .27) * (.8 + .4 * fi.r), peel); h = -peel * .006 + fi.r * .0015;
+    if (k == 17 || b > .72) { vec2 t = p / .10, f = abs(fract(t) - .5); float grout = smoothstep(.40, .47, max(f.x, f.y)) * close, id = h1(vec3(floor(t), 3.)); alb = mix(coat * 1.15 * (.86 + .28 * id), vec3(.16), grout * .8); h = -grout * .002; gloss = .35 * (1. - grout); }
+    float run = nz(vec2(p.x / .9, p.y / 15.)).g, fl = fract(vO.y / 2.9 + .62); alb *= 1. - .50 * smoothstep(.52, .82, run * .7 + .3 * nz(vec2(p.x / 3.7, p.y / 11.)).r + .20 * smoothstep(.45, 1., fl)); alb *= 1. - .45 * smoothstep(.55, .85, big.b); alb = mix(alb, vec3(.10, .15, .07), .5 * smoothstep(.62, .8, big.g * .6 + sm.b * .5) * step(vO.y, 14.));
+    if (vO.y < 3. && A.x > .7) { vec2 t = p / vec2(.62, .84); vec2 id = floor(t), f = fract(t); float u = h1(vec3(id, 9.)); if (u < .30 && f.x > .07 && f.x < .93 && f.y > .06 && f.y < .94) { vec3 pa = mix(vec3(.72, .66, .52), .5 + .5 * cos(6.283 * (u * 11. + vec3(0., .3, .6))), .4); float ink = step(.52, nz(vec2(f.x * .5, floor(f.y * 9.) * .13 + u)).r) * step(.35, fract(f.y * 9.)); alb = mix(pa, pa * .25, ink * .8) * (.6 + .4 * sm.r); } } } // notices, pasted on notices
+  else if (k == 1) { float rust = smoothstep(.50, .66, sm.r * .6 + big.r * .45 + fi.b * .1); alb = mix(alb * (.75 + .4 * fi.r), mix(vec3(.20, .075, .03), vec3(.34, .15, .06), fi.g), rust); gloss = .45 * (1. - rust); h = rust * fi.r * .002; }
+  else if (k == 14) { vec2 e = vec2(fract(s / 1.33) * 1.33, 0.); float seam = smoothstep(.05, .02, min(e.x, 1.33 - e.x)); alb = mix(vec3(.50, .53, .56), vec3(.30, .32, .34), seam * .6 + .5 * smoothstep(.5, .8, big.g)) * (.8 + .35 * sm.r); gloss = .75; h = seam * .006 + sm.g * .004; }
+  else if (k == 7) { float w = sin((A.z > .6 ? vO.x : s) * 41.); h = w * .010; float rust = smoothstep(.46, .66, sm.r * .5 + big.g * .55); alb = mix(alb, vec3(.27, .11, .05) * (.6 + .8 * fi.r), rust) * (.72 + .28 * w); gloss = .3 * (1. - rust); }
+  else if (k == 8) { float f = fract(vO.y / .11); h = -smoothstep(.75, .98, f) * .012; alb *= (.55 + .45 * smoothstep(.02, .3, f)) * (.7 + .5 * sm.r); vec2 g = (vTx.xy - .5) * vTx.zw; float tag = nz(g / 3.1 + vI * .37).r, line = smoothstep(.035, .012, abs(tag - .52)) * step(abs(g.y), .75); alb = mix(alb, .5 + .5 * cos(6.283 * (h1(vec3(vI, sd, 2.)) + vec3(0., .33, .67))), line * .8); gloss = .25; }
+  else if (k == 5) { float f = nz(vec2(p.x / .5, p.y / 3.)).r; alb *= .7 + .6 * f; vec2 st = p * 9.; if (fract(vC.g * 91.) > .6) alb *= .65 + .5 * step(.5, fract(st.x)); float th = max(dot(-N, vec3(0., 0., 1.)), 0.); add = alb * kowLight(q, -N, .5) * .30; }
+  else if (k == 9) { alb *= .5 + 1. * fi.r; add = alb * kowLight(q, -N, .6) * .25; }
+  else if (k == 11) { alb = vec3(.012); gloss = .2; }
+  else if (k == 13) { // the outside, where it is only backs: windows as thick as they will go
+    vec2 t = p / vec2(1.9, 2.9), id = floor(t), f = fract(t); float a = h1(vec3(id, sd + 3.)), win = step(.16, f.x) * step(f.x, .16 + .4 + .3 * a) * step(.26, f.y) * step(f.y, .78), on = step(fract(a * 7.), mix(.25, .62, uNight)); vec3 coat = mix(vec3(.46, .45, .41), mix(vec3(.36, .48, .46), vec3(.56, .38, .33), h1(vec3(floor(id / 2.), 1.))), .6) * (.6 + .5 * h1(vec3(id.yx, 2.))); alb = coat * (1. - .5 * smoothstep(.45, .8, nz(vec2(p.x / 1.3, p.y / 17.)).g)); alb *= 1. - .5 * smoothstep(.07, .02, f.y); add = lampOf(fract(a * 31.)) * win * on * mix(.25, 1.5, uNight) * (.5 + .6 * f.y); alb = mix(alb, vec3(.02, .025, .03), win); snow = smoothstep(.30, .10, abs(f.y - .24) * 4.) * .5 * step(.5, sm.r); }
+  if (close > .01 && h != 0.) { vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * close, G); }
+  snow = max(snow, smoothstep(.62, .85, G.y + (sm.r - .5) * .4) * smoothstep(3.6, 9., vO.y)); c = W < 1. ? litOut(alb, N, V, vP, ao, gloss, sunlight(vP, G)) : vec3(0.); if (W < 1. && q.z > -30. && q.z < uHall.y + 30.) c += alb * kowLight(q, N, .3) * .8; if (snow > 0. && W < 1.) c = mix(c, snowOut(G, V, vP, .95, sunlight(vP, G), uSnowCol * .92), snow);
+  if (W > 0.) { vec3 i = litIn(q, alb, N, V, ao, gloss); i = mix(i, uSnowCol * kowLight(q, G, .3) * ao, snow); c = mix(c, i, W); } gl_FragColor = vec4(air(c + add, vP), 1.);
+}` });
+// what hangs in the air round a sign
+export const auraMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  vertexShader: `${VIN} uniform sampler2D uSigns; varying vec2 vU; varying vec3 vCol, vW; void main() { vec4 w = modelMatrix * IM * vec4(0., 0., 0., 1.); int id = int(instanceMatrix[2][3]); vec4 S = texelFetch(uSigns, ivec2(id >> 1, id & 1), 0); vCol = S.rgb; vU = position.xy; vec4 v = viewMatrix * w; v.xy += position.xy * vec2(5.2, 8.); v.xyz *= .97; vW = w.xyz; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `${LIGHT} varying vec2 vU; varying vec3 vCol, vW; void main() { float r = dot(vU, vU), d = distance(vW, cameraPosition), n = texture(uNoise, vU * .22 + vW.zy * .03 + vec2(uTime * .008, -uTime * .02)).r; gl_FragColor = vec4(vCol * .20 * pow(max(1. - r, 0.), 2.) * (.35 + 1.1 * n) * smoothstep(3., 16., d) * smoothstep(420., 120., d) * uIn, 0.); }` });
 export const shaftMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   vertexShader: `${VIN} uniform vec4 uHall; varying vec3 vW, vR; void main() { vec3 p = vec3((9.2 - .55 * position.x) * uHall.z, position.y - .80 * position.x, -(position.z - .24 * position.x)); vec4 w = modelMatrix * IM * vec4(p, 1.); vW = w.xyz; vR = vec3(position.xy, position.z + instanceMatrix[2][3] * 8.); gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: `${LIGHT} varying vec3 vW, vR; void main() { float d = distance(vW, cameraPosition), dust = texture(uNoise, vec2(vW.x + vW.z * .6, vW.y - uTime * .25) / 9.).r * .7 + texture(uNoise, vec2(vW.z - uTime * .12, vW.y) / 2.6).g * .5; vec3 c = pane(vR.z, vR.y, 3.5) * uSunCol * mix(1., 1.8, uNight); gl_FragColor = vec4(c * .15 * dust * dust * smoothstep(1.5, 12., d) * smoothstep(420., 60., d) * exp(-vR.x * .035) * smoothstep(0., 2., vR.x) * uIn, 0.); }` });

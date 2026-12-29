@@ -13,7 +13,7 @@ const bow = q => { const h = (TOP - SPRING) / HALF, R = (h * h + 1) / 2; q = cla
 export const ceiling = (x, s) => SPRING + (TOP - SPRING) * Math.max(bow(x / HALF), bow((s - 4) / 4));
 
 // a heap of triangles that remembers what each is made of
-class Kit {
+export class Kit {
   constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; }
   vert(p, n, col, kind, ao) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(col[0], col[1], col[2], ao); this.k.push(kind); return this.k.length - 1; }
   quad(a, b, c, d, col, kind, ao = 1) {
@@ -45,7 +45,7 @@ class Kit {
 }
 
 // half an arch: [along, up] from one foot over the point to the other
-const arch = (a0, a1, spring, rise, n) => { const w = (a1 - a0) / 2, R = (rise * rise + w * w) / (2 * w), l = []; for (let i = 0; i <= n; i++) { const q = i / n * 2 - 1, u = Math.sign(q) * (1 - Math.pow(1 - Math.abs(q), 1.6)); l.push([a0 + w + u * w, spring + Math.sqrt(Math.max(0, R * R - (Math.abs(u) * w + R - w) ** 2))]); } l[0][1] = l[n][1] = spring; return l; };
+export const arch = (a0, a1, spring, rise, n) => { const w = (a1 - a0) / 2, R = (rise * rise + w * w) / (2 * w), l = []; for (let i = 0; i <= n; i++) { const q = i / n * 2 - 1, u = Math.sign(q) * (1 - Math.pow(1 - Math.abs(q), 1.6)); l.push([a0 + w + u * w, spring + Math.sqrt(Math.max(0, R * R - (Math.abs(u) * w + R - w) ** 2))]); } l[0][1] = l[n][1] = spring; return l; };
 // a wall with an arched opening in it. put(a, y) says where in the world a point of the wall is
 function pierced(k, put, a0, a1, y0, y1, pts, col, kind, ao = 1) {
   const L = pts[0], R = pts[pts.length - 1]; if (L[0] > a0 + 1e-4) k.quad(put(a0, y0), put(L[0], y0), put(L[0], y1), put(a0, y1), col, kind, ao); if (R[0] < a1 - 1e-4) k.quad(put(R[0], y0), put(a1, y0), put(a1, y1), put(R[0], y1), col, kind, ao);
@@ -53,7 +53,7 @@ function pierced(k, put, a0, a1, y0, y1, pts, col, kind, ao = 1) {
 }
 const foot = (pts, y) => [[pts[0][0], y], ...pts, [pts[pts.length - 1][0], y]]; // the arch and the jambs under it
 // mouldings: a fat roll between two hollows, and simpler ones
-const roll = (w, d, n) => { const l = [[-w, -.02], [-w, d * .30], [-w * .72, d * .36]]; for (let i = 0; i <= n; i++) { const a = PI - i / n * PI; l.push([Math.cos(a) * w * .52, d * .42 + Math.sin(a) * d * .58]); } l.push([w * .72, d * .36], [w, d * .30], [w, -.02]); return l; }, slab = (w, d) => [[-w, 0], [-w, d], [w, d], [w, 0]], round = (r, n) => Array.from({ length: n + 1 }, (_, i) => { const a = PI * 1.25 - i / n * PI * 1.5; return [Math.cos(a) * r, Math.sin(a) * r]; });
+export const roll = (w, d, n) => { const l = [[-w, -.02], [-w, d * .30], [-w * .72, d * .36]]; for (let i = 0; i <= n; i++) { const a = PI - i / n * PI; l.push([Math.cos(a) * w * .52, d * .42 + Math.sin(a) * d * .58]); } l.push([w * .72, d * .36], [w, d * .30], [w, -.02]); return l; }, slab = (w, d) => [[-w, 0], [-w, d], [w, d], [w, 0]], round = (r, n) => Array.from({ length: n + 1 }, (_, i) => { const a = PI * 1.25 - i / n * PI * 1.5; return [Math.cos(a) * r, Math.sin(a) * r]; });
 
 // a curled leaf, as on capitals and up the edges of gables
 function leaf(k, m, s, n, col, kind, ao) { const w = [.42, .52, .40, .22, .03], P = [[0, 0], [.10, .42], [.30, .78], [.58, .92], [.72, .72]], at = (i, u) => { const e = w[i] * u; return new THREE.Vector3(e * s, (P[i][1] - Math.abs(u) * .08) * s, (P[i][0] - u * u * .12) * s).applyMatrix4(m).toArray(); }; for (let i = 0; i < 4; i++) for (let u = -n; u < n; u++) k.quad(at(i, u / n), at(i, (u + 1) / n), at(i + 1, (u + 1) / n), at(i + 1, u / n), col, kind, ao * (.65 + .35 * i / 3)); }
@@ -219,8 +219,8 @@ export class Nave {
   }
   // S: where you are. eye: where you look from, in the moved world
   update(S, off, eye, vp) {
-    const n = nave(S.t), u = U.uHall.value; if (!n || n.from - S.t > 1650 || S.t - n.to > 420) { this.now = null; this.group.visible = false; u.w = 0; this.inside = U.uIn.value = 0; return; }
-    if (this.now !== n) { this.now = n; this.side = U.uSun.value.x >= 0 ? 1 : -1; } this.group.visible = true; const f = n.from, wrap = v => v % (2 * PI);
+    const n = nave(S.t), u = U.uHall.value; if (!n || n.alley || n.from - S.t > 1650 || S.t - n.to > 420) { this.now = null; this.group.visible = false; u.w = 0; this.inside = U.uIn.value = 0; return; }
+    if (this.now !== n) { this.now = n; U.uKow.value = 0; this.side = U.uSun.value.x >= 0 ? 1 : -1; } this.group.visible = true; const f = n.from, wrap = v => v % (2 * PI);
     u.set(-f - off.z, LONG, this.side, 1); U.uHallP.value.set(wrap(f * .0045 + 1), wrap(f * .0127 + .4), wrap(f * .031), 72 - .25 * f - off.y); U.uHallQ.value.set(wrap(f * .017), wrap(f * .043)); U.uHallX.value = 290 - off.x;
     const et = -eye.z - off.z, ex = eye.x + off.x - centre(et), deep = Math.min(et - f, n.to - et); this.inside = U.uIn.value = Math.abs(ex) < 14 ? smooth(-3, 9, deep) : 0;
     for (const m of this.all) m.count = 0; const el = this.m.elements, put = (m, x, y, t, cx, cy, turned, id, lo, hi) => { const s = turned ? -1 : 1; el[0] = s; el[1] = el[2] = 0; el[3] = lo; el[4] = 0; el[5] = 1; el[6] = 0; el[7] = hi; el[8] = -cx * s; el[9] = -cy * s; el[10] = s; el[11] = id; el[12] = x - off.x; el[13] = y - off.y; el[14] = -t - off.z; el[15] = 1; m.setMatrixAt(m.count++, this.m); };
