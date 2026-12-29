@@ -73,7 +73,7 @@ const SRC = {
             float k = smoothstep(-34.0, -13.0, P.z), edge = abs(P.x) - wide; vec3 bg = vec3(0.09, 0.063, 0.055);
             if (edge > 0.55 || P.z < -24.0 || P.z > 7.0) discard;
             vec3 c; if (edge > 0.0) { float r = edge / 0.55; c = mix(wood, wood * 0.36, abs(r - 0.35) * 1.4); c += pow(1.0 - abs(r - 0.35), 10.0) * 0.22; }
-            else { float n = h(floor(P.xz * 46.0)); vec3 felt = cloth * (0.88 + 0.2 * n); vec4 a = texture(art, vec2(P.x / wide * 0.5 + 0.5, (P.z + 24.0) / 30.0)); felt = mix(felt, print, a.a * 0.62); float pool = exp(-dot(P.xz - vec2(0.0, -4.0), P.xz - vec2(0.0, -4.0)) * vec2(0.012, 0.012).x); c = felt * (0.42 + 0.95 * pool); c = mix(c, (c * vec3(1.35, 0.62, 0.55) + vec3(0.05, 0.0, 0.0)) * (0.62 + 0.5 * pool + 0.05 * sin(time * 2.2)), mood); c *= 0.55 + 0.45 * smoothstep(0.0, -0.5, edge);
+            else { float n = h(floor(P.xz * 46.0)); vec3 felt = cloth * (0.88 + 0.2 * n); vec4 a = texture(art, vec2(P.x / wide * 0.5 + 0.5, (P.z + 24.0) / 30.0)); felt = mix(felt, print, a.a * 0.62); float pool = exp(-dot(P.xz - vec2(0.0, -4.0), P.xz - vec2(0.0, -4.0)) * vec2(0.012, 0.012).x); c = felt * mix(vec3(0.34, 0.38, 0.60), vec3(1.46, 1.36, 1.18), pool); c = mix(c, (c * vec3(1.35, 0.62, 0.55) + vec3(0.05, 0.0, 0.0)) * (0.62 + 0.5 * pool + 0.05 * sin(time * 2.2)), mood); c *= 0.55 + 0.45 * smoothstep(0.0, -0.5, edge);
                 float line = smoothstep(0.05, 0.02, abs(P.z - 3.1)); c = mix(c, vec3(0.95, 0.25, 0.2), line * 0.8); }
             o = vec4(mix(bg, c, k), 1.0); }`]
 };
