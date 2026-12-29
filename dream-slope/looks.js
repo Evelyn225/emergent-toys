@@ -5,15 +5,15 @@ import { pants, patch, HIP, TH, SH } from './legs.js';
 
 export const PELVIS = 0, CHEST = 1, HEAD = 2, ARM = 3, HAND = 7, LEG = 9, BOARD = 13, SCARF = 14, UA = .285, FA = .255;
 const gauss = (x, w) => Math.exp(-(x * x) / (w * w)), ridge = v => 1 - Math.abs(Math.sin(v)) ** .7;
-const waist = p => [PELVIS, CHEST, smooth(-.03, .17, p.y)], bent = (up, at, w) => p => [up, up + 1, smooth(at + w, at - w, p.y)], on = b => () => [b, b, 0], angle = a => (a - .25) * TAU;
+const waist = p => [PELVIS, CHEST, smooth(-.03, .17, p.y)], bent = (up, at, w) => p => [up, up + 1, smooth(at + w, at - w, p.y)], on = b => () => [b, b, 0], angle = a => (a - .25) * TAU; const round_ = (q, k, v, o = 3) => noise(Math.cos(q) * k + o, v + Math.sin(q) * k); // noise that meets itself on the other side
 
 // ---- pieces more than one outfit is cut from
 // the top under the jacket: close to the body, and in at the waist
-export function top(P, o = {}) { const R = through([[.34, .11, .11, .150], [.24, .105, .10, .140], [.14, .094, .090, .122], [.06, .085, .084, .112], [-.01, .088, .092, .118], [-.060, .084, .094, .118]]); P.loft({ on: 'under', n: 16, m: 32, rough: .93, bone: waist, at: (t, a) => { const y = lerp(.30, -.060, t); return section(y, R(y), a, .94, ridge(y * 40 + noise(a * 9, y * 9) * 1.4) * .003 * gauss(y + .02, .07)); }, ...o }); }
+export function top(P, o = {}) { const R = through([[.34, .11, .11, .150], [.24, .105, .10, .140], [.14, .094, .090, .122], [.06, .085, .084, .112], [-.01, .088, .092, .118], [-.060, .084, .094, .118]]); P.loft({ on: 'under', n: 16, m: 32, rough: .93, bone: waist, at: (t, a) => { const y = lerp(.30, -.060, t); return section(y, R(y), a, .94, ridge(y * 40 + round_(a * TAU, 1.4, y * 9) * 1.4) * .003 * gauss(y + .02, .07)); }, ...o }); }
 // a short jacket. hem: how high it ends. Sewn across in a few places, and gathered into a band at the bottom
 export function jacket(P, { hem = .115, seams = 4, puff = .011, rough = .42 } = {}) {
   const R = through([[.468, .074, .080, .084], [.448, .080, .088, .096], [.425, .092, .104, .122], [.395, .108, .120, .152], [.350, .125, .134, .172], [.270, .140, .142, .182], [.190, .142, .142, .180], [hem + .035, .136, .136, .170], [hem + .012, .122, .122, .152], [hem - .020, .119, .119, .147]]);
-  const fold = (y, a) => { const q = angle(a), f = Math.abs(Math.sin(q)); return ridge((y - .3) * 21 + f * 3.4 + noise(q * 1.3, y * 7) * 1.8) * .0075 * gauss(y - .245, .085) * smooth(.45, .95, f) + noise(q * 1.7 + 4, y * 11) * .0032 + ridge(q * 9 + noise(q * 3, 2) * 2) * .0038 * gauss(y - hem - .030, .022); };
+  const fold = (y, a) => { const q = angle(a), f = Math.abs(Math.sin(q)); return ridge((y - .3) * 21 + f * 3.4 + round_(q, 1.3, y * 7) * 1.8) * .0075 * gauss(y - .245, .085) * smooth(.45, .95, f) + round_(q, 1.7, y * 11, 4) * .0032 + ridge(q * 9 + round_(q, 3, 2) * 2) * .0038 * gauss(y - hem - .030, .022); };
   const roll = y => { const u = (y - hem - .012) / (.40 - hem - .012) * seams; return y < hem + .014 || y > .40 ? 0 : (Math.abs(Math.sin(u * PI)) ** .62 - .6) * puff; };
   P.loft({ on: 'torso', n: 44, m: 56, rough, bone: waist, at: (t, a) => { const y = lerp(.468, hem - .020, t); return section(y, R(y), a, .84, roll(y) + fold(y, a)); }, shade: (t, a, p) => 1 - .25 * gauss(p.y - hem - .008, .012) });
   P.loft({ on: 'plain', n: 3, m: 40, flip: true, rough: .9, tint: [.45, .30, .38], bone: waist, at: (t, a) => { const y = lerp(hem - .020, hem + .10, t); return section(y, R(Math.max(y, hem - .02)), a, .84, -.004 - .012 * t); } }); // the inside of it
@@ -21,7 +21,7 @@ export function jacket(P, { hem = .115, seams = 4, puff = .011, rough = .42 } = 
 export function sleeve(P, s, { rough = .42, seams = 5, puff = .009, r = [.080, .074, .064], cuff = .050 } = {}) {
   const L = UA + FA, R = through([[.066, .012], [.058, .040], [.036, .066], [.0, r[0]], [-.12, r[0] * .97], [-UA, r[1]], [-UA - .12, r[2] * 1.02], [-L + .052, r[2]], [-L + .030, cuff + .003], [-L - .004, cuff]]);
   P.loft({ on: 'sleeve', mirror: s, n: 44, m: 28, rough, bone: bent(ARM + (s > 0 ? 2 : 0), -UA, .070), at: (t, a) => { const y = lerp(.066, -L - .004, t), q = angle(a), [k] = R(y), u = (y + L - .034) / (L + .02) * seams, inside = Math.max(0, Math.cos(q)); let o = y > -L + .036 && y < .02 ? (Math.abs(Math.sin(u * PI)) ** .62 - .6) * puff : 0;
-    o -= ridge(y * 44 + Math.cos(q) * .8 + noise(q * 1.1, y * 5) * 2.2) * .011 * gauss(y + UA, .070) * inside; o += ridge(y * 50 + noise(q, y * 9) * 2.6) * .006 * gauss(y + L - .070, .040) + noise(q * 1.5 + 9, y * 9) * .0035; return V(Math.cos(q) * (k + o), y, Math.sin(q) * (k + o)); }, shade: (t, a, p) => 1 - .22 * gauss(p.y + L - .034, .012) });
+    o -= ridge(y * 44 + Math.cos(q) * .8 + round_(q, 1.1, y * 5) * 2.2) * .011 * gauss(y + UA, .070) * inside; o += ridge(y * 50 + round_(q, 1, y * 9) * 2.6) * .006 * gauss(y + L - .070, .040) + round_(q, 1.5, y * 9, 9) * .0035; return V(Math.cos(q) * (k + o), y, Math.sin(q) * (k + o)); }, shade: (t, a, p) => 1 - .22 * gauss(p.y + L - .034, .012) });
 }
 export function belt(P, { y = -.056, w = .032, on: piece = 'strap', rough = .35, out = .012 } = {}) { const H = [.100, .108, .138]; P.loft({ on: piece, part: [0, 0, 1, 1], n: 4, m: 48, rough, bone: on(PELVIS), at: (t, a) => { const q = angle(a), u = t * 2 - 1; return section(y + .010 * Math.cos(q) - u * w / 2, H, a, .92, out - .005 * u * u); } }); }
 // fur round a line: a soft body, and the layers of hair on it
@@ -63,7 +63,7 @@ export function fringe(P, hair, streak) {
 export function bunch(P, hair, streak, { long = .62, wide = .050, two = true, count = 16 } = {}) {
   const H = lin(hair), T = lin(streak), LINK = .175; for (const s of two ? [-1, 1] : [0]) { const base = s > 0 ? 21 : SCARF, bone = p => { const q = clamp(-p.y / LINK, 0, 4.999), b = Math.floor(q); return [base + b, base + Math.min(4, b + 1), smooth(.45, 1, q - b)]; };
     for (let i = 0; i < count; i++) { const a = i * 2.39996, r = Math.sqrt((i + .5) / count), h = noise(i * 3.7, s * 5 + 9), l = long * (1 - .30 * r * r + .10 * h), W = wide * r, C = Math.cos(a), D = Math.sin(a), p = (u, k, flick = 0) => [C * W * k + flick * C * .03, -l * u, D * W * k + s * .020 * Math.sin(u * 2.6) + flick * (D * .025 + s * .018)];
-      lock(P, [[C * .010, .006, D * .010 - s * .02], p(.10, .75), p(.30, 1.12), p(.55, 1), p(.80, .62, .3), p(1, .34, 1.2 + h)], .0155 + .006 * (1 - r), bone, i % 4 === 1 ? T : H, { n: 15, m: 6, flat: .5, u: (i % 4) * .25, up: [C, 0, D + .01], taper: .94, root: .62 }); } }
+      lock(P, [[C * .010, .006, D * .010 - s * .02], p(.10, .75), p(.30, 1.12), p(.55, 1), p(.80, .66, .1), p(.96, .16, .9 + h)], .0155 + .006 * (1 - r), bone, i % 4 === 1 ? T : H, { n: 15, m: 6, flat: .5, u: (i % 4) * .25, up: [C, 0, D + .01], taper: .80, root: .62 }); } }
 }
 // a face, and the way light runs along hair. Both go on the sheet
 const makeup = (cl, o) => cl.on('face', (c, h, W, H) => { SEW.fill(c, o.skin || '#f5c5b3', 0, 0, W, H); const X = z => (.5 + z / .24) * W, Y = y => (.30 - y) / .34 * H, soft = (x, y, r, col) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
@@ -75,16 +75,17 @@ const basics = (cl, o) => { makeup(cl, o); strands(cl); cl.on('knit', (c, h, W, 
 
 // ---- Bubblegum. Baby pink, chocolate and white, and it is all there for the jacket: short, soft, fur at the neck, and a heart across the back
 const PINK = '#f59cc2', HOT = '#ee4f94', CREAM = '#fff3f4', BROWN = '#5a3a37', SILVER = '#d5d9e6';
-const FLARE = { foot: -TH - SH - .052, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.148, slouch: .8, over: .16, pinch: .44, waist: [.100, .112, .140] };
+const FLARE = { foot: -TH - SH - .030, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.148, slouch: .8, over: .36, pinch: .44, waist: [.100, .112, .140] };
 export const bubblegum = {
   frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.146, .318, 0], hang: [-.112, -.075, -.092], goes: { board: 'sweetheart', charm: 'heart' },
+  mitt: { glove: lin('#f48fba'), cuff: lin('#fbeef0'), strap: lin(HOT), tab: lin(BROWN), palm: lin('#e272a4') },
   charms: [.85, 1.0], kit: { glove: [lin('#f48fba'), .95], glove2: [lin('#ea78ab'), .95], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
   sew(P) {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
     top(P); jacket(P); for (const s of [-1, 1]) sleeve(P, s); this.trousers(P); belt(P);
     P.put(buckle(), [.80, .82, .88, -.14], [PELVIS, PELVIS, 0]);
     // the hood, lying down the back, and the fur on it that goes round the neck
-    P.loft({ on: 'collar', n: 14, m: 28, rough: .42, bone: on(CHEST), at: (t, a) => { const q = angle(a), k = Math.sin(t * PI), y = Math.cos(t * PI), sag = noise(q * 1.5, t * 5) * .006; return V(-.098 + Math.cos(q) * k * (.058 + sag) - .016 * (1 - y) * .5, .402 + y * .074 - .010 * gauss(Math.sin(q) * k, .4) * (1 - y), Math.sin(q) * k * (.128 + sag)); } });
+    P.loft({ on: 'collar', n: 14, m: 28, rough: .42, bone: on(CHEST), at: (t, a) => { const q = angle(a), k = Math.sin(t * PI), y = Math.cos(t * PI), sag = round_(q, 1.5, t * 5) * .006; return V(-.098 + Math.cos(q) * k * (.058 + sag) - .016 * (1 - y) * .5, .402 + y * .074 - .010 * gauss(Math.sin(q) * k, .4) * (1 - y), Math.sin(q) * k * (.128 + sag)); } });
     const round = t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.022 + (c > 0 ? .104 : .132) * c, .452 + .030 * -c + .010 * Math.cos(q * 2), .122 * d); }; trim(P, round, t => .026 + .007 * -Math.cos(t * TAU), on(CHEST), white, { n: 44, m: 12, long: .026 });
     for (const s of [-1, 1]) { const b = HAND - 3 + (s > 0 ? 2 : 0), y = -UA - FA + .004, c = t => { const q = t * TAU; return V(Math.cos(q) * .046, y, Math.sin(q) * .046); }; trim(P, c, .014, on(b), white, { n: 20, m: 8, long: .018, up: V(0, 1, .01) }); }
     headOf(P, { hair: '#f3c795', streak: '#f79cc6', lens: '#ff5fa6', band: HOT }); fringe(P, '#f3c795', '#f58cbb'); bunch(P, '#f0c28e', '#f58cbb');
