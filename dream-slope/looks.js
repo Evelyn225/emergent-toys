@@ -90,6 +90,12 @@ export const bubblegum = {
     for (const [x, y, z, a, r, c] of [[.052, .286, .066, .7, .030, '#7fd4ff'], [.030, .296, -.070, -.9, .026, '#c9a2ff'], [-.092, .286, .030, 2.7, .030, '#ff7ab8'], [-.118, .236, -.036, 3.5, .034, '#7fd4ff'], [-.030, .300, -.048, -1.4, .024, '#ffe38a']]) for (const g of clipParts(r)) { g.rotateZ(.35).rotateY(-a).translate(...big(V(x, y, z)).toArray()); P.put(g, [...lin(c), .16], [HEAD, HEAD, 0]); }
     for (const s of [-1, 1]) trim(P, t => big(V(-.036 + Math.cos(t * TAU) * .021, .278 + Math.sin(t * TAU) * .021, s * .101)), .009, hd, hot, { n: 16, m: 7, long: .014, up: V(0, 0, 1) });
   },
+  // what you see of it when you look down yourself
+  lower(P) {
+    this.trousers(P, { n: 140, m: 84 }); belt(P); P.put(buckle(), [.80, .82, .88, -.14], [PELVIS, PELVIS, 0]); top(P); jacket(P);
+    P.loft({ on: 'plain', n: 5, m: 28, rough: .95, tint: lin(HOT), bone: on(CHEST), at: (t, a) => { const q = angle(a), k = 1 - t; return V(-.010 + Math.cos(q) * .092 * k, .418 + .010 * t, Math.sin(q) * .100 * k); } }); // nobody looks down the neck of it
+    trim(P, t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.012 + .100 * c, .428, .112 * d); }, .020, on(CHEST), lin('#fbeef0'), { n: 40, m: 10, long: .022 });
+  },
   trousers(P, o) { return pants(P, { ...FLARE, n: 90, m: 56, rough: .95, lining: lin('#2a1512'), ...o }); },
   paint() {
     const cl = basics(new Cloth(), {}); const Y = (y, a = .468, b = .095, H = 416) => (a - y) / (a - b) * H;

@@ -8,7 +8,7 @@ import { merge, paint, clamp, damp } from './util.js';
 
 export const RAILS = { outfit: OUTFITS, board: BOARDS, charm: CHARMS };
 const WRIST = [-.012, -.022, .074], KEY = 'dream-slope-dress', AT = new THREE.Vector3(), PUSH = new THREE.Vector3(), OUT = new THREE.Vector3(), Q = new THREE.Quaternion();
-const mitt = o => o.mitt || MITT, sheet = o => o.cloth ??= o.paint ? o.paint() : cloth(); // a picture is painted the first time somebody puts it on
+const mitt = o => o.mitt || MITT, sheet = o => o.cloth ??= o.paint ? o.paint() : cloth(o); // a picture is painted the first time somebody puts it on
 
 export class Dress {
   constructor(self, vm, held) { Object.assign(this, { self, vm, held }); this.on = { outfit: 0, board: 0, charm: 0 }; this.swing = new Swing(.080); this.beads = new THREE.Mesh(new THREE.BufferGeometry(), held.mat); this.beads.matrixAutoUpdate = this.beads.frustumCulled = this.beads.visible = false; held.root.add(this.beads); this.lean = this.drop = 0; vm.wear(OUTFITS[0], BOARDS[0], null, sheet(OUTFITS[0])); }
