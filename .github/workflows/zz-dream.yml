@@ -1,0 +1,21 @@
+name: Dream Slope sliders (scratch)
+on:
+  push:
+    branches: [dream-slope-volume-scratch]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [measure, desktop, phone, webkit, firefox] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: base }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ (matrix.part == 'webkit' || matrix.part == 'firefox') && matrix.part || 'chromium' }}
+      - run: node tools/zz-dream.cjs ${{ matrix.part }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.part }}", path: out }
