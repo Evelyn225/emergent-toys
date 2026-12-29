@@ -1,0 +1,26 @@
+name: House Edge music (scratch)
+on:
+  push:
+    branches: [claude/house-edge-music-scratch]
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node --test test/house-edge-rules.test.cjs test/browser/house-edge.browser.test.cjs
+  other:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { browser: [webkit, firefox] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tools/zz-music.cjs ${{ matrix.browser }}
