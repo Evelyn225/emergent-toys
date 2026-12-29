@@ -6,13 +6,13 @@ import { Cloth, V, noise, lerp, smooth, clamp, TAU, PI, through, SEW } from './c
 
 export const TH = .435, SH = .420, HIP = [.004, -.030, .080], LEG = 9;
 const gauss = (x, w) => Math.exp(-(x * x) / (w * w)), ridge = v => 1.1 - Math.sqrt(Math.sin(v) ** 2 + .035), fold_ = v => 1.09 - Math.sqrt(Math.sin(v) ** 2 + .20), soft = v => .5 + .5 * Math.sin(v);
-const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p, CROTCH = -.170;
+const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p, FORK = -.170;
 
 // how far down the leg a height is on the sheet, and back
 export const CUT = { rise: -.050, foot: -TH - SH - .018 }, tall = (o = CUT) => o.foot + HIP[1] - o.rise;
 // one half. a: 0 the front seam, .25 the outside of the leg, .5 the back seam, .75 the inside. t: 0 the waist, 1 the hem
 export function half(o = {}) {
-  const { rise = CUT.rise, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080 } = o;
+  const { rise = CUT.rise, crotch: CROTCH = FORK, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080, pinch = .17 } = o;
   const F = foot + HIP[1], K = -TH + HIP[1], H = through([[rise, ...waist], [rise - .030, lerp(waist[0], seat[0], .55), lerp(waist[1], seat[1], .55), lerp(waist[2], seat[2], .60)], [-.135, ...seat], [-.190, seat[0] * .97, seat[1] * .94, seat[2]], [-.30, thigh, thigh, hz + thigh]]), R = through([[.02, thigh * 1.02], [-.16, thigh * 1.03], [-.30, thigh * .97], [K + .05, knee * 1.05], [K - .03, knee], [K - .15, calf], [F + .10, lerp(calf, hem, .7)], [F, hem]]), k3 = side * 7 + 2;
   const at = (t, a) => { a -= Math.floor(a);
     const y = lerp(rise, F, t), q = a * TAU, c = Math.cos(q), d = Math.sin(q), k = smooth(-.080, -.235, y), n = noise(c * 1.1 + k3, y * 6 + d), n2 = noise(d * 1.3 + 5, y * 11 + c + k3), low = smooth(K, F, y);
@@ -22,17 +22,17 @@ export function half(o = {}) {
     f += (ridge(y * 26 - q * .5 + n * 2.4) * .021 + soft(y * 58 + q * 1.5 + n2 * 2) * .005) * gauss(y - F - stack, .070) * slouch;
     f += (fold_(q * 1.5 + y * 9.5 + n * 1.5 + k3) * .0230 * smooth(-.18, -.30, y) * (1 - .55 * gauss(y - K, .09)) + fold_(q * 1.5 - y * 8 + n * 1.8 + 1) * .0150 * low + n * .004 + n2 * .002) * drape;
     f *= 1 - .7 * smooth(F + .16, F + .05, y) * Math.max(0, -c); f += .014 * gauss(y - K - .012, .075) * Math.max(0, c) ** 1.5; // the kneecap keeps it full in front when the leg bends
-    const [hf, hb, hs] = H(y), [r0] = R(y), r = r0 * (1 - .17 * smooth(F + .20, F + .06, y) * Math.max(0, -c) ** .8) /* flat against the back of the binding */, inner = a > .5, g = f * smooth(rise - .01, rise - .07, y);
+    const [hf, hb, hs] = H(y), [r0] = R(y), r = r0 * (1 - pinch * smooth(F + .20, F + .06, y) * Math.max(0, -c) ** .8) /* flat against the back of the binding */, inner = a > .5, g = f * smooth(rise - .01, rise - .07, y);
     const x0 = (.004 + .010 * low) * k, lx = x0 + c * (r + f), lz = hz + d * (r + f) * .98; let hx, hz_;
     if (inner) { hx = lerp(-hb, hf, (a - .5) * 2); hz_ = 0; } else { hx = pw(c, .94) * ((c > 0 ? hf : hb) + g); hz_ = pw(Math.max(0, d), .90) * (hs + g); }
-    let z = lerp(hz_, lz, k); if (inner || z < .03) z = Math.max(z, .006 * smooth(CROTCH, CROTCH - .06, y)); if (inner && y > CROTCH) z = 0; else if (inner) z *= smooth(CROTCH, CROTCH - .05, y);
+    let z = lerp(hz_, lz, k); { const rise_ = smooth(CROTCH - .045, CROTCH + .015, y), m = Math.min(a, Math.abs(a - .5)); if (!inner && rise_ > 0) z *= lerp(1, Math.sin(smooth(0, .13, m) * PI / 2), rise_); } /* down to the crotch the halves meet at the seam */ if (inner || z < .03) z = Math.max(z, .006 * smooth(CROTCH, CROTCH - .06, y)); if (inner && y > CROTCH) z = 0; else if (inner) z *= smooth(CROTCH, CROTCH - .05, y);
     return V(lerp(hx, lx, k), y + (t > .955 ? over * Math.max(0, c * r) * (t - .955) / .045 : 0), z);
   };
-  const L = LEG + (side > 0 ? 2 : 0), own = p => { const z = Math.abs(p.z), u = p.y - HIP[1] - .34 * p.x; return smooth(.045, -.135, u) * Math.max(smooth(0, .070, z), smooth(CROTCH + .005, CROTCH - .085, p.y)); }, w = .080;
+  const L = LEG + (side > 0 ? 2 : 0), own = p => { const z = Math.abs(p.z), u = p.y - HIP[1] - .34 * p.x; return smooth(.045, -.135, u) * (o.hold ? smooth(rise - .025, rise - .085, p.y) : 1) * Math.max(smooth(0, .070, z), smooth(CROTCH + .005, CROTCH - .085, p.y), 0) * (o.hold ? 1 - smooth(.050, .004, z) * smooth(CROTCH - .06, CROTCH + .015, p.y) : 1); }, w = .080;
   const bone = p => p.y > K + .16 ? [0, L, own(p)] : [L, L + 1, smooth(K + w, K - w, p.y + .10 * (p.x) * gauss(p.y - K, .08))];
   return { at, bone, side, K, F, rise };
 }
-const ROWS = (h, n) => { const w = y => 1 + 1.3 * gauss(y - h.K, .10) + 1.2 * gauss(y - CROTCH, .06) + 1.1 * gauss(y - h.F - .06, .08), T = [0]; const N = 400; let s = 0; for (let i = 0; i < N; i++) { s += w(lerp(h.rise, h.F, (i + .5) / N)); T.push(s); } const out = []; let j = 0; for (let i = 0; i <= n; i++) { const g = i / n * s; while (j < N && T[j + 1] < g) j++; out.push(clamp((j + (g - T[j]) / Math.max(1e-6, T[j + 1] - T[j])) / N)); } return out; };
+const ROWS = (h, n) => { const w = y => 1 + 1.3 * gauss(y - h.K, .10) + 1.2 * gauss(y - FORK, .06) + 1.1 * gauss(y - h.F - .06, .08), T = [0]; const N = 400; let s = 0; for (let i = 0; i < N; i++) { s += w(lerp(h.rise, h.F, (i + .5) / N)); T.push(s); } const out = []; let j = 0; for (let i = 0; i <= n; i++) { const g = i / n * s; while (j < N && T[j + 1] < g) j++; out.push(clamp((j + (g - T[j]) / Math.max(1e-6, T[j + 1] - T[j])) / N)); } return out; };
 export function pants(P, o = {}) {
   const both = []; for (const s of [-1, 1]) { const h = half({ ...o, side: s }), { rough = .90, n = 74, m = 40, tint } = o; both.push(h);
     P.loft({ on: 'leg', mirror: s, ts: ROWS(h, n), m, rough, bone: h.bone, at: h.at, tint, shade: (t, a, p) => p.y < h.F + .012 ? .86 : 1 });
@@ -76,18 +76,26 @@ export function snowpants(P, o = {}) {
     patch(P, h, [.135, .335, t(-.250), t(-.400)], { up: .015, on: 'leg', part, tint: o.tint, rough: o.rough, puff: .55, round: .07 }); patch(P, h, [.125, .345, t(-.236), t(-.290)], { up: .024, on: 'leg', part: [.62, .84, .88, .97], tint: o.tint, rough: o.rough, puff: .1, round: .10, n: 8 }); patch(P, h, [.222, .252, t(-.280), t(-.302)], { up: .031, tint: o.tab || [.05, .05, .055], rough: .6, n: 6, m: 6, round: .2 }); }
   return both;
 }
-// the front of your jacket, for when you look down it. Nobody else ever sees this one
-export function lap(P, { coat, band, zip }) {
-  const R = through([[.33, .010, .010, .010], [.31, .070, .070, .090], [.26, .112, .124, .140], [.18, .126, .142, .158], [.05, .126, .140, .160], [-.06, .134, .150, .172], [-.135, .142, .160, .184], [-.150, .130, .150, .172], [-.180, .130, .150, .172]]), bone = p => [0, 1, smooth(-.02, .24, p.y)];
-  const at = (t, a) => { const y = lerp(.33, -.180, t), q = (a - .25) * TAU, c = Math.cos(q), d = Math.sin(q), [f, b, z] = R(y), n = noise(c * 1.3 + 4, y * 7 + d), up = smooth(-.150, -.120, y), o = (ridge(y * 24 + d * 1.6 + n * 2.4) * .015 * gauss(y - .01, .13) + ridge(q * 2.5 + y * 7 + n * 2) * .0065) * up + n * .006 + ridge(q * 11 + n) * .005 * gauss(y + .135, .022); return V(c * ((c > 0 ? f : b) + o), y, d * (z + o)); };
-  P.loft({ on: 'torso', n: 60, m: 64, rough: .86, tint: coat, bone, at }); P.loft({ on: 'plain', n: 4, m: 40, flip: true, rough: .95, tint: band, bone, at: (t, a) => { const p = at(1 - t * .2, a); p.x *= .965; p.z *= .965; return p; } });
-  P.loft({ on: 'strap', n: 40, m: 6, rough: .6, tint: zip, bone, at: (t, a) => { const p = at(t, .25 + (a - .5) * .019); p.x += .0050 * Math.sin(a * PI) + .0005; return p; } });
+// the front of your jacket, for when you look down it. Nobody else ever sees this one, so it has everything the coat behind you has, but closer: the dark yoke
+// with its piping, a flap over the zip, pockets, folds where it gives at the waist and a hem drawn in on a cord
+const css = c => '#' + new THREE.Color(...c).getHexString();
+export function lap(P, { coat, strap, trim }) {
+  const R = through([[.33, .010, .010, .010], [.315, .060, .060, .080], [.27, .108, .120, .138], [.18, .124, .140, .156], [.05, .120, .134, .152], [-.03, .126, .142, .162], [-.105, .146, .164, .188], [-.135, .138, .156, .180], [-.150, .127, .146, .168], [-.185, .131, .150, .172]]), bone = p => { const u = smooth(.0, -.13, p.y) * smooth(-.03, .09, p.x) * smooth(.0, .07, Math.abs(p.z)) * .85; return u > 0 ? [0, p.z > 0 ? LEG + 2 : LEG, u] : [0, 1, smooth(-.02, .24, p.y)]; };
+  const at = (t, a) => { const y = lerp(.33, -.185, t), q = (a - .25) * TAU, c = Math.cos(q), d = Math.sin(q), [f, b, z] = R(y), n = noise(c * 1.6 + 4, y * 8 + d * 1.3), n2 = noise(d * 3 + 7, y * 17 + c), up = smooth(-.140, -.105, y); let o = fold_(y * 25 + d * 2.2 + n * 2.6) * .020 * gauss(y - .005, .085) + fold_(q * 2 + y * 9 + n * 2.4) * .010 + fold_(y * 33 - d * 3.1 + n2 * 2) * .008 * gauss(y - .16, .07); return V(c * ((c > 0 ? f : b) + o * up + n2 * .002 + ridge(q * 13 + n * 2) * .007 * gauss(y + .125, .020)), y, d * (z + o * up + n * .004)); };
+  const shade = (t, a) => { const y = lerp(.33, -.185, t); return .80 + .20 * smooth(0, .010, Math.hypot(y + .150, 0)) - .10 * gauss(y - .02, .03); };
+  P.loft({ on: 'torso', n: 90, m: 96, rough: .88, bone, at, shade }); P.loft({ on: 'plain', n: 4, m: 40, flip: true, rough: .95, tint: strap, bone, at: (t, a) => { const p = at(1 - t * .2, a); p.x *= .965; p.z *= .965; return p; } });
+  const h = { at, bone: p => bone(p), side: 1 }, T = v => (.33 - v) / .515; for (const s of [-1, 1]) { const a = .25 + s * .115; patch(P, h, [a - .062, a + .062, T(.045), T(-.095)], { up: .012, on: 'torso', part: [.02, .42, .14, .10], tint: [1, 1, 1], rough: .88, puff: .5, round: .08, n: 16, m: 16 }); patch(P, h, [a - .068, a + .068, T(.058), T(.012)], { up: .021, on: 'torso', part: [.02, .42, .14, .10], tint: [.94, .94, .94], rough: .88, puff: .15, round: .10, n: 10, m: 16 }); patch(P, h, [a - .012, a + .012, T(.030), T(.016)], { up: .030, tint: strap, rough: .5, n: 6, m: 6, round: .3 }); }
+  P.loft({ on: 'strap', n: 90, m: 6, rough: .6, tint: trim, bone, at: (t, a) => { const p = at(t, .25 + (a - .5) * .016); p.x += .0050 * Math.sin(a * PI) + .0006; return p; } });
+  for (const s of [-1, 1]) patch(P, h, [.25 + s * .012 - (s > 0 ? 0 : .016), .25 + s * .012 + (s > 0 ? .016 : 0), T(.30), T(-.150)], { up: .006, on: 'torso', part: [.02, .40, .05, .14], rough: .88, n: 60, m: 6, round: .3, puff: 0 }); // storm flap either side of the zip
 }
-const front = cl => { cl.on('torso', (c, h, W, H) => { const y = v => (.33 - v) / .51 * H, F = W * .25, st = 'rgba(255,255,255,.30)'; SEW.fill(c, '#dcdcdc', 0, 0, W, H); SEW.fill(c, '#7c7c7c', 0, y(-.150), W, H); SEW.rib(c, h, 0, y(-.150), W, H, 11, .5); SEW.seam(c, h, [[0, y(-.150)], [W, y(-.150)]], { w: 4 });
-  for (const s of [-1, 1]) { SEW.seam(c, h, [[F + s * 26, 0], [F + s * 26, y(-.150)]], { w: 3.5, stitch: st, both: false }); SEW.seam(c, h, [[F + s * W * .16, 0], [F + s * W * .145, y(.05), F + s * W * .19, y(-.150)]], { w: 4, stitch: st }); const a = [F + s * 74, y(.070)], b = [F + s * 128, y(-.060)]; for (const q of [c, h]) { q.lineCap = 'round'; q.strokeStyle = q === c ? '#5a5a5a' : SEW.gray(.7); q.lineWidth = 17; SEW.path(q, [a, b]); q.stroke(); } SEW.seam(c, h, [a, b], { w: 3, dark: .5 }); SEW.seam(c, h, [[F + s * 40, y(.10)], [F + s * 100, y(.115)], [F + s * 168, y(-.10)]], { w: 3, stitch: st, both: false }); }
-  const cr = []; for (let i = 0; i < 40; i++) { const a = noise(i * 2.3, 5), b = noise(i * 1.7, 9), X = (i * 61) % W, Y = y(.02 + b * .16); cr.push([X, Y, X + 60 + 50 * a, Y + 26 * b, 14 * a, 6]); } SEW.creases(h, cr, .30); }).on('strap', (c, h, W, H) => { SEW.fill(c, '#3a3a3c', 0, 0, W, H); for (let i = 0; i < H; i += 4) { SEW.fill(c, '#ffffff', W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); SEW.fill(h, SEW.gray(.9), W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); } }); return cl; };
+const front = (cl, { coat, yoke, trim, strap }) => { cl.on('torso', (c, h, W, H) => { const y = v => (.33 - v) / .515 * H, F = W * .25, st = 'rgba(255,255,255,.28)', edge = Array.from({ length: 65 }, (_, i) => { const a = i / 64, z = Math.abs(Math.sin((a - .25) * TAU)) * .15; return [a * W, y(.205 + .07 * smooth(0, .15, z))]; }); SEW.fill(c, css(coat), 0, 0, W, H);
+  for (let i = 0; i < 200; i++) { const X = (i * 137.5) % W, Y = (i * 89.3) % H, r = 20 + (i * 13) % 46, n = noise(i * 1.3, 4), g = c.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, n > 0 ? `rgba(255,255,255,${n * .18})` : `rgba(60,20,0,${-n * .22})`); g.addColorStop(1, 'rgba(128,90,40,0)'); c.fillStyle = g; c.fillRect(X - r, Y - r, r * 2, r * 2); }
+  SEW.path(c, [[0, 0], ...edge, [W, 0]], true); c.fillStyle = css(yoke); c.fill(); SEW.path(c, edge); c.strokeStyle = css(trim); c.lineWidth = 9; c.stroke(); SEW.path(h, edge); h.strokeStyle = SEW.gray(.8); h.lineWidth = 8; h.stroke(); SEW.seam(c, h, edge.map(([X, Y]) => [X, Y + 13]), { w: 3, stitch: st, both: false });
+  for (const v of [-.103, -.150]) SEW.seam(c, h, [[0, y(v)], [W, y(v)]], { w: 4, stitch: st, both: false }); SEW.fill(c, css(strap), 0, y(-.162), W, H); SEW.rib(c, h, 0, y(-.162), W, H, 11, .4);
+  for (const s of [-1, 1]) SEW.seam(c, h, [[F + s * W * .20, y(.20)], [F + s * W * .19, y(.05), F + s * W * .215, y(-.103)]], { w: 4, stitch: st });
+  const cr = []; for (let i = 0; i < 70; i++) { const a = noise(i * 2.3, 5), b = noise(i * 1.7, 9), X = (i * 61) % W, Y = y(.03 + b * .19); cr.push([X, Y, X + 90 + 70 * a, Y + 34 * b, 18 * a, 6 + 5 * Math.abs(b)]); } for (let i = 0; i < 90; i++) { const a = noise(i * 1.9, 3), X = i / 90 * W; cr.push([X, y(-.108), X + 10 * a, y(-.130 - .012 * Math.abs(a)), 3 * a, 4]); } SEW.creases(h, cr, .55); }).on('strap', (c, h, W, H) => { SEW.fill(c, '#3a3a3c', 0, 0, W, H); for (let i = 0; i < H; i += 4) { SEW.fill(c, '#ffffff', W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); SEW.fill(h, SEW.gray(.9), W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); } }); return cl; };
 // everybody in the same kind of trousers has the same picture
-let sheet; export const cloth = () => sheet ??= front(shell(new Cloth())).texture();
+let sheet; export const cloth = o => sheet ??= front(shell(new Cloth()), o).texture();
 
 // ---- how you stand, seen from inside. Everything is in the board's own space: e is your eye, v which way you look. Your hips stay just behind
 // what you can see and your knees go out over your toes, so looking down you see both legs all the way to the board

@@ -119,7 +119,7 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 #pause h2 b { font: 400 18px/1 DreamSign, sans-serif; }
 .menu button, .menu .slide { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0 18px; font: 400 23px/1.2 DreamSign, sans-serif; color: var(--paper); background: none; border: 0; cursor: pointer; text-align: left; transition: padding .18s var(--out); }
 .menu .set { font-size: 18px; min-height: 46px; }
-.menu #view-mode { margin-top: 18px; }
+.menu #outfit { margin-top: 18px; }
 .menu output { font: 16px/1 DreamDot, monospace; }
 .menu button.set:hover output::before, .menu .set:focus-visible output::before { content: '← '; }
 .menu button.set:hover output::after, .menu .set:focus-visible output::after { content: ' →'; }
