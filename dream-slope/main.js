@@ -146,12 +146,13 @@ async function start() {
     else if (what === 'chute') sound.note(6, .05); else if (what === 'ledge') { burst(26, 3.4); sound.swish(); }
     else if (what === 'roof') { sound.clank(); sound.note(5, .05); rumble(.3, .3, 120); } else if (what === 'alight') { sound.note(2, .06); sound.toot(); }
     else if (what === 'grind') { sound.clank(); sound.note(4, .05); }
-    else if (what === 'under') sound.note(3, .06);
+    else if (what === 'grab') self.hold = o;
+    else if (what === 'under' || what === 'near') { sound.note(3, .06); if (!S.air) words.trick([[what === 'under' ? 'limbo' : 'close'], ...(what === 'near' ? [['call']] : [])], what === 'near' ? o.pts : 150, 0); }
     else if (what === 'arch') sound.note([0, 1, 2, 3, 4, 5, 4, 2][arch++ % 8], .07);
     else if (what === 'yarn') { sound.note(4, .05); sound.note(7, .035, .09); }
     else if (what === 'land') { rumble(.3, o.bad ? .9 : Math.min(.7, .15 + o.air * .3), o.bad ? 280 : 140);
       if (o.hit > 1.5) { sound.land(o.hit, o.bad); burst(24 + o.hit * 7, 3.4); }
-      if (o.bad) { words.trick([['あぶない'], ['sketchy']], 0, '', true); sound.sour(); } else if (o.trick) { const n = []; if (o.over && o.half) n.push(`${o.from ? 'switch ' : ''}${['', '', 'double ', 'triple '][o.over] ?? `${o.over}x `}cork`, `${o.half * 180}`); else if (o.over) n.push(...`${o.from ? 'switch ' : ''}${['', '', 'double ', 'triple '][o.over] ?? `${o.over}x `}${o.flip > 0 ? 'back' : 'front'}flip`.split(' ')); else if (o.half) n.push(...`${o.from ? 'switch ' : ''}${o.half * 180}`.split(' ')); if (o.held > .3) n.push(...(o.held > 1.3 ? 'long grab' : 'grab').split(' ')); if (!n.length) n.push(o.air > 1.2 ? 'big' : o.tube ? 'tube' : 'rail', o.air > 1.2 ? 'air' : 'slide');
+      if (o.bad) { words.trick([['あぶない'], ['sketchy']], 0, '', true); sound.sour(); } else if (o.trick) { const n = o.words;
         const q = o.pts * (o.hit < 6 ? 1 : .6), mark = q >= 2200 ? 2 : q >= 900 ? 1 : 0; words.trick(n.map(w => [w]), o.pts, mark); sound.trick(S.combo, mark, n.length * .09 + .34); found(); }
     }
   };
