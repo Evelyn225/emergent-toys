@@ -1,12 +1,12 @@
 'use strict';
 // House Edge: the camera, the shaders, the card art and everything that is drawn with WebGL. Shares its names with house-edge.html.
 const H = HouseEdge, $ = id => document.getElementById(id), stage = $('stage'), canvas = $('gl'), over = $('over-canvas'), o2 = over.getContext('2d');
-const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), rand = (a, b) => a + Math.random() * (b - a), clamp = (n, a, b) => Math.max(a, Math.min(b, n)), mix = (a, b, k) => a + (b - a) * k;
 const COLOR = ['#e8574a', '#ff9a2e', '#5cc9f5', '#f7e04b', '#58cf7c', '#ff7fc4', '#9a6bff', '#9fb0bd', '#35c9b5', '#d9a860', '#c4704f', '#b4e2ee', '#e0602c', '#e6dfcf', '#9ccc2f', '#c3b2f0', '#ff6b81', '#ffc93c', '#a9c9de', '#9aa873', '#7f8cff', '#ffb0f0', '#c8d0dc', '#f2ead8', '#ff7a5a', '#8fb0c8', '#e8ecff', '#ff5fae', '#ffcf3f', '#8fd8ff', '#dff2ff', '#c08aff'];
 // Where things are on the sheet of art, 13 to a row: the cards first, then the signs for them six to a cell, then everything else.
 const COLS = 13, ROWS = 9, SIGN_AT = H.KINDS.length, PACK = SIGN_AT + Math.ceil(H.KINDS.length / 6), HEART = PACK + H.PACKS.length, PURSE = HEART + 1, CHARM = PURSE + 1, DECK_CELL = CHARM + H.CHARMS.length, BACK = DECK_CELL + H.DECKS.length;
-let W = 1, HH = 1, g = null, mode = 'pack', slow = 0, tired = 0, shake = 0, combo = 0, comboAt = -9, now = 0, thrown = 0;
+let W = 1, HH = 1, g = null, mode = 'pack', slow = 0, shake = 0, combo = 0, comboAt = -9, now = 0, thrown = 0;
 
 // ---------- small maths
 const qx = a => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)], qy = a => [0, Math.sin(a / 2), 0, Math.cos(a / 2)], qz = a => [0, 0, Math.sin(a / 2), Math.cos(a / 2)];
@@ -53,7 +53,7 @@ const SRC = {
         vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
         void main(){ vec2 t = uv; float id = cell; bool front = V.z > 0.0; if (!front) { id = back; t.x = 1.0 - t.x; }
-            vec2 b = abs(t - 0.5) * vec2(0.72, 1.0), e = b - vec2(0.36, 0.5) + 0.045; if (length(max(e, 0.0)) > 0.045) discard;
+            vec2 b = abs(t - 0.5) * vec2(0.72, 1.0), e = b - vec2(0.36, 0.5) + 0.045; float rim = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.045, soft = clamp(-rim / (fwidth(rim) + 1e-5), 0.0, 1.0); if (rim > 0.0) discard;
             vec2 sheet = (vec2(mod(id, SHEET.x), floor(id / SHEET.x)) + clamp(t, 0.004, 0.996)) / SHEET; vec4 a = texture(art, sheet); if (front && sign > 0.5 && t.y > 113.2 / 139.0 && t.y < 134.0 / 139.0 && t.x > 0.045 && t.x < 0.955) a = textureLod(art, (vec2(mod(SIGNS + floor(id / 6.0), SHEET.x), floor((SIGNS + floor(id / 6.0)) / SHEET.x)) + vec2(t.x, (t.y * 139.0 - 113.0 + mod(id, 6.0) * 22.0) / 139.0)) / SHEET, max(0.0, log2(3.0 * fwidth(t.y) * 139.0))); if (a.a < 0.5) discard; vec3 c = a.rgb, m = texture(mask, sheet).rgb; float lum = dot(c, vec3(0.3, 0.6, 0.1)); vec2 s = V.xy;
             // The mask says what is frame (r), background (g) and subject (b). Foil goes on the first two and leaves the subject alone.
             if (front && finish > 0.5) { float d = t.x * 0.9 + t.y * 1.3, bright = smoothstep(0.3, 0.75, max(c.r, max(c.g, c.b))); vec2 px = floor(t * vec2(100.0, 139.0));
@@ -63,7 +63,7 @@ const SRC = {
                 else { vec2 p = t - vec2(0.5, 0.48); float an = atan(p.y * 1.39, p.x), r = length(p), w = an * 0.955 + r * 2.0 + s.x * 2.0 - s.y * 2.0 + time * 0.12; vec3 f = hue(w); float ra = pow(0.5 + 0.5 * sin(an * 14.0 + s.x * 12.0), 5.0), st = step(0.972, h2(px)) * pow(0.5 + 0.5 * sin(time * 4.0 + h2(px + 3.0) * 60.0 + s.x * 9.0), 3.0), ring = smoothstep(0.03, 0.0, abs(fract(r * 5.0 - time * 0.15 + s.x) - 0.5) - 0.02);
                     c = mix(c, f * (0.42 + lum * 0.6) + ra * 0.4 * f + ring * 0.16 + st, m.g); c = mix(c, f + 0.18, m.r * bright * 0.8); c = mix(c, c * 1.08 + f * 0.1, m.b); }
             }
-            vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.09, 0.063, 0.055), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
+            vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.09, 0.063, 0.055), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha * soft; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
     flat: [`in vec2 at; in vec4 box; in vec4 tone; uniform mat4 m; out vec2 u; out vec3 P; out vec4 T; void main(){ u = at * 2.0 - 1.0; T = tone; P = vec3(box.x + u.x * box.z, tone.w, box.y + u.y * box.w); gl_Position = m * vec4(P, 1.0); }`,
     `in vec2 u; in vec3 P; in vec4 T; uniform sampler2D art; uniform float table, wide, mood, time; uniform vec3 cloth, print, wood; out vec4 o; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
         void main(){ if (table < 0.5) { float d = length(u);
@@ -170,14 +170,14 @@ function draw(ui) {
     const sets = { die: [], chip: [], saw: [], ball: [] }; for (const b of g.balls) sets.ball.push(b.p[0], b.r * 0.96, b.p[2], b.r, ...qx(-b.turn), 0.9, 0.95, 1, 2, 0, 0, 0, 0); for (const s of g.saws) sets.saw.push(s.p[0], s.r * 0.45, s.p[2], s.r * 1.25, ...qm(qy(Math.PI / 2 - 0.75), qz(s.t * 22)), 0.62, 0.68, 0.76, 1, 0, 0, 0, 0);
     for (const e of g.enemies) { const s = e.h * (1 - clamp(e.gone, 0, 1)) * (1 + e.flash * 0.12); sets[e.type === 'chip' ? 'chip' : 'die'].push(...e.p, s, ...e.q, ...tintOf(e), e.type === 'chip' ? 1 : e.gilt || e.type === 'bouncer' && e.armour > 0 ? 0.25 : METAL[e.type] || 0, e.dead ? Math.max(0, 0.6 - e.age * 5) : e.flash, e.ice > 0 ? 1 : e.sick ? -1 : 0, e.dead ? 0 : 1, e.boss ? 1 : 0); }
     hats(sets); towerDraw(sets); const P = prog.solid; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform3fv(P.u.eye, cam.eye);
-    for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(P.u.hull, 2.4 * Math.max(1, grain9() * 0.62) / HH / cam.f * 2); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.disable(gl.CULL_FACE); gl.uniform1f(P.u.hull, 0); }
+    for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.cullFace(gl.FRONT); gl.uniform1f(P.u.hull, 2.4 * Math.max(1, grain9() * 0.62) / HH / cam.f * 2); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.disable(gl.CULL_FACE); gl.uniform1f(P.u.hull, 0); }
     const props = [];           // walls of three big cards, and the one coming down from the ceiling
     for (const w of g.walls) { const drop = w.fall ? Math.min(1, (w.fall / 0.2) ** 2) : 0, up = w.fall ? 1 : Math.min(1, w.t * 7) * Math.min(1, (w.life - w.t) * 4), sz = w.w * 2 / 3 / 0.72; for (const i of [-1, 0, 1]) props.push({ p: [w.p[0] + i * w.w * 2 / 3, Math.max(0.06, sz * 0.5 * up * Math.cos(drop * 1.57)), w.p[2] + (1 - up) * 0.6 - Math.sin(drop * 1.57) * sz * 0.5], q: qx(-(1 - up) * 1.5 - drop * 1.57 + (w.bump || 0) * 0.07 * Math.sin(now * 40 + i)), h: sz * (0.98 + drop * 0.5), cell: 10, finish: w.finish, alpha: w.fall ? clamp((w.life - w.t) * 5, 0, 1) : 1 }); }
     for (const s of g.traps) props.push({ p: [s.p[0], 0.05 + s.snap * 0.5, s.p[2]], q: qm(qx(-Math.PI / 2 + s.snap * 0.7), qz(s.p[0])), h: 1.9 * s.size * Math.min(1, s.t * 6), cell: 19, finish: s.finish, glow: s.snap * 0.5 });
     for (const r of g.rocks) if (r.light && r.t < 0) continue; else if (!r.done) { const k = r.t / r.life; props.push({ p: [r.p[0], 0.2 + 13 * (1 - k * k), r.p[2]], q: qm(qx(-1.4), qz(r.t * 9)), h: r.size, cell: r.light ? 27 : 12, finish: r.finish }); } else props.push({ p: [r.p[0], 0.05, r.p[2]], q: qm(qx(-Math.PI / 2), qz(r.life * 9)), h: r.size, cell: r.light ? 27 : 12, finish: r.finish, alpha: clamp((r.life + 0.5 - r.t) * 2, 0, 1) });
     cards(props, 0);
     cards(g.cards.flatMap(c => c.dove && !c.down ? doveCards(c) : ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? H.AIMED.includes(c.kind) ? 1.9 : 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
-    large(); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    large(); gl.disable(gl.DEPTH_TEST);
     // A menu has a wall of its own, over the table. The end of a run only dims it.
     behind = clamp(behind + (wall ? 0.14 : -0.14), 0, 1); if (behind > 0) placeDraw(hung, behind); else hungAt = '';
     dim += ((mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01 && !behind) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);

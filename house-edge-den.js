@@ -10,8 +10,8 @@ const spots9 = new Map();       // the pictures, already on the graphics card
 let hungAt = '', cameFrom = '', arrive = 1, placeVao = null;
 
 // ---------- showing one
-SRC.place = [`in vec2 at; uniform vec2 fit; uniform float zoom, up; out vec2 uv, s; void main(){ s = at; uv = ((at - 0.5) * vec2(1.0, up) / zoom + 0.5) * fit; gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }`,
-    `in vec2 uv, s; uniform sampler2D art; uniform vec3 lamp; uniform float alpha, time; out vec4 o; void main(){ vec3 c = texture(art, uv).rgb; vec2 d = (s - lamp.xy) * vec2(lamp.z, 1.0); float f = 0.035 * sin(time * 1.7) + 0.02 * sin(time * 7.3) * step(0.93, sin(time * 0.61)); c *= 1.0 + f * smoothstep(0.9, 0.0, length(d)); o = vec4(c, 1.0) * alpha; }`];
+SRC.place = [`in vec2 at; uniform vec2 fit; uniform float zoom, up, time; out vec2 uv, s; flat out float f; void main(){ s = at; f = 0.035 * sin(time * 1.7) + 0.02 * sin(time * 7.3) * step(0.93, sin(time * 0.61)); uv = ((at - 0.5) * vec2(1.0, up) / zoom + 0.5) * fit; gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }`,
+    `in vec2 uv, s; flat in float f; uniform sampler2D art; uniform vec3 lamp; uniform float alpha; out vec4 o; void main(){ vec3 c = texture(art, uv).rgb; vec2 d = (s - lamp.xy) * vec2(lamp.z, 1.0); c *= 1.0 + f * smoothstep(0.9, 0.0, length(d)); o = vec4(c, 1.0) * alpha; }`];
 function placeTex(name) {
     // The rack and the boards are built round what is on them, so they are painted again when that moves.
     const at = name === 'rack' ? rackRows().map(r => Math.round(r.y) + '/' + Math.round(r.h)).join() : name === 'den' ? book.perks.length : '', key = [name, W, HH, at].join(); let t = spots9.get(key); if (t) return t;

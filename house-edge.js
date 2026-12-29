@@ -74,7 +74,10 @@ const HouseEdge = (() => {
     { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Something heavy, an Ace or a Drill breaks a gilded one open, and chips fall out.' }
   ];
   const partners = kind => [...new Set(COMBOS.flatMap(c => c.first.includes(kind) ? c.then : c.then.includes(kind) ? c.first : []))];
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, REFILL = 1.2, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  // The pace of the game, in seconds. refill: how long a card you throw takes to be replaced. settle: how long the last dice of a wave get to
+  // come to rest and pay, and how much longer after a boss, which is full of chips. gap: from then to the next screen.
+  const PACE = { refill: 1.8, settle: 0.7, boss: 0.7, gap: 0.2 };
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
     bomb: { h: 0.46, hp: 1, speed: 1.15, mass: 1.2 }, hop: { h: 0.4, hp: 1, speed: 0.75, mass: 0.9 }, bouncer: { h: 1.45, hp: 22, speed: 0.42, mass: 20 }, magician: { h: 1.2, hp: 26, speed: 0.5, mass: 11 }, shark: { h: 1.35, hp: 30, speed: 0.45, mass: 15 } };
@@ -477,7 +480,7 @@ const HouseEdge = (() => {
       const card = g.hand[slot];
       if (!card || !g.fighting) return null;
       // Emptying the whole hand at once is slow to come back from: every other gap in it makes this one wait longer.
-      g.hand[slot] = null; g.took[slot] = (own('HANDS') ? REFILL / 2 : REFILL) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 - more('QUICK')) * (1 + twist('SLOW')) * (1 + HASTE * g.hand.filter((c, i) => !c && i !== slot && g.wait[i] > g.time).length); g.wait[slot] = g.time + g.took[slot]; g.throws++;
+      g.hand[slot] = null; g.took[slot] = PACE.refill * (own('HANDS') ? 0.5 : 1) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 - more('QUICK')) * (1 + twist('SLOW')) * (1 + HASTE * g.hand.filter((c, i) => !c && i !== slot && g.wait[i] > g.time).length); g.wait[slot] = g.time + g.took[slot]; g.throws++;
       let kind = card.kind === MIRROR ? g.last : card.kind; if (kind === JOKER) do kind = kinds[Math.floor(random() * kinds.length)]; while (kind === JOKER || kind === MIRROR); g.last = kind;
       let finish = card.finish;
       if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }
@@ -568,7 +571,7 @@ const HouseEdge = (() => {
     function march(e, dt) {
       e.flash = Math.max(0, e.flash - dt * 5);
       const pace = (own('WEIGHT') ? 0.82 : 1) * (g.toy === 'BELL' ? 0.95 : 1) * (1 - more('SLOW')) * (e.oil > g.time ? 0.35 : 1) * (g.clock > g.time ? 0.1 : 1) * (own('STOP') && g.next < 6 ? 0.5 : 1), tick = g.clock > g.time ? dt * 0.1 : dt;
-      if (e.ice > 0) { e.ice -= dt; e.v[0] *= 0.9; e.v[2] *= 0.9; }
+      if (e.ice > 0) { e.ice -= dt; const k = 0.9 ** (dt * 90); e.v[0] *= k; e.v[2] *= k; }
       else { e.beat += dt * e.speed * (e.type === 'chip' ? 3.2 : 5.2); e.p[2] += e.speed * dt * pace; }
       if (e.type === 'hop' && !(e.ice > 0)) { if (e.air > 0) { e.air = Math.max(0, e.air - dt * pace); e.p[2] += 4.4 * dt * pace; } else if ((e.leap -= dt * pace) <= 0) { e.leap = 1.7; e.air = 0.5; say('hop', { p: e.p.slice() }); } }
       if (e.type === 'gold' && !(e.ice > 0)) { e.p[2] -= e.speed * dt * pace; e.p[0] += e.dir * e.speed * tick; if (e.p[0] * e.dir > g.wide + 0.5) { e.gone = 1; return; } }
@@ -616,10 +619,12 @@ const HouseEdge = (() => {
       e.p[1] += deep * 0.7;
       if (deep) { const k = Math.exp(-dt * 1.6); e.w = e.w.map(n => n * k); e.v[0] *= k; e.v[2] *= k; }
       e.rest = deep && len(e.v) < 0.5 && len(e.w) < 1.1 && (e.type === 'chip' || FACES.some(f => turn(e.q, f)[1] > 0.93)) ? e.rest + dt : 0;      // still tipping over is not lying still
-      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
+      const late = hurry(); if (!e.paid && (e.rest > 0.12 || e.age > 3.5 || late && e.age > 0.25)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
       if (!e.paid && e.p[1] < -3) pay(e, 6 * (PAYS[e.type] || 1), true);
-      if (e.paid) { e.gone += dt * 1.8; if (e.p[1] < -9) e.gone = 1; }
+      if (e.paid) { e.gone += dt * (late ? 4 : 1.8); if (e.p[1] < -9) e.gone = 1; }
     }
+    // Nobody is left and nobody is coming, so the ones still rolling do not hold up the wave for long.
+    const hurry = () => g.fighting && g.emptyAt >= 0 && g.time - g.emptyAt > PACE.settle + (bossOf(g.wave, g.tour) ? PACE.boss : 0);
     function worth(n) { if (n === 1 && own('SNAKE')) { ring('SNAKE'); return 10; } if (n === 6 && own('ROLLER')) { ring('ROLLER'); return 12; } return n; }
     function pay(e, n, off = false) { e.paid = true; n = Math.round(n * e.pays * (g.alone ? 1.5 : 1)); g.chips += n; say('pay', { p: [e.p[0], Math.max(0, e.p[1]), e.p[2]], n, off, gold: e.pays > 1 || !!e.loaded, loaded: !!e.loaded }); }
 
@@ -674,6 +679,7 @@ const HouseEdge = (() => {
       g.traps = g.traps.filter(s => s.left > 0 || s.snap > 0);
       for (const w of g.walls) { w.t += dt; if (w.fall) w.fall += dt; w.bump = Math.max(0, (w.bump || 0) - dt * 4); }
       g.walls = g.walls.filter(w => w.t < w.life);
+      if (g.queue.length || g.enemies.some(e => !e.dead)) g.emptyAt = -1; else if (!(g.emptyAt >= 0)) g.emptyAt = g.time;
       for (const e of g.enemies) if (e.dead) { tumble(e, dt / 2); tumble(e, dt / 2); } else if (g.fighting) march(e, dt);
       crowd();
       g.enemies = g.enemies.filter(e => e.gone < 1);
@@ -797,5 +803,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { PACE, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();

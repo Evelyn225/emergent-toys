@@ -305,16 +305,27 @@
         }
 
         // ---------- the loop
+        // How many pixels are drawn: as many as the screen has, up to about three million. On a computer that still cannot keep up it goes down
+        // a step or two. If that did not help, the pixels were not the problem, and it goes back.
+        const PIXELS = 3.2e6; let sharp = 1, gaps = [], trial = null, sharpDone = false, timed = '';
+        function fitCanvas() { const d = clamp(Math.sqrt(PIXELS / (W * HH)), 1, Math.min(devicePixelRatio || 1, 2)), e = clamp(d * sharp, 1, 1.5), set = (c, k) => { const w = Math.round(W * k), h = Math.round(HH * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }; set(canvas, d * sharp); set(over, e); }
+        function keepUp(ms) {
+            if (sharpDone) return; if (document.hidden || ms > 250 || timed !== mode) { gaps = []; timed = mode; return; } if (gaps.push(ms) < 100) return;
+            const mid = gaps.sort((a, b) => a - b)[50]; gaps = []; if (trial) { if (mid > trial.ms * 0.88) { sharp = trial.sharp; sharpDone = true; fitCanvas(); } trial = null; return; }
+            if (mid < 21) return; if (sharp < 0.6) { sharpDone = true; return; } trial = { ms: mid, sharp }; sharp *= 0.75; fitCanvas();
+        }
         function size() {
-            W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
+            W = innerWidth; HH = innerHeight; fitCanvas(); look();
             if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
-        let last = 0, spare = 0;
+        // The table moves by exactly as much time as has gone by, in steps no longer than this. With steps of one fixed length, a screen that
+        // shows 60 or 144 pictures a second gets one step for some of them and two for others, and everything on it jerks.
+        let last = 0; const STEP = 1 / 90;
         function frame(t) {
-            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); last = t; now += real; if (gl.isContextLost()) return;
-            tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
-            if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
+            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); keepUp(t - last); last = t; now += real; if (gl.isContextLost()) return;
+            slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { const n = Math.ceil(dt / STEP - 1e-6); for (let i = 0; i < n; i++) g.step(dt / n); }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
             watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
         }

@@ -13,9 +13,9 @@ function env(v, t, len) { const n = ac.createGain(); n.gain.setValueAtTime(v, t)
 function tone(f, to, len, v, type = 'sine', wait = 0) { if (!ac || muted) return; const t = ac.currentTime + wait, o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); o.connect(env(v, t, len)); o.start(t); o.stop(t + len); }
 function hiss(f, to, len, v, q = 1, type = 'bandpass', wait = 0) { if (!ac || muted) return; const t = ac.currentTime + wait, s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(b).connect(env(v, t, len)); s.start(t, Math.random() * 0.4); s.stop(t + len); }
 const often = (k, gap) => { if (now - (heard[k] ?? -9) < gap) return false; heard[k] = now; return true; };
-// Time all but stops for a moment on a good hit. A crowd would keep starting it over, so there is only so much of it to go round:
-// it runs out after about an eighth of a second and comes back slowly. The rare ones that are meant to be long ask for it.
-const FREEZE = 0.13, freeze = (n, long) => { slow = Math.max(slow, long ? n : Math.min(n, FREEZE - tired)); };
+// Time all but stops for a moment on a big hit. Small ones do not, and big ones only every so often: with a crowd on the table it would
+// happen all the time, and look like the game was skipping. The rare ones that are meant to be long ask for it.
+const FREEZE_GAP = 2.5; let frozeAt = -9; const freeze = (n, long) => { if (!long && (n < 0.1 || now - frozeAt < FREEZE_GAP)) return; frozeAt = now; slow = Math.max(slow, n); };
 // Clay chips: a click with some weight under it, and another as they settle.
 function clay(n = 1, v = 1, wait = 0) { for (let i = 0; i < n; i++) { const t = wait + i * 0.042 + (i ? rand(0, 0.012) : 0), k = rand(0.92, 1.08); hiss(2100 * k, 1200, 0.018, 0.85 * v, 3.5, 'bandpass', t); hiss(820 * k, 520, 0.035, 0.7 * v, 5, 'bandpass', t); tone(330 * k, 190, 0.045, 0.3 * v, 'sine', t); v *= 0.72; } }
 const buzz = n => { try { if (!muted && dials.buzz) navigator.vibrate?.(n); } catch (e) {} };
@@ -74,7 +74,7 @@ function happen(e) {
     if (w === 'land') hiss(1400, 500, 0.05, 0.3); if (w === 'caught') hiss(1800, 900, 0.05, 0.5);
     if (w === 'bite') { shake = 2; tone(150, 42, 0.45, 1); hiss(500, 90, 0.25, 0.9, 0.7, 'lowpass'); tone(233, 156, 0.28, 0.22, 'square', 0.03); puff(e.p, 16, '#ff5d5d', 6, 7); hurt = 1; buzz([40, 30, 60]); rings.push({ p: [e.p[0], 0, 3], r: 6, t: 0, life: 0.45, color: '#ff5d5d' }); }
     if (w === 'bet') { betAt = { won: e.won, n: e.n, t: 0 }; if (e.won) { clay(8, 1); [0, 4, 7].forEach((n, i) => tone(440 * 2 ** (n / 12), 442 * 2 ** (n / 12), 0.2, 0.12, 'triangle', i * 0.08)); buzz([15, 25, 15, 25, 40]); screenBurst(W - 60, 88, 34, '#ffce54', 380); } else { tone(300, 140, 0.35, 0.3, 'square'); tone(220, 90, 0.4, 0.3, 'square', 0.12); } }
-    if (w === 'clear') { [0, 4, 7, 12].forEach((n, i) => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.25, 0.16, 'triangle', i * 0.08)); setTimeout(() => { if (mode === 'fight' && !g.fighting) (e.won ? beaten : shop)(); }, 700); }
+    if (w === 'clear') { [0, 4, 7, 12].forEach((n, i) => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.25, 0.16, 'triangle', i * 0.08)); setTimeout(() => { if (mode === 'fight' && !g.fighting) (e.won ? beaten : shop)(); }, H.PACE.gap * 1000); }
     if (w === 'over') { tone(110, 30, 1.2, 0.9); hiss(400, 50, 0.9, 0.8, 0.5, 'lowpass'); [7, 3, 0, -5].forEach((n, i) => tone(220 * 2 ** (n / 12), 218 * 2 ** (n / 12), 0.4, 0.2, 'triangle', i * 0.17)); lost(); }
     happenMore(e);
     if (w === 'deal') { hiss(2600, 1500, 0.05, 0.3); hiss(1100, 700, 0.025, 0.4, 3); }
