@@ -135,13 +135,15 @@ function frameOf(c, tone) {
     c.fillStyle = '#0d0a14'; c.fillRect(0, 0, PW, PH); c.fillStyle = tone; c.beginPath(); c.roundRect(1, 1, PW - 2, PH - 2, 5); c.fill(); c.fillStyle = '#ffffff70'; c.fillRect(5, 1, PW - 10, 1); c.fillRect(1, 5, 1, PH - 10); c.fillStyle = '#0006'; c.fillRect(5, PH - 2, PW - 10, 1); c.fillRect(PW - 2, 5, 1, PH - 10);
     c.fillStyle = '#17111f'; c.beginPath(); c.roundRect(3, 3, PW - 6, PH - 6, 3); c.fill(); c.fillStyle = '#221a2e'; c.fillRect(4, 4, PW - 8, 17); c.fillRect(4, 113, PW - 8, 21); c.fillStyle = tone; c.fillRect(4, 21, PW - 8, 1); c.fillRect(4, 112, PW - 8, 1);
 }
-let maskSheet = null;
+// Every picture on the sheet is painted by itself and goes up to the graphics card by itself: the ones on the screen first, and the rest a few
+// at a time while you look at the menu. All of them at once held the page still for more than a second just as it came up.
+const CELL_W = CW * FINE, CELL_H = CH * FINE, cellInk = new Map(), kept = new Map(); let wet = new Set(), inkRound = 0, inkCell = null;
 function drawArt() {
-    const sheet = document.createElement('canvas'), mask = document.createElement('canvas'); sheet.width = CW * FINE * COLS; sheet.height = CH * FINE * ROWS; mask.width = PW * COLS; mask.height = PH * ROWS; const c = sheet.getContext('2d'), m = mask.getContext('2d'); c.imageSmoothingEnabled = false; m.fillStyle = '#f00'; m.fillRect(0, 0, mask.width, mask.height);
-    const cell = (i, f) => { c.save(); c.scale(FINE, FINE); c.translate(i % COLS * CW, Math.floor(i / COLS) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
-    const small = f => { const k = document.createElement('canvas'); k.width = PW; k.height = PH; const s = k.getContext('2d'); f(s); c.imageSmoothingEnabled = false; c.drawImage(k, 0, 0, CW, CH); };
+    const pad = (w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k.getContext('2d', { willReadFrequently: true }); }, c = pad(CELL_W, CELL_H), m = pad(PW, PH); c.imageSmoothingEnabled = false; cellInk.clear(); kept.clear(); inkRound++;
+    const cell = (i, f) => cellInk.set(i, f);
+    const small = f => { const s = pad(PW, PH); f(s); c.imageSmoothingEnabled = false; c.drawImage(s.canvas, 0, 0, CW, CH); };
     // The mask is red for the frame, green for the background and blue for the subject. The foils are painted by it.
-    const place = (s, i, p, x, y) => { const k = new ImageData(p.w, p.h), q = new ImageData(p.w, p.h); k.data.set(p.out); p.kind.forEach((v, n) => q.data.set(v ? [0, 0, 255, 255] : [0, 255, 0, 255], n * 4)); s.putImageData(k, x, y); m.putImageData(q, i % COLS * PW + x, Math.floor(i / COLS) * PH + y); };
+    const place = (s, i, p, x, y) => { const k = new ImageData(p.w, p.h), q = new ImageData(p.w, p.h); k.data.set(p.out); p.kind.forEach((v, n) => q.data.set(v ? [0, 0, 255, 255] : [0, 255, 0, 255], n * 4)); s.putImageData(k, x, y); m.putImageData(q, x, y); };
     const write = (t, y, size, tone, room = CW - 40) => { c.textAlign = 'center'; c.font = size + 'px HouseBig, Georgia'; const w = Math.min(1, room / c.measureText(t).width); c.save(); c.translate(CW / 2, y); c.scale(w, 1); c.fillStyle = '#0009'; c.fillText(t, 0, 4); c.fillStyle = tone; c.fillText(t, 0, 0); c.restore(); };
     H.KINDS.forEach((k, i) => cell(i, () => { small(s => { frameOf(s, RIM[i]); place(s, i, paint(sceneOf(i), 90, 88, 11 + i * 97), ART[0], ART[1]); }); write(k.name[0] + k.name.slice(1).toLowerCase(), 71, 72, '#fff6e2'); write(k.tag[0] + k.tag.slice(1).toLowerCase(), 515, 52, RIM[i]); }));
     H.BACKS.forEach((_, n) => cell(BACK + n, () => small(s => {
@@ -156,5 +158,17 @@ function drawArt() {
             for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
         for (const [t, y, z] of [['House Edge', 452, 92]]) { c.textAlign = 'center'; c.font = z + 'px HouseBig, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(t, 200, y, 370); c.fillStyle = '#fff3d6'; c.fillText(t, 200, y, 370); } c.font = '38px HouseBig, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText('5 cards, 1 shiny', 200, 502);
     });
-    drawCharms(cell, small, place, write, c); drawSigns(cell, small); drawBoard(cell, small, place, write, c); maskSheet = mask; return artSheet = sheet;
+    drawCharms(cell, small, place, write, c); drawSigns(cell, small); drawBoard(cell, small, place, write, c); wet = new Set(cellInk.keys());
+    inkCell = i => { c.clearRect(0, 0, CELL_W, CELL_H); m.fillStyle = '#f00'; m.fillRect(0, 0, PW, PH); c.save(); c.scale(FINE, FINE); cellInk.get(i)(); c.restore(); return [c.canvas, m.canvas]; };
 }
+// Puts a picture on the sheet if it is not there yet. Not to be called between binding a texture and drawing with it.
+function ink(i) {
+    if (!wet.delete(i)) return; const [art, mask] = inkCell(i), x = i % COLS, y = Math.floor(i / COLS); for (const [t, k, w, h] of [[artTex, art, CELL_W, CELL_H], [maskTex, mask, PW, PH]]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, x * w, y * h, gl.RGBA, gl.UNSIGNED_BYTE, k); }
+    if (!wet.size) for (const t of [artTex, maskTex]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+}
+// As many as fit in this many milliseconds, and one at least. Hands back how long it took.
+function inkSome(most) { if (!wet.size) return 0; const t = performance.now(); do ink(wet.values().next().value); while (wet.size && performance.now() - t < most); return performance.now() - t; }
+// An empty sheet of this size on the graphics card.
+function blankSheet(w, h) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t; }
+// One picture on a canvas of its own, for what is drawn over the table and not on it.
+function artOf(i) { let k = kept.get(i); if (k) return k; k = document.createElement('canvas'); k.width = CELL_W; k.height = CELL_H; k.getContext('2d').drawImage(inkCell(i)[0], 0, 0); kept.set(i, k); return k; }

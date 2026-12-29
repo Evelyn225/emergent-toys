@@ -15,7 +15,7 @@ function plank(c, x, y, w, h, stock, lip = 2, u = DOT) {
     c.fillStyle = low; c.fillRect(x + 2 * u, y + h - (1 + lip) * u, w - 4 * u, lip * u); c.fillStyle = INK; c.fillRect(x + 2 * u, y + h - u, w - 4 * u, u);
 }
 // The same box as a frame the style sheet can stretch over a button.
-for (const k in STOCK) for (const lip of [2, 0]) { const n = document.createElement('canvas'); n.width = n.height = 128; plank(n.getContext('2d'), 0, 0, 128, 128, k, lip, 8); document.documentElement.style.setProperty('--' + k + (lip ? '' : '-in'), 'url(' + n.toDataURL() + ')'); }
+for (const k in STOCK) for (const lip of [2, 0]) { const n = document.createElement('canvas'); n.width = n.height = 128; plank(n.getContext('2d', { willReadFrequently: true }), 0, 0, 128, 128, k, lip, 8); document.documentElement.style.setProperty('--' + k + (lip ? '' : '-in'), 'url(' + n.toDataURL() + ')'); }
 
 // Small pictures, a letter to a pixel.
 const TINY = {
