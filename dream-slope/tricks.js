@@ -44,7 +44,7 @@ const turn = a => TURNS.find(q => q.is(a));
 
 // and what there is to say about how it went
 export const EXTRAS = { late: 100, shifty: 150, regrab: 100, pretzel: 200, transfer: 200, side: 150, close: 100 };
-export const NEAR = .7, HARD = /^(pine|rock|crag|gate|torii|lamp|neon|vending|phone)/; // how close you have to pass, in metres, and what it is no joke to hit
+export const NEAR = .7, HARD = /^(pine|rock|crag|gate|torii|lamp|flood|neon|vending|phone)/; // how close you have to pass, in metres, and what it is no joke to hit
 
 export class Log {
   constructor() { this.passed = -1e9; this.clear(); }

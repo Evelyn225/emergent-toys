@@ -1,6 +1,7 @@
 // Something the size of a cathedral that comes up over the edge of the ridge, steps across the run while you ride under it, and
 // goes down the other side. It is a joro spider, more or less: a paper lantern for a body, a mask for a face, and lamps on its legs.
 // Its feet stay where they are put: each leg is worked back from where its foot is to where its hip has got to.
+import { floods } from './flood.js';
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, paint, clamp, damp, smooth, noise } from './util.js';
 import { centre, height, nave, CELL } from './path.js';
@@ -100,6 +101,7 @@ function palp() { const at = u => [0, 1.6 * Math.sin(u * PI * .9) - 6.2 * u * u,
 function eyeball() { return plain(paint(new THREE.SphereGeometry(1, 40, 28), (x, y, z) => { const r = Math.acos(clamp(z, -1, 1)); return r < .30 ? [.005, .005, .006, .1] : r < .80 ? [1, .34 + .20 * Math.sin(Math.atan2(y, x) * 26), .03, 1.6 + 2.2 * smooth(.80, .34, r)] : [.035, .012, .010, .12]; }, .5)); }
 
 const swing = u => u * u * (3 - 2 * u), V = () => new THREE.Vector3();
+const STRIPS = [-34, 0, 34]; // stadium lights are as tall as its knees
 export class Spider {
   constructor(scene, on = () => {}) {
     this.on = on; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const mat = this.mat = solidMaterial({ kumo: true, double: true }), one = g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; }, many = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; };
@@ -110,7 +112,7 @@ export class Spider {
     this.now = false; this.pos = V(); this.v = V(); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.a = V(); this.b = V(); this.c = V(); this.d = V(); this.f = V();
   }
   // a clear stretch ahead for it to cross: in the middle of one of the lattice's openings, nowhere near a cathedral. free: is there room for it to go over there?
-  static place(t, free = () => true) { for (let q = t + 470; q < t + 720; q += 10) { const m = q % CELL, n = nave(q); if (m > 170 && m < 545 && !(n && q > n.from - 330 && q < n.to + 200) && free(q)) return q; } return null; }
+  static place(t, free = () => true) { for (let q = t + 470; q < t + 720; q += 10) { const m = q % CELL, n = nave(q); if (m > 170 && m < 545 && !(n && q > n.from - 330 && q < n.to + 200) && !STRIPS.some(d => floods(Math.floor((q + d) / 48)).some(o => Math.abs(o.t - q) < 34)) && free(q)) return q; } return null; }
   // what it takes up on its way over at t: the body, and the legs either side
   static room(t) { const l = []; for (let d = -170; d <= 150; d += 14) { const x = centre(t) + d, y = Math.max(height(x, t), height(x, t - 22), height(x, t + 22)) + TALL; l.push([x, y, t, 8], [x, y + 1, t + 14, 6], [x, y - 1, t - 12, 6]); for (const s of [-1, 1]) l.push([x + s * 26, y + 12, t + s * 20, 3], [x - s * 26, y + 12, t + s * 20, 3], [x + s * 42, y - 18, t + s * 25, 3], [x - s * 42, y - 18, t + s * 25, 3]); } return l; }
   start(t, side = 1) { this.now = true; this.group.visible = true; this.t = t; this.side = side; this.age = 0; this.x = side * 150; this.yaw = -side * 1.15; this.v.set(0, 0, 0); this.duck = 0; this.dip = { x: 0, v: 0 }; this.tilt = [0, 0]; this.beat = .45; this.turn = 0; this.rise = 0; this.round = 3; this.sag = [0, 0, 0, 0];
