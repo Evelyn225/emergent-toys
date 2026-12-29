@@ -22,7 +22,7 @@ const LOOSE = {
     p: { radio: [[164, 239, 40, 38, 203, 426], [0, 284, 42, 12, 202, 452]], juke: [[188, 0, 92, 137, 270, 330], [93, 0, 94, 138, 269, 329], [271, 239, 111, 30, 259, 448]], wash: [[179, 147, 60, 57, 132, 407], [116, 147, 62, 58, 131, 406], [418, 239, 80, 12, 122, 463]], lava: [[106, 239, 16, 40, 215, 311], [123, 239, 18, 40, 214, 310], [43, 284, 32, 9, 204, 350]], mug: [[383, 239, 34, 30, 63, 459], [234, 239, 36, 32, 62, 458]], corn: [[436, 147, 40, 44, 304, 448], [356, 147, 42, 46, 303, 447], [205, 239, 28, 37, 293, 466]], stack: [[299, 147, 56, 47, 265, 466], [240, 147, 58, 49, 264, 465]], binder: [[142, 239, 21, 38, 157, 312]], room: [[0, 0, 92, 146, 38, 318], 0, [281, 0, 107, 125, 31, 350]], dares: [[389, 0, 114, 91, 50, 202]], today: [[399, 147, 36, 45, 182, 228]], tree: [[0, 147, 115, 91, 236, 202]], pane: [[0, 239, 105, 44, 148, 124]] }
 };
 // The radio: the middle of its knob, and where the lights on its dial start.
-const RADIO = { w: { knob: [25.5, 24.1], dial: [20.5, 14] }, p: { knob: [29, 26.6], dial: [23, 16] } };
+const RADIO = { w: { knob: [25.5, 24.1], dial: [20, 14] }, p: { knob: [29, 26.6], dial: [23, 16] } };
 let denPic = null, lamps9 = new Map(), night9 = null;           // the room as it was last painted, the light that falls on what you point at, and what it looks like with the lamp off
 const toy9 = { wob: {}, bits: [], held: null, turn: 0, chain: { x: 0, y: 0, vx: 0, vy: 0, held: false, armed: true }, strings: [0, 0, 0, 0, 0, 0], chord: 0, wash: 0, lava: 0, flash: 0, over: '', lit: {}, show: 0, song: 0, at: 0, notes: 0, dim: null };
 // From the picture of the room to the screen.
@@ -153,7 +153,7 @@ let live9 = null;
 function drawRadio(c, cut, shadow, glow) {
     const t = toy9, v = t.turn, [, , w, h, x, y] = cut, { knob: [kx, ky], dial: [dx, dy] } = RADIO[shape9()], j = (t.wob.radio || 0) * Math.sin(now * 40), pump = v && !calm.matches ? Math.max(0, Math.sin(now * 7)) * v * 0.012 : 0;
     piece(c, shadow); c.save(); c.translate(x + w / 2, y + h); c.rotate(j * 0.05); c.scale(1 - pump, 1 + pump * 2); c.translate(-x - w / 2, -y - h); piece(c, cut);
-    for (let i = 0; i < 6; i++) { c.fillStyle = v > (i + 0.2) / 6.4 ? i > 3 ? '#ff7a4a' : '#ffce54' : '#4a3040'; c.fillRect(x + dx + i * 2, y + dy, 1, 3); } const a = -2.3 + v * 4.6, X = x + kx, Y = y + ky; c.strokeStyle = '#3a140c'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(X + Math.sin(a), Y - Math.cos(a)); c.lineTo(X + Math.sin(a) * 4, Y - Math.cos(a) * 4); c.stroke(); if (glow) lightUp(c, 'radio', glow); c.restore();
+    for (let i = 0; i < 6; i++) { c.fillStyle = v > (i + 0.2) / 6.4 ? i > 3 ? '#ff7a4a' : '#ffce54' : '#5e4054'; c.fillRect(x + dx + i * 2, y + dy, 1, 3); } const a = -2.3 + v * 4.6, X = x + kx, Y = y + ky; c.strokeStyle = '#2a0c08'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(X + Math.sin(a), Y - Math.cos(a)); c.lineTo(X + Math.sin(a) * 4, Y - Math.cos(a) * 4); c.stroke(); if (glow) lightUp(c, 'radio', glow); c.restore();
 }
 function drawProps(t9) {
     if (!denPic || !sheet3.ready) return; const dt = clamp(now - toy9.at, 0, 0.05); toy9.at = now; toy9.dt = dt; stepProps(dt); if (!live9 || live9.width !== denPic.width || live9.height !== denPic.height) { live9 = document.createElement('canvas'); live9.width = denPic.width; live9.height = denPic.height; }
