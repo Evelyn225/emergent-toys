@@ -523,6 +523,12 @@ test('the player leaves the riding controls alone', () => {
   const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), first = page.slice(page.indexOf('id="keys"'), page.indexOf('id="skip"')); assert.ok(first.includes('<kbd>T</kbd> music player') && first.includes('<kbd>View / Create</kbd> music player') && first.includes('tap music for the player'), 'how to take it out is with the controls at the start');
 });
 
+test('one notch of any wheel is one song, and a trackpad has to travel for it', async () => {
+  const { Wheel } = await load('player.js'), go = l => { const w = new Wheel(); return l.reduce((n, [t, y, o]) => n + w.turn({ timeStamp: t, deltaY: y, ...o }), 0); };
+  for (const [what, l] of [['one step of 100', [[0, 100]]], ['one big step', [[0, 480]]], ['split in four', [[0, 60], [6, 60], [12, 60], [18, 60]]], ['three lines', [[0, 3, { deltaMode: 1 }]]], ['a small one that says it is a notch', [[0, 4, { wheelDeltaY: -120 }]]]]) assert.equal(go(l), 1, what);
+  assert.equal(go([0, 100, 200, 300, 400].map(t => [t, 120])), 5); assert.equal(go([[0, 100], [200, -100], [400, -100]]), -1); assert.equal(go([[0, 10], [16, 12], [32, 9]]), 0, 'a brush of the trackpad'); const swipe = go(Array.from({ length: 40 }, (_, i) => [i * 16, 9])); assert.ok(swipe >= 3 && swipe <= 5, `${swipe} for a swipe`);
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));

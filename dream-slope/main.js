@@ -359,10 +359,10 @@ async function start() {
   }
   $('sound').onclick = mute; $('detail').onclick = e => { auto = false; level = (level + (e.detail === -1 ? 3 : 1)) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').lastElementChild.textContent = ['low', 'medium', 'high', 'highest'][level]; settle = 20; }; label();
   $('skip').onclick = e => { document.body.classList.add('skipped'); e.currentTarget.blur(); wake(); hello = 0; words.drop('card'); }; // straight to the riding: no keys, no name board
-  // the little music player. While it is out the arrow keys and the pointer are its own
-  function showing(out) { clear(); document.body.classList.toggle('decked', out); document.body.classList.toggle('hinted', out); clearTimeout(showing.hint); if (out) showing.hint = setTimeout(() => document.body.classList.remove('hinted'), 6000); /* its keys, long enough to read */ $('open-deck').textContent = out ? 'put it away' : 'music'; if (out) { showing.lock = locked; if (locked) { locked = false; document.exitPointerLock(); document.body.classList.remove('looking'); } input.at = Math.min(input.at, clock - .6); } else { canvas.style.cursor = ''; if (input.mine) input.at = clock; if (showing.lock && !menu.open) lock(); } }
+  // the little music player. While it is out the arrow keys, the wheel and a click are its own
+  function showing(out) { clear(); document.body.classList.toggle('decked', out); document.body.classList.toggle('hinted', out); clearTimeout(showing.hint); if (out) showing.hint = setTimeout(() => document.body.classList.remove('hinted'), 6000); /* its keys, long enough to read */ $('open-deck').textContent = out ? 'put it away' : 'music'; if (out) { input.at = Math.min(input.at, clock - .6); } else { if (input.mine) input.at = clock; } }
   for (const k of ['focus', 'blur']) addEventListener(k, () => { if (menu.open && started) sound.rest(true); }); document.addEventListener('visibilitychange', () => { if (menu.open && started) sound.rest(true); }); // the song waits while you are looking at something else
-  deck.listen({ canvas, live: () => started && !menu.open }); $('open-deck').onclick = () => deck.toggle(); $('to-deck').onclick = () => { if (!started) begin(); menu.close(); deck.take(); };
+  deck.listen({ canvas, live: () => started && !menu.open }); $('open-deck').onclick = () => deck.toggle(); $('to-deck').onclick = () => { if (!started) begin(); menu.close(); deck.take(); if (!P.on && matchMedia('(hover: hover)').matches) lock(); };
   function begin() { started = true; deck.begin(); document.body.classList.add('riding'); hello = clock + 4.2; } // the first name waits for the keys to clear off the bottom
 
   keep(); setShadows(); resize(); addEventListener('resize', resize);
