@@ -1,0 +1,4 @@
+small [true,["Take it",false,60],["Take none",false,46],["Charms 2/5",false,46],["See your deck",false,46]]
+phone [true,["Take it",false,60],["Take none",false,46],["Charms 2/5",false,46],["See your deck",false,46]]
+side [true,["Take it",false,48],["Take none",false,48],["Charms 2/5",false,48],["See your deck",false,48]]
+desk [true,["Take it",false,60],["Take none",false,50],["Charms 2/5",false,50],["See your deck",false,50]]
