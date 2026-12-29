@@ -2,10 +2,9 @@
   "version": 2,
   "git": {
     "deploymentEnabled": {
-      "**/*-scratch": false,
-      "**/*-scratch-[0-9]*": false,
-      "**/*-shots": false,
-      "**/*-pics": false
+      "**": false,
+      "main": true,
+      "**/*-preview": true
     }
   },
   "builds": [

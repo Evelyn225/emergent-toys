@@ -340,9 +340,10 @@ test('trousers stay out of the board and out of each other, in every pose', asyn
 });
 
 test('looking down you see two legs that reach the board, with the knees out over your toes', async () => {
-  const { below, limb, fold, HIP, TH, SH } = await load('legs.js'), THREE = await load('three.module.min.js'), V = (...q) => new THREE.Vector3(...q), B = Array.from({ length: 14 }, () => new THREE.Matrix4()), LONG = 1.12;
-  for (const [eye, view] of [[[0, 1.30, .245], [0, 0, -1]], [[0, 1.07, .25], [0, 0, -1]], [[-.1, 1.18, .07], [.92, 0, -.4]], [[.01, 1.19, .04], [-.97, 0, -.2]], [[0, .73, .17], [0, 0, -1]], [[.15, 1.2, .04], [.2, 0, -1]]]) {
-    const p = below(V(...eye), V(...view)); for (const i of [0, 1]) { const hip = V(HIP[0], 0, HIP[2] * (i ? 1 : -1)).add(p.hips), foot = V(-.04, .15, i ? -.02 : -.49), knee = V(); fold(foot, hip, SH * LONG, TH * LONG, p.knees[i], knee); limb(B, i, hip, knee, foot, p.knees[i], HIP[2], LONG);
+  const { below, limb, fold, HIP, TH, SH, SIT } = await load('legs.js'), THREE = await load('three.module.min.js'), V = (...q) => new THREE.Vector3(...q), B = Array.from({ length: 14 }, () => new THREE.Matrix4()), LONG = 1.12;
+  for (const z of [SIT.eye, SIT.air]) assert.ok(z < -.02 && z > -.49, 'your head is not over your feet');
+  for (const [eye, view] of [[[0, 1.30, -.175], [0, 0, -1]], [[0, 1.07, -.17], [0, 0, -1]], [[-.1, 1.18, -.35], [.92, 0, -.4]], [[.01, 1.19, -.38], [-.97, 0, -.2]], [[0, .73, -.25], [0, 0, -1]], [[.15, 1.2, -.38], [.2, 0, -1]]]) {
+    const p = below(V(...eye), V(...view)); assert.ok(Math.abs(p.hips.z - eye[2]) < .16, `${eye}: your hips are not under your eyes`); for (const i of [0, 1]) { const hip = V(HIP[0], 0, HIP[2] * (i ? 1 : -1)).add(p.hips), foot = V(-.04, .15, i ? -.02 : -.49), knee = V(); fold(foot, hip, SH * LONG, TH * LONG, p.knees[i], knee); limb(B, i, hip, knee, foot, p.knees[i], HIP[2], LONG);
       assert.ok(V(-.04, .15, i ? -.02 : -.49).distanceTo(foot) < 1e-6 && hip.distanceTo(V(HIP[0], 0, HIP[2] * (i ? 1 : -1)).add(p.hips)) < .06, `${eye}: the leg doesn't reach`); assert.ok(knee.x > foot.x + .08 && knee.y > (view[0] < 0 ? .15 : .25), `${eye}: the knee is not over the toes`);
       assert.ok(V(HIP[0], HIP[1] - TH, HIP[2] * (i ? 1 : -1)).applyMatrix4(B[9 + i * 2]).distanceTo(V(HIP[0], HIP[1] - TH, HIP[2] * (i ? 1 : -1)).applyMatrix4(B[10 + i * 2])) < 1e-6, 'the knee comes apart'); } }
 });
