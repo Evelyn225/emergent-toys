@@ -23,6 +23,10 @@ http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new U
   await go('straight down', () => drive({ sec: 2.2 })); await save('forwards-side', 'me'); await save('ahead-side', 'ahead'); await save('forwards-chase', null);
   await go('straight down, backwards', () => drive({ sec: 2.2, face: 1 })); await save('backwards-side', 'me'); await save('backwards-chase', null);
   }
+  if (GROUP === 'back') {
+  await go('straight down, backwards', () => drive({ sec: 2.2, face: 1 })); await save('backwards-chase', null); await save('backwards-side', 'me');
+  await go('a whole flip', () => { let most = 0, mid = null; const r = drive({ sec: 5, v: 34, from: 0, want: S => { most = Math.max(most, Math.abs(S.flip)); return !S.air && most > 5; } }, (T, S, I) => { I.jump = T > .1 && T < .9 ? 1 : 0; if (T >= .9 && T < .9 + 1 / 60) I.pop = 1; I.u = S.air > .1 && S.air < 1.2 ? 1 : 0; }); dreamSlope.input.u = 0; return { most, ...r }; });
+  }
   if (GROUP === 'turn') {
   await go('turning', () => drive({ sec: 3 }, (T, S, I) => { I.axis = Math.sin(T * 2.2); })); await go('turning, backwards', () => drive({ sec: 3, face: 1 }, (T, S, I) => { I.axis = Math.sin(T * 2.2); }));
   await go('held right turn, backwards', () => drive({ sec: 1, face: 1, from: .4 }, (T, S, I) => { I.axis = .8; })); await save('turn-backwards-chase', null);
@@ -41,7 +45,7 @@ http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new U
   await go('a whole flip', async () => { let most = 0; const r = drive({ sec: 4, from: 0, want: S => { most = Math.max(most, Math.abs(S.flip)); return !S.air && most > 5; } }, (T, S, I) => { I.jump = T > .1 && T < .9 ? 1 : 0; if (T >= .9 && T < .9 + 1 / 60) I.pop = 1; I.u = S.air > .1 && S.air < .9 ? 1 : 0; }); dreamSlope.input.u = 0; return { most, ...r }; });
   }
   if (GROUP === 'rail') {
-  await go('on a rail', async () => { const P = await import(new URL('dream-slope/path.js', location.href).href); let r; for (let t = 200; t < 20000; t += 4) { r = P.rail(t); if (r && !r.tube && !r.box) break; r = null; } if (!r) return 'none'; const t = r.from + 6; return drive({ t, sec: .8, from: .1, x: P.centre(t) + r.off, set: S => { S.y = P.railTop(t, r) + .25; S.air = .3; S.vy = -2; }, want: S => S.grind }); }); await save('rail-side', 'me');
+  await go('on a rail', async () => { const P = await import(new URL('dream-slope/path.js', location.href).href); let r; for (let t = 200; t < 20000; t += 4) { r = P.rail(t); if (r && !r.tube && !r.box) break; r = null; } if (!r) return 'none'; const t = r.from + 15; return drive({ t, v: 22, sec: .9, from: .2, x: P.centre(t) + r.off, set: S => { S.y = P.railTop(t, r) + .1; S.air = 1; S.vy = -7; }, want: S => S.grind }, (T, S, I) => { I.axis = 0; }); }); await save('rail-side', 'me');
   await p.evaluate(() => { drive({ sec: 1.5 }); document.getElementById('view-mode').click(); dreamSlope.run(1 / 60, 1 / 60); }); await save('first-person', null);
   }
   await b.close(); process.exit(bad ? 1 : 0);

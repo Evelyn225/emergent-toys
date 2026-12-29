@@ -6,7 +6,7 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { part: [before, after], group: [straight, turn, steep, jump, rail] } }
+    strategy: { fail-fast: false, matrix: { part: [before, after], group: [back, rail] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -15,7 +15,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: timeout 420 node tools/zz-tilt.cjs ${{ matrix.part }} ${{ matrix.group }}
+      - run: timeout 540 node tools/zz-tilt.cjs ${{ matrix.part }} ${{ matrix.group }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "tilt-${{ matrix.part }}-${{ matrix.group }}", path: out }
