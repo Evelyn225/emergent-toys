@@ -39,7 +39,7 @@
         header > span:empty, header b:empty { display: none; }
         header b { font-weight: 400; color: #ffce54; }
         #hearts { display: flex; gap: 2px; } #hearts i { width: 18px; height: 18px; background: var(--i-heart) center / 100% 100%; image-rendering: pixelated; } #hearts i.gone { background-image: var(--i-gone); }
-        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
+        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; margin-left: auto; }
         #mute { margin: 0 4px 0 auto; width: 44px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-gear) center / 18px 18px no-repeat; image-rendering: pixelated; } #credit:not([hidden]) + #mute { margin-left: 0; }
         header > * { flex-shrink: 0; } #credit { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } @media (max-width: 400px) { header { gap: 8px; padding-left: 8px; } #credit { font-size: 14px; } }
         #stop { margin: 0 4px 0 auto; width: 48px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-stop) center / 22px 22px no-repeat; image-rendering: pixelated; }
@@ -107,7 +107,7 @@
 </head>
 <body>
     <main id="stage" aria-label="House Edge. In a fight, the number keys throw a card at the closest enemy."><canvas id="gl"></canvas><canvas id="over-canvas"></canvas></main>
-    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><a id="credit" href="audio/house-edge/CREDITS.txt" target="_blank" rel="noopener">Music: Kevin MacLeod</a><button id="mute" aria-label="Settings"></button><button id="stop" aria-label="Pause" hidden></button></header>
+    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><span id="credit">Music: Elektrobear</span><button id="mute" aria-label="Settings"></button><button id="stop" aria-label="Pause" hidden></button></header>
     <div id="road" hidden></div>
     <div id="say" role="status"></div>
     <div id="pockets"></div>
@@ -339,7 +339,7 @@
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); W = innerWidth; HH = innerHeight; recallPicture(); start(); build(); requestAnimationFrame(frame); });
+        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); wearBack(); W = innerWidth; HH = innerHeight; recallPicture(); start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>

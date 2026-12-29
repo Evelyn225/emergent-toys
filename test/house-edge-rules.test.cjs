@@ -386,9 +386,9 @@ test('the best throw gets every kill it caused, however late', () => {
 
 // ---------- the back room
 test('toys are bought once, with tickets, and an odd book cannot claim one', () => {
-  const b = H.book('{}'); assert.deepStrictEqual([plain(b.toys), b.toy, b.tokens, b.station, b.dark], [[], '', 0, 0, false]); b.tickets = 25;
+  const b = H.book('{}'); assert.deepStrictEqual([plain(b.toys), b.toy, b.tokens, b.dark], [[], '', 0, false]); b.tickets = 25;
   assert.ok(!H.buyToy(b, 'x')); assert.ok(!H.buyToy(b, 'SLOT')); assert.ok(H.buyToy(b, 'LAMP')); assert.ok(!H.buyToy(b, 'LAMP')); assert.strictEqual(b.tickets, 15); b.toy = 'LAMP'; assert.deepStrictEqual(plain(H.book(JSON.stringify(b))), plain(b));
-  const c = H.book('{"fed":true,"toys":["LAMP","<b>"],"toy":"RADIO","tokens":999,"station":7,"dark":"yes"}'); assert.deepStrictEqual([plain(c.toys), c.toy, c.tokens, c.station, c.dark], [['LAMP'], '', H.TOKENS, 2, false]);
+  const c = H.book('{"fed":true,"toys":["LAMP","<b>"],"toy":"RADIO","tokens":999,"dark":"yes"}'); assert.deepStrictEqual([plain(c.toys), c.toy, c.tokens, c.dark], [['LAMP'], '', H.TOKENS, false]);
   // The bell was free once. Nobody keeps it without paying, and once paid for it stays.
   const d = H.book('{"toys":["BELL","LAMP"],"toy":"BELL","tickets":9}'); assert.deepStrictEqual([plain(d.toys), d.toy], [['LAMP'], '']); assert.ok(H.TOYS.every(t => t.cost > 0)); assert.ok(H.buyToy(d, 'BELL')); d.toy = 'BELL'; const e = H.book(JSON.stringify(d)); assert.deepStrictEqual([plain(e.toys), e.toy], [['BELL', 'LAMP'], 'BELL']);
 });

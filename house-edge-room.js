@@ -87,16 +87,16 @@ const makeToy = {
         };
     },
     RADIO() {
-        const STEP = 0.24, MOST = 4.8, spot = i => 0.8 + i * 1.6, kx = 25, ky = -23; let a = spot(station), va = 0, held = null, notch = Math.round(a / STEP), beat = 0;
+        const STEP = 0.24, MOST = 4.8, spot = i => 0.6 + i * 1.2, kx = 25, ky = -23; let a = spot(station), va = 0, held = null, notch = Math.round(a / STEP), beat = 0;
         return {
             draw(c) {
-                under(c, 46); put2(c, roomArt.radio, 0, -37); const live = !quiet && !muted, near = 1 - offAir; c.save(); c.beginPath(); c.rect(8, -58, 32, 14); c.clip(); c.fillStyle = `rgba(255,176,60,${live ? 0.35 + near * 0.55 : 0.12})`; c.fillRect(8, -58, 32, 14); c.fillStyle = '#5a2a10'; for (let i = 0; i < 16; i++) c.fillRect(10 + i * 1.9, -58, 0.8, i % 5 ? 3 : 6); for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(10 + spot(i) / MOST * 28, -48, 1.7, 0, 7); c.fill(); } c.fillStyle = '#d8273a'; c.fillRect(9.4 + a / MOST * 28, -58, 1.4, 14); c.restore();
+                under(c, 46); put2(c, roomArt.radio, 0, -37); const live = !quiet && !muted, near = 1 - offAir; c.save(); c.beginPath(); c.rect(8, -58, 32, 14); c.clip(); c.fillStyle = `rgba(255,176,60,${live ? 0.35 + near * 0.55 : 0.12})`; c.fillRect(8, -58, 32, 14); c.fillStyle = '#5a2a10'; for (let i = 0; i < 16; i++) c.fillRect(10 + i * 1.9, -58, 0.8, i % 5 ? 3 : 6); for (let i = 0; i < SONGS.length; i++) { c.beginPath(); c.arc(10 + spot(i) / MOST * 28, -48, 1.7, 0, 7); c.fill(); } c.fillStyle = '#d8273a'; c.fillRect(9.4 + a / MOST * 28, -58, 1.4, 14); c.restore();
                 if (live) for (let i = 0; i < 3; i++) { const k = (beat + i / 3) % 1; c.globalAlpha = (1 - k) * 0.5 * near; c.strokeStyle = '#ffce54'; c.lineWidth = 1.2; c.beginPath(); c.arc(-20, -36, 4 + k * 17, 0, 7); c.stroke(); } c.globalAlpha = 1; put2(c, roomArt.knob, kx, ky, a - MOST / 2);
             },
             step(dt) {
-                beat += dt * 0.55; const best = [0, 1, 2].reduce((m, i) => Math.abs(spot(i) - a) < Math.abs(spot(m) - a) ? i : m, 0); if (!held) { va += (spot(best) - a) * 70 * dt - va * 11 * dt; a += va * dt; }
+                beat += dt * 0.55; const best = SONGS.reduce((m, _, i) => Math.abs(spot(i) - a) < Math.abs(spot(m) - a) ? i : m, 0); if (!held) { va += (spot(best) - a) * 70 * dt - va * 11 * dt; a += va * dt; }
                 const n = Math.round(a / STEP); if (n !== notch) { notch = n; click(0.55, 1.25 + (n % 2) * 0.12); buzz(4); } offAir = clamp((Math.abs(spot(best) - a) - 0.16) / 0.45, 0, 1);
-                if (best !== station && offAir < 0.6) { station = best; keep(b => { b.station = best; }); say2('RADIO', 'Now playing ' + STATIONS[best][1] + '.'); }
+                if (best !== station && offAir < 0.6) { station = best; say2('RADIO', 'Now playing ' + SONGS[best].name + '.'); }
             },
             down(x, y) { if (Math.hypot(x - kx, y - ky) < 24) { held = Math.atan2(y - ky, x - kx); va = 0; click(0.5); return true; } if (Math.abs(x) < 48 && y > -70 && y < 0) { thunk(0.5); offAir = 0.8; return true; } return false; },
             move(x, y) { if (held == null) return; const t = Math.atan2(y - ky, x - kx); let d = t - held; if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; if (Math.hypot(x - kx, y - ky) > 5) { const was = a; a = clamp(a + d, 0.3, MOST - 0.3); if (was !== a && (a === 0.3 || a === MOST - 0.3)) thunk(0.4); } held = t; }, up() { held = null; }
