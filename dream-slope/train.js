@@ -1,7 +1,8 @@
 // Now and then a line crosses the sky, very high up, and an old steam train goes along it. Nobody knows where it stops.
 import * as THREE from './three.module.min.js';
 import { merge, paint, clamp, smooth, rng } from './util.js';
-import { base, centre, CELL } from './path.js';
+import { CELL } from './path.js';
+import { skyline, onLine } from './room.js';
 import { solidMaterial } from './shaders.js';
 
 const BIG = 5, SPAN = 26 * BIG, REACH = 1170, SEE = 1560, CARS = 8, PITCH = 21.5 * BIG, SPEED = 88; // metres
@@ -38,16 +39,16 @@ export class Train {
     this.line = inst(span(), mat, N); this.engine = inst(engine(), bare, 1); this.coaches = inst(coach(), bare, CARS - 1); this.last = inst(coach(true), bare, 1); this.steam = inst(paint(new THREE.IcosahedronGeometry(1, 2), [.93, .94, .97], .95), solidMaterial({}), 46);
     this.now = null; this.next = 75 + Math.random() * 45; this.puffs = Array.from({ length: 46 }, () => ({ age: 9 })); this.n = 0; this.m = new THREE.Matrix4(); this.e = new THREE.Euler(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3();
   }
-  // across the middle of an opening, where no beam runs, higher than the roofs that hang over the run. It bends a little, and dips
-  place(t) { const T = (Math.ceil((t + SEE - 160) / CELL - .5) + .5) * CELL; this.now = { T, y: base(T) + 300, x: centre(T), way: Math.random() < .5 ? 1 : -1, go: null, bend: 60 + Math.random() * 90, ph: Math.random() * 6 }; }
-  at(u, w = this.now) { return [w.x + u, w.y + 9 * Math.sin(u / 310 + w.ph), w.T + w.bend * Math.sin(u / 520 + w.ph)]; } // x, y, t
+  // along the next line there is that is far enough off not to be put down in front of you (room.js)
+  place(t) { let k = Math.ceil((t + SEE - 160) / CELL - .5), w; while (!(w = skyline(k))) k++; this.now = { ...w, way: Math.random() < .5 ? 1 : -1, go: null }; }
+  at(u, w = this.now) { return onLine(w, u); } // x, y, t
   // each length comes apart towards the ends of the line, so that it never just stops
   put(o, i, u, off, turn, S = this.S) { const a = this.at(u - 4), b = this.at(u + 4), c = this.at(u); this.e.set(0, Math.atan2(b[2] - a[2], b[0] - a[0]) + (turn < 0 ? Math.PI : 0), Math.atan2(b[1] - a[1], 8) * (turn < 0 ? -1 : 1), 'YXZ'); this.m.compose(this.p.set(c[0] - off.x, c[1] - off.y, -c[2] - off.z), this.q.setFromEuler(this.e), this.s.setScalar(BIG)); this.m.elements[7] = Math.min(SEE, Math.hypot(c[0] - S.x, c[1] - S.y, c[2] - S.t) / (.86 + .14 * smooth(REACH - 330, REACH - 30, Math.abs(u)))); o.setMatrixAt(i, this.m); o.instanceMatrix.needsUpdate = true; }
   update(dt, S, off, playing) {
     this.S = S;
     if (!this.now) { if (playing && (this.next -= dt) < 0) this.place(S.t); if (!this.now) return; }
-    const w = this.now, near = w.T - S.t; if (near < -260 || near > SEE + CELL + 200) { this.now = null; this.group.visible = false; this.next = 170 + Math.random() * 150; for (const p of this.puffs) p.age = 9; return; }
-    this.group.visible = true; const N = this.line.count; for (let i = 0; i < N; i++) this.put(this.line, i, (i + .5 - N / 2) * SPAN, off, 1);
+    const w = this.now, near = w.T - S.t; if (near < -260 || near > SEE + CELL * 7) { this.now = null; this.group.visible = false; this.next = 130 + Math.random() * 130; for (const p of this.puffs) p.age = 9; return; }
+    this.group.visible = near < SEE + 200; const N = this.line.count; for (let i = 0; i < N; i++) this.put(this.line, i, (i + .5 - N / 2) * SPAN, off, 1);
     if (w.go === null && near < 1150) { w.go = 0; this.on('train', w.way); } const run = w.go !== null; if (run) w.go += dt * SPEED; const head = -REACH + (w.go || 0), on = run && head < REACH + CARS * PITCH + 400; for (const o of [this.engine, this.coaches, this.last]) o.visible = on;
     if (on) { const show = u => clamp(u, -REACH, REACH) * w.way, edge = (o, i, u) => { this.put(o, i, show(u), off, w.way); if (Math.abs(u) > REACH) { o.instanceMatrix.array.fill(0, i * 16, i * 16 + 15); } }; edge(this.engine, 0, head); for (let i = 0; i < CARS - 1; i++) edge(this.coaches, i, head - (i + 1) * PITCH); edge(this.last, 0, head - CARS * PITCH); }
     // steam: a beat to each turn of the wheels, swelling as it is left behind, then coming apart

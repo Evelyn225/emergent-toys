@@ -4,7 +4,8 @@
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
 import { height, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
-import { CUP, ARC, RIM, EDGE, rimAt, along } from './ways.js';
+import { STREET, COLUMN } from './room.js';
+import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
 import { outOf } from './doors.js';
 import { top, HALF, LONG_ } from './tramway.js';
 import { FALL } from './ways.js';
@@ -22,7 +23,7 @@ const aloft = t => { const f = flume(t); if (f) return f; const r = rail(t); ret
 const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .80, 1.05], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], portal: [6.8, 1.1, .1, 7.6], lamp: [0, 0, .16, 5], neon: [.62, .07, .05, 4.5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
 // what gives way when you ride into it, and how much of your speed is left afterwards if you hit it square on
 const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
-const BODY = .32, STREET = [40, 54, 48], COLUMN = [47, 40, 47]; // you, and half a length of street, lying down and standing up
+const BODY = .32; // you
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
   const c = Math.cos(o.ry || 0), n = Math.sin(o.ry || 0), a = dx * c + dt * n, b = dx * n - dt * c, ex = Math.abs(a) - hx * s, ez = Math.abs(b) - hz * s; let na, nb, d;

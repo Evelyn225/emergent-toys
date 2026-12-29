@@ -109,8 +109,10 @@ export class Spider {
     this.feet = HIPS.map(() => ({ p: V(), from: V(), to: V(), u: -1, did: false })); this.knees = HIPS.map(V); this.hang = Array.from({ length: 16 }, () => ({ p: V(), was: V(), top: V() })); this.solid = HIPS.map(() => ({ kind: 'foot', x: 0, y: 0, t: 0, s: 1, sy: 6, rad: .75, ry: 0 })); this.hits = [];
     this.now = false; this.pos = V(); this.v = V(); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.a = V(); this.b = V(); this.c = V(); this.d = V(); this.f = V();
   }
-  // a clear stretch ahead for it to cross: in the middle of one of the lattice's openings, nowhere near a cathedral
-  static place(t) { for (let q = t + 470; q < t + 720; q += 10) { const m = q % CELL, n = nave(q); if (m > 170 && m < 545 && !(n && q > n.from - 330 && q < n.to + 200)) return q; } return null; }
+  // a clear stretch ahead for it to cross: in the middle of one of the lattice's openings, nowhere near a cathedral. free: is there room for it to go over there?
+  static place(t, free = () => true) { for (let q = t + 470; q < t + 720; q += 10) { const m = q % CELL, n = nave(q); if (m > 170 && m < 545 && !(n && q > n.from - 330 && q < n.to + 200) && free(q)) return q; } return null; }
+  // what it takes up on its way over at t: the body, and the legs either side
+  static room(t) { const l = []; for (let d = -170; d <= 150; d += 14) { const x = centre(t) + d, y = Math.max(height(x, t), height(x, t - 22), height(x, t + 22)) + TALL; l.push([x, y, t, 8], [x, y + 1, t + 14, 6], [x, y - 1, t - 12, 6]); for (const s of [-1, 1]) l.push([x + s * 26, y + 12, t + s * 20, 3], [x - s * 26, y + 12, t + s * 20, 3], [x + s * 42, y - 18, t + s * 25, 3], [x - s * 42, y - 18, t + s * 25, 3]); } return l; }
   start(t, side = 1) { this.now = true; this.group.visible = true; this.t = t; this.side = side; this.age = 0; this.x = side * 150; this.yaw = -side * 1.15; this.v.set(0, 0, 0); this.duck = 0; this.dip = { x: 0, v: 0 }; this.tilt = [0, 0]; this.beat = .45; this.turn = 0; this.rise = 0; this.round = 3; this.sag = [0, 0, 0, 0];
     const y = this.under() + TALL; this.pos.set(centre(t) + this.x, y, -t); this.feet.forEach((f, i) => { this.home(i, 0, f.p); f.u = -1; f.did = false; }); this.hang.forEach(h => { h.fresh = true; }); }
   stop() { this.now = false; this.group.visible = false; this.hits.length = 0; }
