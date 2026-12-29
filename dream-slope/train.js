@@ -6,7 +6,7 @@ import { solidMaterial } from './shaders.js';
 
 const BIG = 5, SPAN = 26 * BIG, REACH = 1170, SEE = 1560, CARS = 8, PITCH = 21.5 * BIG, SPEED = 88; // metres
 const at = (x, y, z, rx = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(x, y, z);
-const box = (w, h, d, x, y, z, c, a = .7, rz = 0) => paint(new THREE.BoxGeometry(w, h, d), c, a, at(x, y, z, 0, rz)), pipe = (r0, r1, l, x, y, z, c, a = .5, n = 14, rx = 0, rz = 0) => paint(new THREE.CylinderGeometry(r0, r1, l, n), c, a, at(x, y, z, rx, rz));
+export const box = (w, h, d, x, y, z, c, a = .7, rz = 0) => paint(new THREE.BoxGeometry(w, h, d), c, a, at(x, y, z, 0, rz)), pipe = (r0, r1, l, x, y, z, c, a = .5, n = 14, rx = 0, rz = 0) => paint(new THREE.CylinderGeometry(r0, r1, l, n), c, a, at(x, y, z, rx, rz));
 const IRON = [.20, .21, .24], RUST = [.34, .21, .16], BLACK = [.045, .048, .055], BRASS = [.80, .58, .22], RED = [.48, .06, .06], GREEN = [.07, .17, .14], CREAM = [.82, .74, .56], LIT = [1, .74, .38], Q = Math.PI / 2;
 
 // 26 m of line: rails on sleepers on a deep iron truss. x along it, 0 where the wheels touch
@@ -17,7 +17,7 @@ function span() {
   for (let i = 0; i < 26; i++) l.push(box(.34, .2, 3.5 + r.range(-.12, .3), -12.5 + i, -.32, 0, [.25, .18, .13].map(v => v * r.range(.7, 1.2)), .9)); for (let i = 0; i < 4; i++) l.push(box(.3, .3, 3.6, -9.75 + i * 6.5, -5.4, 0, IRON)); return merge(l);
 }
 const wheels = (l, x, r, y = r) => { for (const s of [-1, 1]) { l.push(pipe(r, r, .16, x, y, s * .78, RED, .6, 18, Q), pipe(r * 1.04, r * 1.04, .06, x, y, s * .70, [.5, .5, .54], .3, 18, Q), pipe(r * .28, r * .28, .24, x, y, s * .80, BRASS, .3, 8, Q)); for (let i = 0; i < 3; i++) l.push(paint(new THREE.BoxGeometry(r * 1.8, .07, .05), BLACK, .6, new THREE.Matrix4().makeRotationZ(i * 1.047).setPosition(x, y, s * .88))); } };
-function engine() { // facing +x, about 19 m with its tender
+export function engine() { // facing +x, about 19 m with its tender
   const l = []; for (const x of [-1.6, .5, 2.6]) wheels(l, x, .92); for (const x of [5.2, 6.6]) wheels(l, x, .5); wheels(l, -3.6, .55); for (const x of [-7.2, -9.2, -11.2]) wheels(l, x, .55);
   for (const s of [-1, 1]) l.push(box(5.2, .14, .10, .5, .72, s * .98, [.6, .6, .64], .3), box(2.6, .10, .10, 4.1, .92, s * 1.0, [.6, .6, .64], .3), pipe(.42, .42, 1.7, 5.9, .98, s * 1.08, BLACK, .4, 14, 0, Q), box(11.6, .10, .55, 1.7, 1.72, s * 1.15, BLACK), box(11.6, .05, .06, 1.7, 1.79, s * 1.42, BRASS, .3), box(.10, 1.3, .10, 7.4, 1.4, s * 1.1, BLACK), pipe(.05, .05, 8.6, 2.6, 2.95, s * .98, BRASS, .3, 6, 0, Q));
   l.push(pipe(.86, .86, 8.4, 2.3, 2.62, 0, BLACK, .35, 22, 0, Q), pipe(.95, .95, 1.6, 6.7, 2.62, 0, BLACK, .4, 22, 0, Q), pipe(.80, .80, .16, 7.56, 2.62, 0, [.10, .10, .11], .5, 20, 0, Q), pipe(.12, .12, .2, 7.7, 2.62, 0, BRASS, .3, 8, 0, Q)); for (const x of [-1.4, .4, 2.2, 4, 5.8]) l.push(pipe(.89, .89, .10, x, 2.62, 0, BRASS, .3, 22, 0, Q));

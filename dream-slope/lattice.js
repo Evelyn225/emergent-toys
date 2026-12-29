@@ -41,7 +41,7 @@ export class Lattice {
       for (let n = 0; n < N; n++) {
         const q = (n + 1) * BEAM * s, r = h3(i * 9 + n, j, k, seed + 3), v = only0 && Math.abs(q - LINE) < 115 ? 0 : Math.floor(r * VAR) % VAR, turn = r * 97 % 1 < .22 ? 2 : 0;
         if (axis === 1) E.set(0, Math.floor(r * 41) % 4 * Q, 0); else E.set(only0 ? 0 : (flip + turn) % 4 * Q, axis === 2 ? Q : 0, 0, 'YXZ');
-        O.set(x + (axis === 0 ? q : 0), y + (axis === 1 ? q : 0), z - (axis === 2 ? q : 0)); S.setScalar(s); M.compose(O, Qn.setFromEuler(E), S);
+        O.set(x + (axis === 0 ? q : 0), y + (axis === 1 ? q : 0), z - (axis === 2 ? q : 0)); if (only0 && s === 1) { const Y = j * CELL + O.y - base(t0 - O.z); if (Math.abs(O.x + i * CELL - centre(t0 - O.z)) < 115 && Y > -100 && Y < 0) O.y -= Y + 88; } /* the street the hill stands on: sunk, so that no roof comes up through the snow */ S.setScalar(s); M.compose(O, Qn.setFromEuler(E), S);
         list.push({ x: O.x, y: O.y, z: O.z, s, kind: axis === 1 ? 'v' : 'h', v, w: town(O.z, r), e: M.elements.slice() });
       }
     };

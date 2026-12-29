@@ -17,7 +17,7 @@ export class Glide {
   reset() { this.new = true; }
   // S: the ride. to: where the pitch, yaw, roll, height, field of view and sideways shift want to be
   update(dt, S, to) {
-    const way = S.way && !S.air ? 'chute' : S.grind ? 'rail' : S.air ? 'air' : 'snow', jumped = this.new || Math.hypot(S.x - this.px, S.t - this.pt) > 4 + S.v * dt * 3; this.px = S.x; this.pt = S.t;
+    const way = S.way && !S.air ? 'chute' : S.grind || S.roof && !S.air ? 'rail' : S.air ? 'air' : 'snow', jumped = this.new || Math.hypot(S.x - this.px, S.t - this.pt) > 4 + S.v * dt * 3; this.px = S.x; this.pt = S.t;
     this.wide = damp(this.wide, clamp(S.v * .085, .5, 2.6), 2, dt);
     const vx = Math.sin(S.dir) * S.v, vt = Math.cos(S.dir) * S.v; if (!jumped && Math.hypot(vx - this.vx, vt - this.vt) > 2) { this.px_.v = clamp(this.px_.v + this.vx - vx, -8, 8); this.pt_.v = clamp(this.pt_.v + this.vt - vt, -8, 8); } this.vx = vx; this.vt = vt; if (jumped) this.px_ = of(), this.pt_ = of(); spring(this.px_, 0, 12, dt); spring(this.pt_, 0, 12, dt); // stopped dead, your head goes on a little way
     this.jar = damp(this.jar, S.shake || 0, 16, dt); this.dip = damp(this.dip, S.hit || 0, 14, dt);
@@ -36,6 +36,10 @@ export class Glide {
     this.y = S.y + give(free - S.y, .62, .45); // knees only bend so far, and they get stiffer towards the end
   }
 }
+
+// The right stick of a controller is for a glance, not for aiming: the camera already looks where you are going. How far the stick is
+// over is how far you look, up to about 55 degrees to the side and 17 up or down, with most of its travel spent on the small angles
+export function glance(x, y, back = false) { const m = Math.hypot(x, y), k = m < .2 ? 0 : Math.pow(Math.min(1, (m - .2) / .76), 1.8) / m; return back ? { x: Math.PI, y: 0 } : { x: x * k * .96, y: -y * k * .30 }; }
 
 // screens tick evenly, clocks wobble. Take the tick, and quietly pay back whatever the difference adds up to
 export class Beat {

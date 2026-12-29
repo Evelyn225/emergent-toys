@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
+import { tram, TRAM, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -23,7 +23,7 @@ function* strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
     for (let c = 0; c < C; c++) {
       const o = r * C + c, g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, u = g - C, v = g + C; P[o * 3] = X[g]; P[o * 3 + 1] = Y[g] - skirt * (1 + Math.abs(cols[c]) / 60); P[o * 3 + 2] = -t;
       const ax = X[b] - X[a], ay = Y[b] - Y[a], bx = X[v] - X[u], by = Y[v] - Y[u], bz = -2 * st; let nx = -(ay * bz), ny = ax * bz, nz = ay * bx - ax * by; nx = -nx; ny = -ny; const l = Math.hypot(nx, ny, nz) || 1, s = 1 / l; // cross(along, across)
-      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw;
+      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw; if (Math.abs(cols[c]) < 20) T[o * 4 + 3] = lane(X[g], t0 + t);
       if (I && r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
     }
   }
@@ -48,7 +48,15 @@ function pine(seed) { // tiers of drooping, ragged branches; one unit is a metre
 const farPine = () => { const g = merge([[2.1, 3.6, 2.4], [1.55, 3.4, 4.6], [.95, 3.1, 7.2]].map(([r, h, y]) => paint(new THREE.ConeGeometry(r, h, 7, 1, true), [.045, .105, .080], .95, M4(0, y, 0, 0, y, 0, 1)))), n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const y = n.getY(i) + .40, l = Math.hypot(n.getX(i), y, n.getZ(i)); n.setXYZ(i, n.getX(i) / l, y / l, n.getZ(i) / l); } return g; }; // the tops of the branches, which is where the snow is
 // corners that share a place share a normal, so that a round thing looks round
 function soften(g) { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = i => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`; for (let i = 0; i < p.count; i++) { const k = key(i), a = m.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); m.set(k, a); } for (let i = 0; i < p.count; i++) { const a = m.get(key(i)), l = Math.hypot(...a) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); } }
-function boulder(seed) { const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = .74 + .34 * noise(x * 1.5 + seed * 7, y * 1.5 + z * 1.9) + .16 * Math.abs(noise(x * 4 + seed, z * 4 - y * 3)); p.setXYZ(i, x * d * 1.15, y * d * .85, z * d); } g.computeVertexNormals(); soften(g); return paint(g, [.5, .47, .43], .95); }
+// broken rock, standing up out of the snow: a few splinters leaning together, all flat faces and sharp edges, and too steep to hold
+// much snow. It used to be a round lump with snow on it, and that is exactly what something to jump off looks like
+function boulder(seed) {
+  const r = rng(seed * 57 + 3), l = []; for (const [x, z, w, tall] of [[0, 0, .60, 1.40], [-.46, .18, .42, .92], [.44, -.12, .46, 1.02], [.12, .48, .40, .60], [-.18, -.42, .38, .74]]) {
+    const cuts = Array.from({ length: 11 }, (_, i) => { const a = i * 2.4 + r() * .8, up = i < 7 ? r.range(-.12, .22) : r.range(.55, .95), c = Math.sqrt(1 - up * up); return [Math.cos(a) * c, up, Math.sin(a) * c, r.range(.62, .95)]; }), g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position, lean = r.range(-.22, .22);
+    for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i); let d = 1.25; for (const [a, b, c, e] of cuts) { const k = X * a + Y * b + Z * c; if (k > .01) d = Math.min(d, e / k); } d *= 1 - .05 * noise(X * 5 + seed, Y * 5 - Z * 4); p.setXYZ(i, x + (X * d + Y * d * lean) * w, Y * d * tall * .72 + tall * .22, z + Z * d * w); }
+    g.computeVertexNormals(); l.push(paint(g, [.5, .47, .43], .95)); }
+  return merge(l.map(indexed));
+}
 // A crag of bedded rock: a few buttresses leaning together, each a pile of beds that step back as they go up, so there are
 // ledges for the snow. The corners run up through the beds, the way joints do. It faces +z, stands about 20 m tall and 11
 // wide. The colour is how open each corner is to the sky.
@@ -96,6 +104,10 @@ const PROPS = {
       for (let i = 0; i < 4; i++) l.push(paint(new THREE.ConeGeometry(.16, .7, 4), ST[0], .9, M4(s * (3.5 - i * .85), 9.6 + i * .72, 0, 0, 0, 0, 1))); }
     l.push(paint(new THREE.TorusGeometry(.62, .13, 6, 18), ST[0], .9, M4(0, 11.9, 0, 0, 0, 0, 1)), bx(.16, 1.5, .16, ST[0], 0, 13.1, 0, .9), bx(.8, .16, .16, ST[0], 0, 13.3, 0, .9)); const u = l.map(g => g.index ? g : (g.setIndex([...Array(g.attributes.position.count).keys()]), g)); return merge(u); },
   rail: () => merge([paint(new THREE.CylinderGeometry(.075, .075, 4.1, 10), [.80, .13, .08], .25, M4(0, -.07, 0, Math.PI / 2, 0, 0, 1)), bx(.05, .02, 4.1, [1, .72, .42], 0, .005, 0, 1.7), cy(.045, .06, 2.4, BLK, 0, -1.3, 0, .4, 8), bx(.5, .05, .05, BLK, 0, -.5, 0, .4)]),
+  // what marks something to ride: bamboo with a pennant on it, blue dye along the lip, and four metres of box
+  ...Object.fromEntries([[.90, .22, .14], [.08, .52, .50]].map((c, i) => ['flag' + i, () => { const g = new THREE.BufferGeometry(); const s = i ? -1 : 1; g.setAttribute('position', new THREE.Float32BufferAttribute([0, 2.35, 0, 0, 1.75, 0, s * .85, 2.0, .10, 0, 2.35, 0, s * .85, 2.0, .10, 0, 1.75, 0], 3)); g.computeVertexNormals(); return merge([cy(.022, .03, 3.2, [.80, .66, .36], 0, .8, 0, .6, 7), cy(.034, .034, .12, c, 0, 1.2, 0, .5, 7), paint(g, c, .7)].map(indexed)); }])),
+  dye: () => merge([bx(1, .05, .34, [.02, .20, .80], 0, 0, 0, .8), bx(1, .045, .12, [.02, .20, .80], 0, 0, .62, .8)]),
+  box: () => merge([bx(.62, .10, 4.02, [.93, .92, .88], 0, -.05, 0, .25), bx(.50, 1.9, 4.0, [.10, .42, .50], 0, -1.02, 0, .5), bx(.51, .34, 4.01, [.93, .72, .20], 0, -.42, 0, .5), ...[-1, 1].map(s => bx(.05, .06, 4.02, [.72, .74, .78], s * .31, -.01, 0, .15))]),
   ...Object.fromEntries([[.86, .80, .60], [.88, .30, .22], [.32, .62, .52], [.90, .55, .58]].map((c, i) => ['flume' + i, () => pipe(c)])), // four metres of water slide each
   mouth: () => { const l = [], R = PIPE; for (const [r, a, c] of [[R + .08, .10, [.90, .90, .86]], [R + .02, .05, [.30, 1, .66]]]) l.push(paint(new THREE.TorusGeometry(r, a, 8, 28), c, a < .06 ? 3.2 : .35, M4(0, -R - (a < .06 ? .02 : .06), a < .06 ? .12 : 0, 0, 0, 0, 1))); return merge(l.map(indexed)); },
   lamp: () => merge([cy(.05, .09, 5, BLK, 0, 2.3, 0, .5), cy(.12, .14, .5, BLK, 0, .2, 0, .5), bx(.9, .05, .05, BLK, .4, 4.75, 0), cy(.05, .2, .22, BLK, .8, 4.62, 0, .5), paint(new THREE.SphereGeometry(.15, 12, 8), [1, .82, .5], 5, M4(.8, 4.46, 0, 0, 0, 0, 1))]),
@@ -112,7 +124,7 @@ function signTexture() { const c = document.createElement('canvas'); c.width = 1
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
-  return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t))) * (indoors(t) && Math.abs(x - centre(t)) < 14 ? 0 : 1);
+  return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t))) * (indoors(t) && Math.abs(x - centre(t)) < 14 ? 0 : 1 - lane(x, t));
 }
 
 // the neon beside the run: a dark board on a post, a line of tube round it and a word down the middle, dark by day
@@ -125,7 +137,7 @@ export class Terrain {
     this.group = new THREE.Group(); scene.add(this.group); this.mat = terrainMaterial(); this.chunks = new Map(); this.hit = []; this.arches = [];
     this.pineMat = solidMaterial({ cap: .62, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), bore = solidMaterial({ bore: true }), twig = solidMaterial({ double: true, sway: true });
     const inst = (g, m, n, near) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; q.count = 0; q.near = near; this.group.add(q); return q; };
-    this.sets = { pine0: inst(pine(1), this.pineMat, 500, 1), pine1: inst(pine(2), this.pineMat, 500, 1), pineFar: inst(farPine(), this.pineMat, 9000), rock0: inst(boulder(1), solidMaterial({ cap: 1, rock: true }), 700, 1), rock1: inst(boulder(2), solidMaterial({ cap: 1, rock: true }), 700, 1), twig: inst(twigs(), twig, 2400, 1) };
+    this.sets = { pine0: inst(pine(1), this.pineMat, 500, 1), pine1: inst(pine(2), this.pineMat, 500, 1), pineFar: inst(farPine(), this.pineMat, 9000), rock0: inst(boulder(1), solidMaterial({ cap: .42, rock: true }), 700, 1), rock1: inst(boulder(2), solidMaterial({ cap: .42, rock: true }), 700, 1), twig: inst(twigs(), twig, 2400, 1) };
     const stone = solidMaterial({ cap: 1, crag: true }); for (let i = 0; i < 3; i++) { this.sets['crag' + i] = inst(crag(i + 1), stone, 260, 1); this.sets['cragFar' + i] = inst(crag(i + 1, true), stone, 900); }
     for (let i = 0; i < 4; i++) this.sets['who' + i] = inst(standing(i + 1), bare, 60, 1); this.sets.who4 = inst(carton(), bare, 40, 1); for (const k in PROPS) this.sets[k] = inst(PROPS[k](), /^(flume|mouth)/.test(k) ? bore : solid, /^(rail|flume)/.test(k) ? 240 : 120, 1); { const m = solidMaterial({ cap: .30 }), cogs = TURN.map(turn => solidMaterial({ cap: .30, turn })); for (const k of ['library', 'store', 'room']) { this.sets[k] = inst(grown(k), m, 3, 0); for (const i of [0, 1]) this.sets[`cog${i}${k}`] = inst(cog(k, i), cogs[i], 6, 0); } } // never near enough to throw a shadow on you
     this.neonMat = solidMaterial({ map: neonTexture(), double: true }); this.glows = []; this.glowC = TUBE.map(t => new THREE.Color(t[0])); for (let i = 0; i < 4; i++) { this.sets['neon' + i] = inst(merge([bx(.10, 4.6, .10, [.12, .12, .14], -.62, 1.9, -.06), bx(1.02, 3.42, .12, [.03, .03, .04], 0, 2.7, -.07), bx(.7, .06, .06, [.12, .12, .14], -.32, 3.9, -.06), bx(.7, .06, .06, [.12, .12, .14], -.32, 1.5, -.06)]), solid, 40, 1); const g = new THREE.PlaneGeometry(.98, 3.38); g.translate(0, 2.7, 0); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setX(q, (i + uv.getX(q)) / 4); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(3.6), 4)); for (let q = 0; q < 4; q++) for (let j = 0; j < 3; j++) g.attributes.color.setComponent(q, j, 1); this.sets['tube' + i] = inst(g, this.neonMat, 40, 0); }
@@ -139,7 +151,7 @@ export class Terrain {
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
     const steep = (x, t) => Math.hypot(height(x + 1, t) - height(x - 1, t), height(x, t + 1) - height(x, t - 1)) / 2;
     for (let i = 0; i < 210; i++) { const a = 11 + Math.pow(r(), 1.1) * 165, sg = r() < .5 ? -1 : 1, t = t0 + r() * LEN, x = centre(t) + sg * a, d = fbm(x / 70 + 9, t / 70, 2) + (a > 34 ? .24 : -.14) + (side(t) * sg < -.1 && a > 24 ? .12 : 0); if (d < .24 + r() * .26 || steep(x, t) > 1.1 || Math.abs(x - Math.round(x / CELL) * CELL) < 56) { r(); continue; } put('pine', x, t, r.range(.55, 1.35) * (a < 18 ? .75 : 1), r() * 6.28, .25, .45, r.range(-.05, .05)); }
-    if (k > 1) { const w = rng(k * 17 + 3 + seed * 7919); if (w() < .25) { const a = 20 + w() * 50, t = t0 + w() * LEN, x = centre(t) + (w() < .5 ? -a : a); if (steep(x, t) < .7) put('door', x, t, 1.55, w.range(-.4, .4), .08); } }
+    if (k > 1) { const w = rng(k * 17 + 3 + seed * 7919); if (w() < .16) { const a = 20 + w() * 50, t = t0 + w() * LEN, x = centre(t) + (w() < .5 ? -a : a); if (steep(x, t) < .7) put('door', x, t, 1.55, w.range(-.4, .4), .08); } }
     for (let i = 0; i < 15; i++) { const a = 7.5 + r() * r() * 75, t = t0 + r() * LEN, x = centre(t) + (r() < .5 ? -a : a), s = r() < .16 ? r.range(1.4, 3.2) : r.range(.18, .8); if (a - s * 1.3 > 6.5) { const ry = r() * 6.28; if (s > 1.3 ? i % 2 : i % 3 === 0) put('rock', x, t, s, ry, s * .32, s > 1.3 ? s * .95 : 0); } } // only a rock big enough to see coming stops you; you ride over the small ones
     for (let i = 0; i < 46; i++) { const a = 5 + r() * r() * 32, t = t0 + r() * LEN, x = centre(t) + (r() < .5 ? -a : a); if (noise(x / 9, t / 9) > -.15) put('twig', x, t, r.range(.7, 1.5), r() * 6.28); }
     const rc = rng(k * 29 + 11 + seed * 7919); // the cliffs, and now and then an outcrop on the edge of things
@@ -153,17 +165,22 @@ export class Terrain {
       else if (q < .11 && !kick) { const n = r.chance(.4) ? r.int(3, 7) : 1; for (let i = 0; i < n; i++) { const tt = t + i * 3.4; put('torii', centre(tt), tt, 1.55, face(tt), .4); } }
       else if (q < .26) { const n = r.int(1, 5); for (let i = 0; i < n; i++) { const tt = t + r() * 14, x = centre(tt) + sg * r.range(8, 26); if (steep(x, tt) < .9) put('who' + [r.int(0, 3), 4][+(hash2(k * 7 + i, 41 + seed) < .3)], x, tt, r.range(.92, 1.06), r.chance(.6) ? r() * 6.28 : face(tt), .1, .35); } }
       else if (q < .36) put('vending', near(7.4), t, 1.1, face(t) - sg * .7, .08, .7); else if (q < .50) for (let i = 0; i < 4; i++) { const tt = t + i * 11; put('lamp', centre(tt) + sg * 6.6, tt, 1, face(tt) + (sg > 0 ? Math.PI : 0), .1, .15); }
-      else if (q < .60) put('door', near(r.range(6, 11)), t, 1.55, face(t) + r.range(-.3, .3), .05); else if (q < .66) put('phone', near(8.2), t, 1.1, face(t) - sg * .5, .05, .7); else if (q < .71) { const n = r.int(3, 9); for (let i = 0; i < n; i++) put('chair', near(9 + (i % 3) * 1.1), t + (i / 3 | 0) * 1.2, 1, face(t) + Math.PI, .08, .3); }
+      else if (q < .60) r() < .35 || put('door', near(r.range(6, 11)), t, 1.55, face(t) + r.range(-.3, .3), .05); else if (q < .66) put('phone', near(8.2), t, 1.1, face(t) - sg * .5, .05, .7); else if (q < .71) { const n = r.int(3, 9); for (let i = 0; i < n; i++) put('chair', near(9 + (i % 3) * 1.1), t + (i / 3 | 0) * 1.2, 1, face(t) + Math.PI, .08, .3); }
       if (r() < .30) { const s = r() < .5 ? -1 : 1, tt = t0 + LEN * .8; put('post', centre(tt) + s * 7.2, tt, 1.25, face(tt) - s * .3, .05, .3); l[l.length - 1].line = r.int(0, LINES.length - 1); }
     }
     if (k > 1) { const w = rng(k * 41 + 7 + seed * 7919); if (w() < .62) { const n = w.int(1, 3), sg = w() < .5 ? -1 : 1, a = w.range(8.2, 11), t = t0 + w() * LEN * .7; for (let i = 0; i < n; i++) { const tt = t + i * 9, x = centre(tt) + sg * (a + i * .8); if (steep(x, tt) < .8 && !l.some(o => o.kind !== 'twig' && Math.abs(o.t - tt) < 2.5 && Math.abs(o.x - x) < 2.5)) put('neon' + w.int(0, 3), x, tt, w.range(1, 1.35), -heading(tt) - sg * .35, .1, .2); } } }
     { // a long way off over the drop: a library, a warehouse or white rooms, grown out of themselves (halls.js), the open end towards you
       const w = rng(k * 53 + 19 + seed * 7919), cell = Math.floor(t0 / CELL), at = cell * CELL + 400; if (at >= t0 && at < t0 + LEN && k > 3 && rooms(cell)) { const z = zoneOf(Math.floor(t0 / ZONE)), kind = ['library', 'store', 'room'][(BIOMES[z].town + (w() < .4 ? w.int(1, 2) : 0)) % 3], x = centre(at) + 182, ry = Math.atan2(centre(at - 130) - x, 130), c = Math.cos(ry), n = Math.sin(ry), S = HALL.s, put = (kind, X, Y, Z, s) => l.push({ kind, x: x + (X * c + Z * n) * S, t: at - (Z * c - X * n) * S, y: base(at) + 34 + Y * S, s: s * S, ry, rad: 0, lean: 0, far: 1 }); put(kind, 0, 0, 0, 1); for (const [X, Y, Z, s, i] of HALL.cogs) put(`cog${i}${kind}`, X, Y, Z, s); }
     }
-    for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }
+    for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: q.box ? 'box' : 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }
     for (let i = 0; i < LEN / 4; i++) { const t = t0 + i * 4 + 2, q = flume(t); if (!q) continue; const n = Math.floor((t - q.from) / 4), a = q.k * 7 % 3, seg = u => ({ x: centre(u) + q.off, y: railTop(u, q), t: u, s: 1, ry: -heading(u), rad: 0, lean: Math.atan((railTop(u + 1, q) - railTop(u - 1, q)) / 2) }); // a slide, over the path
       l.push({ kind: 'flume' + (n % 5 === 2 ? [1, 0, 3][a] : [0, 2, 0][a]), ...seg(t) }); if (!flume(t - 4)) l.push({ kind: 'mouth', ...seg(t - 2.1) }); if (!flume(t + 4)) l.push({ kind: 'mouth', ...seg(t + 2.1) }); }
-    if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
+    { // flags and dye for what there is to ride beside the run, and nothing in the way of it
+      const f = [t0, t0 + LEN - 1].map(extra).find(o => o && o.t >= t0 && o.t < t0 + LEN); for (let i = l.length - 1; i >= 0; i--) if (!/^(rail|box|flume|mouth|gate|torii)/.test(l[i].kind) && !l[i].far && lane(l[i].x, l[i].t) > .02) l.splice(i, 1);
+      if (f) { const mark = (kind, d, q, s = 1, more = {}) => { const t = f.t + q, x = centre(t) + f.off + d; l.push({ kind, x, y: height(x, t), t, s, ry: -heading(t), rad: 0, lean: 0, ...more }); }, W = LANE + .5, pair = q => { mark('flag0', -W, q, 1.45); mark('flag1', W, q, 1.45); };
+        if (f.kind === 'kick') { pair(-.4); pair(-14); const y = height(centre(f.t) + f.off, f.t - .25); l.push({ kind: 'dye', x: centre(f.t) + f.off, y: y + .01, t: f.t - .25, s: LANE * 2, sy: 1, ry: -heading(f.t), rad: 0, lean: 0, flat: 1 }); } else if (f.kind === 'rolls') { pair(-16); pair(-1); pair(14); } else if (f.kind === 'box') pair(-15); else for (const q of [-15, -7.5, 0, 7.5, 15]) mark(q % 15 ? 'flag1' : 'flag0', f.sg * 3.7, q, 1.5); } }
+    for (let i = l.length - 1; i >= 0; i--) { const o = l[i], q = tram(o.t), d = centre(o.t) - o.x; if (q && !o.far && d > 0 && o.t > q.from - 20 && o.t < q.to + 20 && Math.abs(d - TRAM) < 2 + Math.max(o.rad || 0, .3) * o.s) l.splice(i, 1); } // off the railway line
+    if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' && !(n.alley && o.t > n.from && o.t < n.to) || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
   }
   // every door leads to some other door, which wasn't there until you opened the first (doors.js)
@@ -191,7 +208,7 @@ export class Terrain {
     for (let i = 0; i < 4; i++) { const g = l[i]; if (!g) { U.uGlowP.value[i].w = 0; continue; } U.uGlowP.value[i].set(g[0].x - off.x, g[0].y - off.y, -g[0].t - off.z, g[1] * g[0].w * U.uNight.value * Math.min(1, (edge - Math.abs(g[0].t - tt - 8)) / 6) * 1.6); U.uGlowC.value[i].copy(g[0].c); }
   }
   lay(tt, off) {
-    const n = {}, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), put = (set, o, lo = 0, hi = 1650) => { const i = set.fill_ || 0; if (i >= set.instanceMatrix.count) return; m.compose(p.set(o.x - off.x, o.y - off.y, -o.t - off.z), q.setFromEuler(e.set(o.lean || 0, o.ry, 0)), s.set(o.s, o.sy ?? o.s, o.s)); m.elements[3] = lo; m.elements[7] = hi; set.setMatrixAt(i, m); set.fill_ = i + 1; };
+    const n = {}, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), put = (set, o, lo = 0, hi = 1650) => { const i = set.fill_ || 0; if (i >= set.instanceMatrix.count) return; m.compose(p.set(o.x - off.x, o.y - off.y, -o.t - off.z), q.setFromEuler(e.set(o.lean || 0, o.ry, 0)), s.set(o.s, o.sy ?? o.s, o.flat ? 1 : o.s)); m.elements[3] = lo; m.elements[7] = hi; set.setMatrixAt(i, m); set.fill_ = i + 1; };
     const all = this.sown ??= [...Object.values(this.sets), ...this.boards]; this.all ??= [...all, ...this.debris.all]; for (const a of all) a.fill_ = 0; this.hit.length = this.arches.length = this.glows.length = 0;
     for (const c of this.chunks.values()) for (const o of c.things) { if (o.gone) continue;
       const d = o.t - tt, D = Math.hypot(d, o.x - (this.eyeX ?? centre(tt)), o.y - (this.eyeY ?? o.y));

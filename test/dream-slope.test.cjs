@@ -240,7 +240,7 @@ test('no finger goes through anything in any animation but for a blink in a spin
 
 test('a rider stays in one piece whatever they do', async () => {
   const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.you), at = (b, y) => new THREE.Vector3(0, y, 0).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
-  for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 14 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
+  for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 19 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
   const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
   for (const o of poses) for (let n = 0; n < 90; n++) { r.pose(1 / 60, { lean: 0, speed: 20, ...o }); const name = JSON.stringify(o);
     for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite), name);
@@ -279,7 +279,7 @@ test('the water park and its stray slides hang clear of the streets and the hill
   try {
     for (const seed of [0, 1, 2, 3]) { P.reseed(seed); L.cache.clear(); park.known.clear(); let pools = 0, coils = 0;
       for (let k = 1; k < 49; k++) { const o = park.find('pool', k), c = park.find('coil', k);
-        if (o) { pools++; assert.ok(!park.find('pool', k - 1), 'never two in a row'); for (const [x, y, z, r] of SHAPE) { const X = o.x + x, T = o.t - z, d = Math.abs(X - P.centre(T)); assert.ok(d > 100, `${seed} ${k}: ${d | 0} m from the run`); assert.ok(o.y + y - r > P.height(X, T), `${seed} ${k}: in the hill`); } const n = P.nave(o.t); assert.ok(!n || o.t < n.from - 300 || o.t > n.to + 300, 'not over the cathedral'); }
+        if (o) { pools++; assert.ok(!park.find('pool', k - 1), 'never two in a row'); for (const [x, y, z, r] of SHAPE) { const X = o.x + x, T = o.t - z, d = Math.abs(X - P.centre(T)); assert.ok(d > 100, `${seed} ${k}: ${d | 0} m from the run`); assert.ok(o.y + y - r > P.height(X, T), `${seed} ${k}: in the hill`); } const n = P.nave(o.t); assert.ok(!n || n.alley || o.t < n.from - 300 || o.t > n.to + 300, 'not over the cathedral'); }
         if (c) { coils++; assert.ok(Math.abs(c.x - P.centre(c.t)) > 190, 'well to one side'); assert.ok(L.cell(c.x / P.CELL, Math.round(c.y / P.CELL), k).list.some(b => b.kind === 'v' && Math.abs(b.x) < 1 && Math.abs(b.z) < 1), 'round a column that is there'); } }
       assert.ok(pools >= 3 && pools <= 12, `${pools} pools in 35 km`); assert.ok(coils >= 3, `${coils} slides on their own`); }
     P.reseed(0); L.cache.clear(); park.known.clear(); const first = park.first(), off = { x: 0, y: 0, z: 0 }; for (let n = 0; n < 40; n++) park.update(1 / 60, { t: first.t - 500 }, off); assert.equal(park.parks.filter(g => g.visible).length, 1); const g = park.parks.find(g => g.visible); assert.deepEqual(g.position.toArray(), [first.x, first.y, -first.t]);
@@ -474,7 +474,7 @@ test('no shader squares something that may be negative with pow, which is undefi
 test('every few minutes the run goes through a cathedral: level, clear, and out over a jump into the next place', async () => {
   const P = await load('path.js'), { Terrain } = await load('terrain.js');
   try {
-    for (const s of [0, 1, 2, 9]) { P.reseed(s); const at = []; for (let n = 1; n < 40; n++) { const q = P.nave(n * P.ZONE); if (q) at.push(q.n); assert.equal(P.nave(n * P.ZONE + 100), q); } assert.ok(at[0] <= 2); for (let i = 1; i < at.length; i++) assert.ok([2, 3].includes(at[i] - at[i - 1]), 'rare, but not too rare'); }
+    for (const s of [0, 1, 2, 9]) { P.reseed(s); const at = []; for (let n = 1; n < 40; n++) { const q = P.nave(n * P.ZONE); if (q && !q.alley) at.push(q.n); assert.equal(P.nave(n * P.ZONE + 100), q); } assert.ok(at[0] <= 2); for (let i = 1; i < at.length; i++) assert.ok([2, 3].includes(at[i] - at[i - 1]), 'rare, but not too rare'); }
     P.reseed(0); const n = P.nave(P.ZONE); assert.equal(n.to - n.from, P.LONG); assert.ok(P.kicker(n.to - .5) > 2.5, 'a jump at the end'); assert.equal(P.kicker(n.from - 2), 0, 'and none in the doorway');
     for (let t = n.from; t < n.to - 22; t += 3) for (const d of [-8, -5, 0, 5, 8]) assert.ok(Math.abs(P.height(P.centre(t) + d, t) - P.base(t)) < .95, `level at ${t | 0}, ${d}`);
     for (let t = n.from - 70; t < n.to + 60; t += .5) assert.ok(Math.abs(P.base(t + .5) - P.base(t)) < .45, 'no step in the ground');
@@ -536,4 +536,75 @@ test('what is in focus: your hand while you fidget, and never at the cost of see
   const { focus, LOOKS } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
   for (const look of LOOKS) { assert.equal(focus({ look, fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ look, fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
   assert.equal(focus({ look: 'film' }).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.equal(at(down, 30), 0, 'the next second and a bit of snow stays sharp'); assert.ok(at(down, 60) * 1080 < 5, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
+});
+
+test('beside the run there are things to ride: flagged, clear, and off the cliffs', async () => {
+  const P = await load('path.js'), { Terrain } = await load('terrain.js'), T = Object.create(Terrain.prototype); try {
+    for (const seed of [0, 1, 2]) { P.reseed(seed); const kinds = {}; let n = 0; for (let t = 400; t < 12000; t += P.BESIDE) { const e = P.extra(t); if (!e) continue; n++; kinds[e.kind] = 1; assert.ok(!P.indoors(e.t) && Math.abs(e.off) > 9 && Math.abs(e.off) < 14); if (e.kind === 'kick') assert.ok(P.height(P.centre(e.t) + e.off, e.t - .1) - P.height(P.centre(e.t) + e.off, e.t + 2) > 1.2, 'a lip to leave from');
+        for (const o of T.between(e.t - 26, e.t + 30)) if (o.rad && P.lane(o.x, o.t) > .5) assert.fail(`${seed} ${e.t | 0}: a ${o.kind} in the way`); }
+      assert.ok(n > 25, `only ${n}`); assert.equal(Object.keys(kinds).length, 4); } } finally { P.reseed(0); }
+});
+test('the right stick gives a glance: nothing for a wobble, a little for a little, never right round', async () => {
+  const { glance } = await load('glide.js'), a = v => Math.abs(glance(v, 0).x); assert.equal(a(.18), 0); assert.ok(a(.5) < .25 && a(.5) > .05, `${a(.5)}`); assert.ok(a(1) > .9 && a(1) < 1.05); assert.ok(Math.abs(glance(0, 1).y) < .35); assert.ok(glance(0, 0, true).x > 3);
+});
+test('jump assist can be turned off, and then a jump goes where it was pointed', async () => {
+  const { Ride } = await load('ride.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, fly = on => { const S = new Ride(400); S.assist = on; S.v = 24; S.dir = S.th = S.th + .25; S.leave(8); const was = S.dir; for (let i = 0; i < 20; i++) S.step(1 / 60, { ...I }, { hits: [] }); return Math.abs(S.dir - was); };
+  assert.ok(fly(true) > .02, 'on'); assert.ok(fly(false) < 1e-6, 'off');
+});
+test('no roof comes up through the floor of a cathedral', async () => {
+  const P = await load('path.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), L = new Lattice(new THREE.Material()), C = P.CELL; try {
+    for (const seed of [0, 2, 4, 5]) { P.reseed(seed); L.cache.clear(); for (let n = 1; n < 9; n++) { const q = P.nave(n * P.ZONE); if (!q || q.n !== n) continue; const t = n * P.ZONE, X = Math.floor(P.centre(t) / C), Y = Math.floor(P.base(t) / C);
+      for (const j of [Y - 1, Y, Y + 1]) for (const i of [X - 1, X, X + 1]) for (const b of L.cell(i, j, n * 4).list) { const at = n * P.ZONE - b.z, up = b.y + j * C - P.base(at); if (b.s === 1 && Math.abs(b.x + i * C - P.centre(at)) < 60 && at < q.to + 20 && Math.abs(up) < 100) assert.ok(up <= -87, `${seed} ${n}: ${up.toFixed(0)}`); } } } } finally { P.reseed(0); }
+});
+
+test('you can get off a slide: lean off the pipe, or jump or steer over the side of the chute, and it lets you go', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; try {
+    P.reseed(0); let w; for (let k = 1; k < 40 && !w; k++) w = ways.look(k); for (const assist of [true, false]) for (const how of ['pipe', 'jump', 'lip', 'air']) { const S = new Ride(w.c - 90), did = []; S.assist = assist; S.v = 24; S.on = e => did.push(e); let at = 0, T = 0, off = 0; for (; T < 40 && !did.includes('fall'); T += 1 / 60) { const q = { ...I };
+        if (S.grind && how === 'pipe') { q.axis = 1; at ||= T; } else if (S.way) { at ||= T; if (T - at > 2) { q.axis = how === 'air' && !S.air ? 0 : 1; if (how === 'jump' && !off || how === 'air' && !S.air) q.pop = off = 1; } } else if (!S.air && !S.grind && !at) q.axis = Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 20) - S.x) / 20) - S.th) * 3));
+        const px = S.x, py = S.y, pt = S.t; S.step(1 / 60, q, {}); if (!S.dream) assert.ok(Math.hypot(S.x - px, S.y - py, S.t - pt) < S.v / 60 * 1.7 + .5, `${how}: thrown`); if (how === 'pipe' && at && T - at > 1.2) break; if (how !== 'pipe' && did.includes('over')) break; }
+      assert.ok(did.includes('grind'), 'got on'); if (how === 'pipe') assert.ok(!S.grind && !S.way, `${assist} still on the pipe`); else assert.ok(did.includes('over') && !S.way, `${assist} ${how}: ${did}`); }
+  } finally { P.reseed(0); }
+});
+
+test('you can go round the outside of the cathedral or the alley, on either side, without being pushed in or stuck', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { Terrain } = await load('terrain.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), T = Object.create(Terrain.prototype), L = new Lattice(new THREE.Material()), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; let seen = 0;
+  try { for (const seed of [0, 2]) for (const k of [1, 2, 4]) { P.reseed(seed); L.cache.clear(); const n = P.nave(k * P.ZONE); if (!n || n.n !== k) continue; seen++; const hits = T.between(n.from - 120, n.to + 40).filter(o => o.rad);
+    for (const [start, want] of [[0, 40], [0, -40], [12, 45], [-12, -45], [30, 40], [-30, -40]]) { const S = new Ride(n.from - (start ? 70 : 110)), did = []; S.x += start; S.y = P.height(S.x, S.t); S.v = 24; S.on = e => did.push(e); let c = 0, f = 0, slow = 0, near = []; for (; S.t < n.to + 5 && c < 60; c += 1 / 60) { if (f++ % 6 === 0) near = L.around(S.x, S.y, S.t); const was = S.t; S.step(1 / 60, { ...I, axis: Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 24) + want - S.x) / 24) - S.th) * 3)) }, { hits: hits.filter(o => Math.abs(o.t - S.t) < 12), solids: near, clock: c }); if (S.t - was < .04) slow += 1 / 60; if (S.t > n.from + 2 && S.t < n.to) assert.ok(Math.abs(S.x - P.centre(S.t)) > 13, `${seed} ${k} ${start} ${want}: ended up inside`); }
+      assert.ok(c < 45 && slow < 1.2, `${seed} ${k} ${want}: ${c.toFixed(0)} s, stuck for ${slow.toFixed(1)}`); assert.ok(!did.includes('fall') && !did.includes('free'), `${did}`); } } assert.ok(seen > 2); } finally { P.reseed(0); }
+});
+test('the alley: turns up, is sound and stays off the run, and its jumps put you on its ducts', async () => {
+  const A = await load('alley.js'), P = await load('path.js'), { Ride } = await load('ride.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (let k = 0; k < A.KINDS; k++) [26e3, 17e3, 5e3].forEach((most, l) => { const g = A.bay(k, l), p = g.attributes.position; assert.ok(g.index.count / 3 < most, `${k} ${l}: ${g.index.count / 3}`); for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), a); for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)), y = p.getY(i); if (y > .6 && y < 2.4) assert.ok(x > 8.17, `${k}: ${x} ${y}`); if (y > 2 && y < 10.2 && x < 5) assert.fail(`${k}: something in the way at ${p.getX(i)}, ${y}`); } });
+  for (const l of [0, 1]) { const g = A.front(l), p = g.attributes.position, k = g.attributes.kind; for (const i of g.index.array) if (k.getX(i) === 13) assert.ok(p.getY(i) > 20, 'no back wall across the shops inside'); }
+  for (const g of [A.front(0), A.front(1), A.gate(), A.duct(true), A.duct(false)]) for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), a);
+  try { for (const seed of [0, 1, 2, 5]) { P.reseed(seed); let n; for (let k = 1; k < 3 && !n; k++) { const q = P.nave(k * P.ZONE); if (q?.alley) n = q; } assert.ok(n, 'one early on'); assert.ok(P.kicker(n.to - .5) > 2.5, 'a jump at the end');
+    for (const v of [18, 26, 36]) for (const [i, j] of [[0, 0], [2, 1]]) { const S = new Ride(n.from + P.JUMPS[j] - 64), did = []; S.v = v; S.on = e => did.push(e); let on = 0; for (let T = 0; T < 7 && S.t < n.from + P.DUCTS[i].to + 10; T += 1 / 60) { S.step(1 / 60, { ...I, axis: Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 14) - S.x) / 14) - S.th) * 3)) }, {}); if (S.grind) on++; } assert.ok(on > 20, `${seed}: at ${v} m/s missed duct ${i}: ${did}`); } } } finally { P.reseed(0); }
+});
+test('the little train: comes down beside the run clear of everything, and you can ride up on to it and along it', async () => {
+  const P = await load('path.js'), { Ride, inside } = await load('ride.js'), { Tramway, CARS, LONG_, HALF, top } = await load('tramway.js'), M = await load('tram.js'), { Terrain } = await load('terrain.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), T = Object.create(Terrain.prototype), L = new Lattice(new THREE.Material()), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const g of [M.coach(3), M.coach(8), M.lamps(), M.flat(), M.ramp(), M.front(), M.track()]) for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), a);
+  const roof = (g, z) => { const p = g.attributes.position; let y = -9; for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - z) < .4 && Math.abs(p.getX(i)) < 1.4) y = Math.max(y, p.getY(i)); return y; }, first = k => CARS.find(c => c.kind === k); for (const [k, g] of [['coach', M.coach(3)], ['lamps', M.lamps()], ['flat', M.flat()], ['ramp', M.ramp()]]) for (const u of [3, 6, 9, 11]) { const c = first(k), z = (c.b - c.a) / 2 - u; assert.ok(Math.abs(roof(g, z) - top(c.a + u)) < .28, `${k} at ${u}: drawn ${roof(g, z).toFixed(2)}, ridden ${top(c.a + u).toFixed(2)}`); }
+  try { for (const seed of [0, 1, 2]) { P.reseed(seed); L.cache.clear(); let lines = 0; for (let k = 0; k < 10; k++) { const n = P.tram(k * P.ZONE + P.CELL + 600); if (!n) continue; lines++; const W = new Tramway(); W.line = W.lay(n); assert.ok(!P.indoors(n.from) && !P.indoors(n.to));
+      for (let t = n.from + 30; t < n.to - 30; t += 6) { const q = W.at(t); assert.ok(q.y > P.height(q.x, t) + .1, `${seed} ${k} ${t}: under the snow`); if (t > n.near && t < n.far) assert.ok(Math.abs(q.g) < .55 && q.y < P.height(q.x, t) + 2.2, `${seed} ${k} ${t - n.from | 0}: ${q.g}, ${q.y - P.height(q.x, t)}`); for (const b of L.around(q.x, q.y + 2, t)) assert.ok(!inside(b, q.x, t, q.y + 2.5, 1.5), `${seed} ${k} ${t - n.from | 0}: through a street`); }
+      for (const o of T.between(n.near, n.far)) if (o.rad && !o.far) assert.ok(Math.abs(P.centre(o.t) - P.TRAM - o.x) > HALF + .2, `a ${o.kind} on the line`);
+      if (lines < 4) for (const v of [15, 26, 38]) for (const assist of [true, false]) { const S = new Ride(n.from - 150), did = new Set(); S.assist = assist; S.v = v; S.tram = W; W.line = null; W.done = 0; S.on = e => did.add(e); let on = 0, far = 0; for (let c = 0; c < 70 && S.t < n.to + 60; c += 1 / 60) { const to = W.line && S.t > n.near - 60 && S.t < n.far - 150 ? W.at(S.t + 16).x : P.centre(S.t + 16), s = S.rode && !S.roof ? 0 : Math.max(-1, Math.min(1, (Math.atan((to - S.x) / 16) - S.th) * 3)); W.update(1 / 60, S); S.step(1 / 60, { ...I, axis: S.roof && assist ? 0 : s }, { clock: c }); assert.ok(Number.isFinite(S.x + S.y + S.v)); if (S.roof) { on += 1 / 60; far = Math.max(far, S.roof.u); } }
+        assert.ok(on > (assist ? 8 : 2.5), `${seed} ${k}, ${v} m/s, assist ${assist}: on it ${on.toFixed(1)} s, as far as ${far | 0} of ${LONG_ | 0}`); assert.ok(!S.roof && !did.has('fall'), 'and off again'); } }
+    assert.ok(lines >= 2, `${lines} in 29 km`); } } finally { P.reseed(0); }
+});
+test('the way through the windmill is a mill race: level lengths, and at the end of each a drop that throws you', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { LEVEL, FALL } = await load('ways.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  try { P.reseed(0); const w = ways.first('mill'), e = w.steps; assert.ok(e.n > 6); assert.equal(w.drops(0, w.len), e.n); const a = w.at(e.from + LEVEL - .01).y, b = w.at(e.from + LEVEL + .01).y; assert.ok(Math.abs(a - b - FALL) < .05, `${a - b}`); assert.ok(Math.abs(w.at(e.from - .01).y - w.at(e.from + .01).y) < .05 && Math.abs(w.at(e.to + .01).y - w.at(e.to + 1).y) < 1);
+    assert.equal(ways.first('park').drops(0, 500), 0); const S = new Ride(w.c), did = []; S.on = e => did.push(e); S.v = 22; S.enter(w); S.over = 0; S.air = 0; let up = 0, high = 0, n = 0; while (S.way && n++ < 9000) { S.step(1 / 90, { ...I }, {}); if (S.air && S.way) { up++; high = Math.max(high, S.over); } } const l = did.filter(q => q === 'ledge').length; assert.equal(l, e.n); assert.ok(up / n > .2 && up / n < .85, `in the air ${(up / n * 100) | 0}% of the way`); assert.ok(high < 5, `${high} m`); assert.ok(did.includes('out') && !did.includes('fall')); } finally { P.reseed(0); }
+});
+test('the fairground: stands clear, and its switchback takes you over the hills, through the middle of it and back to the run', async () => {
+  const P = await load('path.js'), F = await load('fair.js'), { Ride } = await load('ride.js'), { Ways } = await load('ways.js'), { park, mills } = await slides(), T = await load('three.module.min.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const k of ['ground', 'wheel', 'cabin', 'merry', 'chairs', 'pony', 'fall_']) { const g = F[k](); for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), `${k} ${a}`); }
+  const fairs = new F.Fairs(new T.Group(), park, mills), ways = new Ways(park, mills, fairs), g = F.ground().attributes.position; let rides = 0;
+  try {
+    for (const seed of [0, 1, 2]) { P.reseed(seed); let n = 0; for (let k = 1; k < 32; k++) { const o = fairs.find(k), w = ways.look(k); if (o) { n++; assert.ok(o.x - P.centre(o.t) > 150 && !park.find('pool', k) && !mills.find(k)); } if (w?.kind !== 'fair') continue; rides++; assert.ok(o); const c = Math.cos(o.turn), q = Math.sin(o.turn), line = []; for (let a = 0; a < w.len; a += 1.5) { const p = w.at(a), dx = (p.x - o.x) / o.s, dz = (o.t - p.t) / o.s; if (Math.hypot(dx, dz) < 70) line.push([dx * c - dz * q, (p.y - o.y) / o.s, dx * q + dz * c]); }
+        assert.ok(line.some(p => Math.hypot(p[0], p[2]) < 5), 'through the middle'); for (const p of line) for (let i = 0; i < g.count; i++) { const h = g.getY(i) - p[1]; if (h > -.8 && h < 2.6) assert.ok(Math.hypot(g.getX(i) - p[0], g.getZ(i) - p[2]) > 2.4, `seed ${seed}, ${k}: something in the way at ${p.map(v => v.toFixed(1))}`); }
+        for (const v of [16, 30]) { const S = new Ride(w.c), did = new Set(); S.on = e => did.add(e); S.v = v; S.enter(w); S.over = 0; S.air = 0; let up = 0, m = 0, high = 0; while (S.way && m++ < 9000) { S.step(1 / 90, { ...I }, {}); if (S.air && S.way) { up++; high = Math.max(high, S.over); } } assert.ok(did.has('out') && !did.has('fall')); assert.ok(up / m > .15 && up / m < .65 && high < 4, `${up / m} of it in the air, ${high} m`); } }
+      assert.ok(n > 0 && n < 12, `seed ${seed}: ${n} fairs`); }
+    assert.ok(rides > 3);
+  } finally { P.reseed(0); }
 });

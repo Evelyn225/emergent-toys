@@ -6,6 +6,8 @@ import { base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, se
 import { clamp, smooth } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
+export const WAVE = 52, HIGH = 3.0; // a switchback: how far it is from one top to the next, and how high they are
+export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
 const TUBE = 70, lerp = (a, b, k) => a + (b - a) * k;
 
 // a smooth line through points, however they are spaced, as points STEP apart
@@ -36,10 +38,16 @@ class Way {
     this.kind = kind; this.k = k; this.c = c; this.slot = Math.round(c / 240 - .5); this.from = c + GAP; this.until = this.from + TUBE; this.to = end; this.source = feed;
     const a = this.until, b = end, top = t => railTop(t, { tube: true, from: this.from }) - PIPE * 2 - .42, h = heading(a), e = heading(b) - .12, on = [centre(a), top(a), a], off = [centre(b) + 3.6, base(b) + 3, b];
     const mid = curve(knots), go = join(on, [Math.sin(h), -.12, Math.cos(h)], mid[0], way(mid[0], mid[2])), back = join(mid.at(-1), way(mid.at(-3), mid.at(-1)), off, [Math.sin(e), -.22, Math.cos(e)]); this.P = curve([...over(go, 14, 0), ...mid.slice(1, -1).filter((_, i) => i % 3 === 1), ...over(back, 0, 46)]);
-    const P = this.P, n = P.length, A = this.A = new Float32Array(n); for (let i = 0; i < n; i++) { const p = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)]; A[i] = Math.atan2(q[0] - p[0], q[2] - p[2]); if (i) A[i] = A[i - 1] + Math.atan2(Math.sin(A[i] - A[i - 1]), Math.cos(A[i] - A[i - 1])); } this.len = (n - 1) * STEP;
+    const P = this.P, n = P.length, A = this.A = new Float32Array(n); for (let i = 0; i < n; i++) { const p = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)]; A[i] = Math.atan2(q[0] - p[0], q[2] - p[2]); if (i) A[i] = A[i - 1] + Math.atan2(Math.sin(A[i] - A[i - 1]), Math.cos(A[i] - A[i - 1])); } this.len = (n - 1) * STEP; if (kind === 'fair') this.hills = { from: 50, to: 50 + WAVE * Math.floor((this.len - 130) / WAVE) }; if (kind === 'mill') { const from = 46, N = Math.floor((this.len - 70 - from) / LEVEL); this.steps = { from, to: from + N * LEVEL, n: N }; }
   }
   // where the bottom of it is s metres along: which way it points (a), how it climbs (g) and how it bends (k)
-  at(s, to = {}) { const P = this.P, A = this.A, n = P.length, f = clamp(s / STEP, 0, n - 1.001), i = Math.floor(f), u = f - i, p = P[i], q = P[i + 1], i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3), h = i => (P[Math.min(n - 1, i + 1)][1] - P[Math.max(0, i - 1)][1]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * STEP); to.x = lerp(p[0], q[0], u); to.y = lerp(p[1], q[1], u); to.t = lerp(p[2], q[2], u); to.a = lerp(A[i], A[i + 1], u); to.g = lerp(h(i), h(i + 1), u); to.k = (A[i1] - A[i0]) / ((i1 - i0) * STEP); return to; }
+  at(s, to = {}) { const P = this.P, A = this.A, n = P.length, f = clamp(s / STEP, 0, n - 1.001), i = Math.floor(f), u = f - i, p = P[i], q = P[i + 1], i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3), h = i => (P[Math.min(n - 1, i + 1)][1] - P[Math.max(0, i - 1)][1]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * STEP); to.x = lerp(p[0], q[0], u); to.y = lerp(p[1], q[1], u); to.t = lerp(p[2], q[2], u); to.a = lerp(A[i], A[i + 1], u); to.g = lerp(h(i), h(i + 1), u); if (this.steps) { to.y += this.ledge(s); if (s > this.steps.from && s < this.steps.to) to.g += FALL / LEVEL; } if (this.hills) { to.y += this.hill(s); to.g += this.climb(s); } to.k = (A[i1] - A[i0]) / ((i1 - i0) * STEP); return to; }
+  // the one from a mill is not a slide but a mill race: level lengths with a drop between them. How far the floor is over the even
+  // slope there: it gains on it all along a length, and then loses the lot at once
+  ledge(s) { const e = this.steps; if (!e || s <= e.from || s >= e.to) return 0; const q = (s - e.from) / LEVEL; return (q - Math.floor(q)) * FALL; }
+  hill(s) { const e = this.hills; return !e || s <= e.from || s >= e.to ? 0 : HIGH * (.5 - .5 * Math.cos((s - e.from) / WAVE * 2 * Math.PI)); } // the one from the fair goes up and down
+  climb(s) { const e = this.hills; return !e || s <= e.from || s >= e.to ? 0 : HIGH * Math.PI / WAVE * Math.sin((s - e.from) / WAVE * 2 * Math.PI); }
+  drops(a, b) { const e = this.steps; if (!e) return 0; const n = s => Math.floor((clamp(s, e.from, e.to) - e.from) / LEVEL); return n(b) - n(a); } // how many of them there are between two places
   pipe() { // the closed part, from where the water comes from, round and on to the front of the bit over the path
     const t0 = this.from, x0 = centre(t0), h = heading(t0), c = Math.cos(h), n = Math.sin(h), y0 = railTop(t0, { tube: true, from: t0 }) - PIPE - .05, [sx, sy, st] = this.source, sg = Math.sign(sx - x0), R = 24, P = [];
     for (let i = 0; i <= 5; i++) { const a = i / 5 * 1.25, u = sg * R * (1 - Math.cos(a)), v = -R * Math.sin(a); P.push([x0 + u * c + v * n, y0 + i * i * .16, t0 - u * n + v * c]); }
@@ -53,8 +61,11 @@ export const POOL = [[-146, 16.6, 28.8], [-110.3, 14.3, 6.7], [-56.6, 7.7, -45.7
 // through the windmill: in under the sails, round the side of the wheel, between the streets, and out behind
 export const MILL = [[29.5, 23.7, 46.8], [7.3, 20.5, 32.7], [-23, 20.9, 3.8], [-24, 21.6, -30.1], [8, 21.2, -58.3]];
 
+// through the fair: in under the sunburst, between the carousel and the chairs, under the wheel and out over the back rail
+export const FAIR = [[-5, 17, 78], [0, 9.5, 50], [1.5, 4.6, 22], [0, 3.6, -8], [-2, 4.4, -34], [3, 7, -62]];
+
 export class Ways {
-  constructor(park, mills) { this.park = park; this.mills = mills; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t)); }
+  constructor(park, mills, fairs = null) { this.park = park; this.mills = mills; this.fairs = fairs; this.known = new Map(); this.busy = false; lead((k, t) => this.ramp(k, t)); }
   free(w) { // room for it, and for you standing in it, all the way: no streets, and no mountain
     for (const q of [nave(w.c), nave(w.to)]) if (q && w.c - 60 < q.to + 60 && w.to + 90 > q.from) return 'nave';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
@@ -62,15 +73,15 @@ export class Ways {
     for (let i = 0; i < pts.length; i += 6) { const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {
-    if (k < 1) return null; for (const l of [this.mills.others, this.mills]) if (!l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
+    if (k < 1) return null; for (const l of [this.mills.others, this.mills, this.fairs]) if (l && !l.known.has(k)) { const g = l.tries(k); let r; while (!(r = g.next()).done) yield; l.known.set(k, r.value); }
     const T = (k + .5) * CELL, o = this.park.find('pool', k), no = w => { const r = this.clash(w) ? 'clash' : this.free(w); if (r) why[r] = (why[r] || 0) + 1; return r; }; yield;
     if (o) { for (const [c, out] of [[T - 240, 470], [T - 240, 530], [T - 240, 420], [T - 480, 470], [T - 480, 530]]) { const w = new Way('park', k, c, POOL.map(([x, y, z]) => [o.x + x, o.y + y, T - z]), T + out, [o.x + 44, o.y + 63, T - 160]); yield; if (!no(w)) return w; yield; } return null; }
-    const m = this.mills.find(k); yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
-    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480]) { const w = new Way('mill', k, c, MILL.map(at), m.t + out, at([-4, 34, 14])); yield; if (!no(w)) return w; yield; } }
+    const mill = this.mills.find(k), m = mill || this.fairs?.find(k), kind = mill ? 'mill' : 'fair'; yield; if (!m) return null; const s = m.s, C = Math.cos(m.turn), S = Math.sin(m.turn), at = ([x, y, z]) => [m.x + (x * C + z * S) * s, m.y + y * s, m.t - (z * C - x * S) * s];
+    for (let c = Math.floor((m.t - 215) / 240) * 240 + 120; c > m.t - 640; c -= 240) { const q = (c % CELL + CELL) % CELL; if (q !== 120 && q !== 360) continue; for (const out of [330, 400, 480]) { const w = new Way(kind, k, c, (mill ? MILL : FAIR).map(at), m.t + out, at(mill ? [-4, 34, 14] : [-28, 30, -9])); w.by = m; yield; if (!no(w)) return w; yield; } }
     return null;
   }
   clash(w) { for (const q of [1, 2]) { const o = this.find(w.k - q); if (o && o.to + 80 > w.c) return true; } return false; } // one at a time
-  fresh() { if (this.was === seed) return; this.was = seed; this.known.clear(); this.go = null; for (const l of [this.park, this.mills.others, this.mills]) if (l.was !== seed) { l.was = seed; l.known.clear(); } }
+  fresh() { if (this.was === seed) return; this.was = seed; this.known.clear(); this.go = null; for (const l of [this.park, this.mills.others, this.mills, this.fairs]) if (l && l.was !== seed) { l.was = seed; l.known.clear(); } }
   find(k) { this.fresh(); if (!this.known.has(k)) { const g = this.make(k); let r; while (!(r = g.next()).done); this.known.set(k, r.value); } return this.known.get(k); }
   // asked by the mountain itself, which has to have a ramp for it: the way that starts from this place for a jump, or one that comes
   // down near it. Finding out where a way can go looks at the mountain too, and while that is going on the answer is no

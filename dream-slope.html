@@ -40,7 +40,6 @@
     <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
     <div id="card" class="word" role="status"></div>
     <div id="trick" class="word" role="status"></div>
-    <div id="note" class="word" role="status"></div>
     <button id="open-pause" aria-label="Pause"><i></i><i></i></button>
     <dialog id="pause" aria-labelledby="pause-title">
         <h2 id="pause-title"><span lang="ja">一時停止</span><b>Paused</b></h2>
@@ -51,13 +50,14 @@
             <button id="view-mode" class="set" aria-label="View"><span>View</span><output>first person</output></button>
             <button id="sound" class="set"><span>Sound</span><output>on</output></button>
             <button id="tilt" class="set touch"><span>Steering</span><output>drag</output></button>
+            <button id="assist" class="set" aria-label="Jumps bend a little to keep you on the path"><span>Jump assist</span><output>on</output></button>
             <button id="look" class="set"><span>Look</span><output>ps1 light</output></button>
             <button id="focus" class="set" aria-label="Blur what is out of focus"><span>Focus blur</span><output>on</output></button>
             <button id="toys" class="set" aria-label="Toys you have found. Press twice to start the collection over"><span>Toys</span><output>1 of 7</output></button>
             <button id="detail" class="set"><span>Detail</span><output>high</output></button>
         </div>
         <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>inspect what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>L</kbd><kbd>M</kbd></dt><dd>view, look, sound</dd></dl>
-        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>look around</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
+        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>glance to the side. Press it to look behind</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
         <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Second finger to boost, or to grab in the air.</p>
         <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air. Hold the left side to brake. However you're holding it when you resume is straight ahead.</p>
     </dialog>
