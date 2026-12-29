@@ -6,6 +6,7 @@ import { GRABS } from './tricks.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
 import { grade } from './path.js';
+import { ARMS, armRest } from './coat.js';
 import { CLASSIC, Swing, clear, charmParts } from './wardrobe.js';
 import { Piece } from './clothes.js';
 import { TH, SH, HIP, fold, along, limb, snowpants } from './legs.js';
@@ -123,6 +124,7 @@ export function riderGeometry(c, { board, charm } = {}) {
 const V = () => new THREE.Vector3(), a = V(), b = V(), d = V(), X = V(), Y = V(), Z = V(), H = V(), k_ = V(), O = new THREE.Matrix4(), TM = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 
 const INDY = GRABS.indy; // what a hand does when nobody has said which grab
+const REST = [];
 const strand = () => Array.from({ length: KNOTS + 1 }, (_, i) => ({ p: new THREE.Vector3(-.1 - i * .02, 1.3 - i * LINK, .1), v: V() }));
 export class Rider {
   constructor(outfit) {
@@ -132,7 +134,7 @@ export class Rider {
   // change what you have on. The clothes, the board and the charm, any of which can stay as they are
   wear({ outfit = this.outfit, board = this.board, charm = this.charm }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry; this.mesh.geometry = riderGeometry(outfit, { board, charm }); was.dispose(); }
   // you, as a few rounded sticks: chest, hood, head, arms, hips and thighs
-  body() { const B = this.bones, L = this.sticks ??= [[CHEST, [-.004, .12, -.055], [-.004, .36, -.075], .150], [CHEST, [-.004, .12, .055], [-.004, .36, .075], .150], [CHEST, [-.095, .405, -.050], [-.095, .405, .050], .100], [HEAD, [.0, .16, 0], [.0, .20, 0], .118], ...[ARM, ARM + 2].flatMap(k => [[k, [0, 0, 0], [0, -UA, 0], .084], [k + 1, [0, -UA, 0], [0, -UA - FA, 0], .072]]), [PELVIS, [-.02, -.09, -.06], [-.02, -.09, .06], .125], ...[0, 1].flatMap(i => { const z = HIP[2] * (i ? 1 : -1); return [[LEG + i * 2, [HIP[0], -.06, z], [HIP[0], HIP[1] - TH, z], .100], [LEG + i * 2 + 1, [HIP[0], HIP[1] - TH, z], [HIP[0], HIP[1] - TH - SH, z], .105]]; })].map(([k, p, q, r]) => ({ k, p, q, r, a: V(), b: V(), soft: k === HEAD || k === CHEST }));
+  body() { const B = this.bones, L = this.sticks ??= [[CHEST, [-.004, .12, -.055], [-.004, .36, -.075], .150], [CHEST, [-.004, .12, .055], [-.004, .36, .075], .150], [CHEST, [-.095, .405, -.050], [-.095, .405, .050], .100], [HEAD, [.0, .16, 0], [.0, .20, 0], .118], ...[0, 1].flatMap(i => { const R = armRest(i).invert(), at = y => new THREE.Vector3(0, y, 0).applyMatrix4(R).toArray(); return [[ARM + i * 2, at(0), at(-UA), .080], [ARM + i * 2 + 1, at(-UA), at(-UA - FA), .070]]; }), [PELVIS, [-.02, -.09, -.06], [-.02, -.09, .06], .125], ...[0, 1].flatMap(i => { const z = HIP[2] * (i ? 1 : -1); return [[LEG + i * 2, [HIP[0], -.06, z], [HIP[0], HIP[1] - TH, z], .100], [LEG + i * 2 + 1, [HIP[0], HIP[1] - TH, z], [HIP[0], HIP[1] - TH - SH, z], .105]]; })].map(([k, p, q, r]) => ({ k, p, q, r, a: V(), b: V(), soft: k === HEAD || k === CHEST }));
     for (const c of L) { c.a.set(...c.p).applyMatrix4(B[c.k]); c.b.set(...c.q).applyMatrix4(B[c.k]); } return L; }
   // o: crouch, lean (+ is onto the toes), skid, air 0 or 1, grab, turn (how fast it is spinning), way (where it is going, 0 is along the nose), speed, hit
   pose(dt, o) {
@@ -140,7 +142,7 @@ export class Rider {
     let look = Math.PI / 2 - (o.way || 0); look = Math.atan2(Math.sin(look), Math.cos(look)); s.yaw = damp(s.yaw, clamp(look + s.turn * .5, -1.45, 1.45), 9, D);
     const hold = this.hold || INDY, bow = this.bow = damp(this.bow ?? .22, (hold.hand ? .22 : -.22) + (hold.at[2] - (hold.hand ? .02 : -.02)) * .6, 14, D); /* which end of the board you fold down to */ const square = this.square = damp(this.square ?? 0, hold.square || 0, 14, D), sat = s.grab * clamp(Math.abs(bow) - .3) * Math.sign(bow); const { lean, skid, air, grab, tuck, fast } = s, T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean), heel = Math.max(0, -lean), cr = clamp(s.crouch * .86 + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
     // hips: back and down over the heels as the knees fold
-    H.set(-.045 - .140 * cr + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air, -.035 - .05 * Math.sin(s.yaw) - (.045 * fast + .040 * tuck) * Math.sign(Math.sin(s.yaw) || 1) + noise(T * 2.3, 7) * .012 * busy + sat * .55); /* the faster it goes the more you stand on the front foot */ const turnIn = s.yaw * .22 - s.turn * .15;
+    H.set(-.045 - .140 * cr + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air + (this.outfit.frame?.tall || 0) * Math.max(0, 1 - cr) * (1 - grab), -.035 - .05 * Math.sin(s.yaw) - (.045 * fast + .040 * tuck) * Math.sign(Math.sin(s.yaw) || 1) + noise(T * 2.3, 7) * .012 * busy + sat * .55); /* the faster it goes the more you stand on the front foot */ const turnIn = s.yaw * .22 - s.turn * .15;
     Q.setFromEuler(E.set(noise(T * 1.9, 4) * .03 * busy, turnIn, -.10 - .26 * cr + toe * .16 - skid * .10, 'YXZ')); B[PELVIS].compose(H, Q, ONE);
     // chest: folded forward with the knees, but standing back up against the lean, and turned to face where it is going
     a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(s.yaw) + s.turn * .10 + grab * bow, s.yaw * .46 * (1 - square * grab) - s.turn * .35, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
@@ -155,7 +157,7 @@ export class Rider {
       d.lerp(i ? k_.set(.02, up + .36, .54) : k_.set(.22, up + .27, -.52), air * .78 * (1 - grab)); d.z += q * heel * .06; d.lerp(k_.set(.31, up + (i ? -.02 : .08), q * (i ? .40 : .46)), skid * .8); if (Math.abs(s.turn) > .05) d.lerp(k_.set(.26, up + .24, q * .30 - s.turn * .12), Math.min(.8, Math.abs(s.turn)) * (1 - grab) * air);
       d.lerp(i === hold.hand ? k_.set(...hold.at) : k_.set(-.10, up + .72, q * .50), grab); if (o.hit) d.y -= o.hit * .16;
       h.v.addScaledVector(k_.subVectors(d, h.p), (grab > .3 ? 420 : 170) * D).multiplyScalar(Math.exp(-(grab > .3 ? 34 : 17) * D)); h.v.x -= clamp(kick, -6, 6) * .10 * D * 9; h.p.addScaledVector(h.v, D); if (h.p.distanceToSquared(d) > .5) h.p.copy(d);
-      a.set(SHOULDER[0], SHOULDER[1], (this.outfit.frame?.shoulder ?? SHOULDER[2]) * q).applyMatrix4(B[CHEST]); b.copy(h.p); k_.set(-.55, -.62 + air * .35, q * .62); fold(a, b, UA, FA, k_, V2); X2.copy(k_).negate(); along(B[ARM + i * 2], a, V2, X2); along(B[ARM + i * 2 + 1], V2, b, X2, UA);
+      const cut = this.outfit.sew; a.set(...(cut ? [ARMS.at[0], ARMS.at[1], ARMS.at[2] * q] : [SHOULDER[0], SHOULDER[1], SHOULDER[2] * q])).applyMatrix4(B[CHEST]); b.copy(h.p); k_.set(-.55, -.62 + air * .35, q * .62); fold(a, b, UA, FA, k_, V2); X2.copy(k_).negate(); along(B[ARM + i * 2], a, V2, X2); along(B[ARM + i * 2 + 1], V2, b, X2, UA); if (cut) for (const k of [0, 1]) B[ARM + i * 2 + k].multiply(REST[i] ??= armRest(i)); // a sewn sleeve is cut in the chest's space
       d.subVectors(b, V2).normalize().multiplyScalar(.1).add(b); d.y -= .018; d.x += .012; X2.set(.35, -1, -.1 * q).multiplyScalar(1); along(B[HAND + i], b, d, X2); }
     B[BOARD].identity();
     // the scarf: the first knot is at the back of the neck, and the wind and its own weight have the rest

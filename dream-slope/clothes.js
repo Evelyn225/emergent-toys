@@ -7,7 +7,7 @@ import { clamp, smooth, noise, lerp } from './util.js';
 
 const PI = Math.PI, TAU = PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const SHEET = [1024, 2048], AT = { // where on the sheet, in its own pixels: x, y, w, h
-  torso: [0, 0, 1024, 416], sleeve: [0, 416, 512, 416], hat: [512, 416, 512, 256], under: [512, 672, 512, 160], leg: [0, 832, 512, 704], boot: [512, 832, 512, 256], hips: [512, 1088, 512, 192], face: [512, 1280, 256, 256], collar: [768, 1280, 256, 256], skirt: [0, 1536, 1024, 256], hair: [0, 1792, 512, 256], knit: [512, 1792, 256, 256], plain: [768, 1792, 128, 128], strap: [896, 1792, 128, 256],
+  torso: [0, 0, 1024, 416], sleeve: [0, 416, 512, 416], hat: [512, 416, 512, 256], under: [512, 672, 512, 160], leg: [0, 832, 512, 704], boot: [512, 832, 512, 256], hips: [512, 1088, 512, 192], face: [512, 1280, 256, 256], collar: [768, 1280, 256, 256], skirt: [0, 1536, 1024, 256], hair: [0, 1792, 512, 256], knit: [512, 1792, 256, 256], plain: [768, 1792, 128, 128], strap: [896, 1792, 128, 256], coat: [0, 0, 1024, 640], arm: [512, 832, 512, 448], // these two lie over torso to under, and over boot and hips: an outfit has one lot or the other
 };
 export const FUR = 8; // layers of it
 

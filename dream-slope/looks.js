@@ -1,5 +1,6 @@
 // The outfits. Each is one look: a few colours, the same accents again and again, and one piece that everything else is there for.
 import { Piece, Cloth, SEW, AT, V, through, section, noise, lerp, smooth, clamp, TAU, PI } from './clothes.js';
+import { coat, ARMS } from './coat.js';
 import { clipParts } from './wardrobe.js';
 import { pants, patch, HIP, TH, SH } from './legs.js';
 
@@ -108,17 +109,16 @@ const PINK = '#f59cc2', HOT = '#ee4f94', CREAM = '#fff3f4', BROWN = '#5a3a37', S
 const FLARE = { rise: -.022, hold: 1, foot: -TH - SH - .022, thigh: .094, knee: .074, calf: .096, hem: .142, stack: .055, crotch: -.122, slouch: .8, over: .36, pinch: .44, waist: [.100, .112, .140] };
 const BLONDE = '#f8d0a0';
 export const bubblegum = {
-  frame: { shoulder: .152 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.140, .345, 0], hang: [-.118, -.052, -.030], goes: { board: 'sweetheart', charm: 'heart' },
+  frame: { tall: .10 }, tail: { at: [-.040, .305, .118], two: true }, zip: [.140, .345, 0], hang: [-.118, -.052, -.030], goes: { board: 'sweetheart', charm: 'heart' },
   mitt: { glove: lin(HOT), cuff: lin('#fbeef0'), strap: lin(PINK), tab: lin(CREAM), palm: lin('#c93a7c') },
   charms: [.66, 1.0], kit: { glove: [lin('#fbe3ec'), .85], glove2: [lin('#f4d0de'), .82], boot0: [lin(CREAM), .62], boot1: [lin('#e9a9c6'), .7], boot2: [lin(PINK), .9], boot3: [lin(HOT), .5], boot4: [lin(HOT), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin('#f3dfe4'), .5], boot7: [lin('#f7b9d3'), .5], strap: [lin(BROWN), .7] },
   sew(P) {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
-    top(P); jacket(P); for (const s of [-1, 1]) sleeve(P, s); this.trousers(P); belt(P);
-    P.put(buckle(), [.80, .82, .88, -.14], [PELVIS, PELVIS, 0]);
+    coat(P); this.trousers(P);
     // the hood, lying down the back, and the fur on it that goes round the neck
     P.loft({ on: 'collar', n: 14, m: 28, rough: .42, bone: on(CHEST), at: (t, a) => { const q = angle(a), k = Math.sin(t * PI), y = Math.cos(t * PI), sag = round_(q, 1.5, t * 5) * .006; return V(-.098 + Math.cos(q) * k * (.058 + sag) - .016 * (1 - y) * .5, .402 + y * .074 - .010 * gauss(Math.sin(q) * k, .4) * (1 - y), Math.sin(q) * k * (.128 + sag)); } });
     const round = t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.022 + (c > 0 ? .104 : .132) * c, .452 + .030 * -c + .010 * Math.cos(q * 2), .122 * d); }; trim(P, round, t => .026 + .007 * -Math.cos(t * TAU), on(CHEST), white, { n: 44, m: 12, long: .026 });
-    for (const s of [-1, 1]) { const b = HAND - 3 + (s > 0 ? 2 : 0), y = -UA - FA + .004, c = t => { const q = t * TAU; return V(Math.cos(q) * .046, y, Math.sin(q) * .046); }; trim(P, c, .014, on(b), white, { n: 20, m: 8, long: .018, up: V(0, 1, .01) }); }
+    for (const s of [-1, 1]) trim(P, t => { const q = t * TAU; return V(Math.cos(q) * .050, .036, Math.sin(q) * .052); }, .013, on(HAND + (s > 0 ? 1 : 0)), white, { n: 20, m: 8, long: .016, up: V(0, 1, .01) });
     for (const s of [-1, 1]) glove(P, s, { fingers: hot, back: pink, cuff: white, strap: hot });
     headOf(P, { hair: BLONDE, lens: '#7b2cbf', glare: '#ff7fc4', band: HOT }); combed(P, BLONDE, '#f58cbb'); fringe(P, BLONDE, '#f58cbb'); bunch(P, BLONDE, '#f58cbb');
     for (const [x, y, z, a, r, c] of [[.052, .286, .066, .7, .030, '#7fd4ff'], [.030, .296, -.070, -.9, .026, '#c9a2ff'], [-.092, .286, .030, 2.7, .030, '#ff7ab8'], [-.118, .236, -.036, 3.5, .034, '#7fd4ff'], [-.030, .300, -.048, -1.4, .024, '#ffe38a']]) for (const g of clipParts(r)) { g.rotateZ(.35).rotateY(-a).translate(...big(V(x, y, z)).toArray()); P.put(g, [...lin(c), .16], [HEAD, HEAD, 0]); }
