@@ -32,9 +32,9 @@
     <header id="sign"><h1><span lang="ja">夢の坂</span><b>Dream<br>Slope</b></h1></header>
     <div id="keys">
         <p class="go"><b class="desk">Press any key to ride</b><b class="touch">Tap to ride</b><b class="pad">Press A to ride</b> <span>or just watch</span></p>
-        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li></ul>
-        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>second finger to boost or grab</li><li>tilt steering is in the pause menu</li></ul>
-        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake</li></ul>
+        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>↓</kbd> with <kbd>←</kbd><kbd>→</kbd> turn around</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li></ul>
+        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>pull down to brake, sideways to turn around</li><li>second finger to boost or grab</li><li>tilt steering is in the pause menu</li></ul>
+        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake, and steer to turn around</li></ul>
         <button id="skip">Skip</button>
     </div>
     <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
@@ -58,10 +58,10 @@
             <button id="toys" class="set" aria-label="Toys you have found. Press twice to start the collection over"><span>Toys</span><output>1 of 7</output></button>
             <button id="detail" class="set"><span>Detail</span><output>high</output></button>
         </div>
-        <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>inspect what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>L</kbd><kbd>M</kbd></dt><dd>view, look, sound</dd></dl>
-        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>glance to the side. Press it to look behind</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
-        <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Second finger to boost, or to grab in the air. The way you drag picks which grab.</p>
-        <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air, and the way you lean picks which grab. Hold the left side to brake. However you're holding it when you resume is straight ahead.</p>
+        <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air. Hold the brake and steer to turn around</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>inspect what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>L</kbd><kbd>M</kbd></dt><dd>view, look, sound</dd></dl>
+        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>glance to the side. Press it to look behind</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake. Hold the brake and steer to turn around</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
+        <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Pull down to brake, and sideways while you brake to turn around. Second finger to boost, or to grab in the air. The way you drag picks which grab.</p>
+        <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air, and the way you lean picks which grab. Hold the left side to brake, and lean while you brake to turn around. However you're holding it when you resume is straight ahead.</p>
     </dialog>
     <div id="hold"><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">inspect</button></div>
     <script type="module" src="dream-slope/main.js"></script>
