@@ -2,6 +2,8 @@
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, paint, clamp, rng, noise, smooth } from './util.js';
 import { solidMaterial, contactMaterial } from './shaders.js';
+import { Piece } from './clothes.js';
+import { TH, SH, HIP, fold, limb, snowpants, lap } from './legs.js';
 
 const PI = Math.PI, M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 
@@ -81,15 +83,15 @@ export function viewmodel() {
   // boots, toes to the right of the board, each strapped into a binding
   const bc = [[.56, .50, .40, .8], [.05, .05, .055, .8], [.20, .17, .14, .9], [.06, .06, .07, .55], [.06, .06, .07, .55], [.86, .56, .10, .5], [.07, .07, .08, .5], [.62, .10, .07, .5]];
   const boot = new THREE.Mesh(merge(bc.map((c, i) => mesh(p => bootParts(p)[i], [-.16, -.016, -.092], [.19, .28, .092], i > 1 && i < 6 ? .0046 : .0064, p => { const e = Math.max(0, .012 - Math.min(...bootParts(p).filter((_, k) => k !== i))) / .012, v = 1 - .45 * clamp(e); return [c[0] * v, c[1] * v, c[2] * v, c[3]]; }, true))), body); FEET.forEach((z, i) => { const b = i ? boot.clone() : boot; b.position.set(-.012, .014, z - AT); b.rotation.y = i ? .10 : -.24; deck.add(b); });
-  // each leg is two bones: shin and thigh, from the joint at 0 to the joint at L (up y). Shell trousers: they hang straight, bunch
-  // where the knee bends and stack up over the boot
-  const L = .46, near_ = (x, c, w) => Math.exp(-((x - c) ** 2) / (w * w)), ridge = v => 1 - Math.abs(Math.sin(v)) ** .7, folds = (p, knee, ankle, k) => { const a = Math.atan2(p[2], p[0]), y = p[1], n = noise(a * 1.1 + k, y * 5 + k); return ridge(y * 44 + a * .9 + n * 2.6 + k) * .0125 * near_(y, knee, .085) * (.45 + .55 * Math.max(0, Math.cos(a - PI))) + (ankle ? ridge(y * 52 - a * .6 + n * 3.2) * .0115 * near_(y, .035, .075) : 0) + ridge(a * 2.5 + y * 3.4 + n * 2.2 + k) * .0055 + n * .004; };
-  const cloth = (f, knee, ankle, k) => new THREE.Mesh(mesh(p => f(p) - folds(p, knee, ankle, k), [-.17, -.14, -.17], [.17, L + .16, .17], .0088, p => { const u = folds(p, knee, ankle, k), v = .82 + 26 * Math.min(.022, Math.max(0, u)), hem = ankle && p[1] < -.022 ? .62 : 1; return [.128 * v * hem, .124 * v * hem, .112 * v * hem, .94]; }, true), body);
-  const shin = p => Math.max(sd.mix(sd.cap(p, [0, 0, 0], [-.014, L * .6, 0], .080, .074), sd.cap(p, [-.014, L * .6, 0], [0, L, 0], .074, .074), .03), -.050 - p[1] + .20 * Math.max(0, p[0])), thigh = p => sd.mix(sd.cap(p, [0, 0, 0], [.004, L * .5, 0], .074, .088), sd.cap(p, [.004, L * .5, 0], [0, L, 0], .088, .112), .03), legs = FEET.map((_, i) => [cloth(shin, L, 1, i * 5), cloth(thigh, 0, 0, 9 + i * 5)]);
-  const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), K = new THREE.Vector3(), KN = new THREE.Vector3(), B = new THREE.Matrix4(), lay = (m, a, b, side) => { Y.subVectors(b, a); const l = Y.length() || 1; Y.divideScalar(l); X.copy(side).addScaledVector(Y, -side.dot(Y)).normalize(); Z.crossVectors(X, Y); m.quaternion.setFromRotationMatrix(B.makeBasis(X, Y, Z)); m.position.copy(a); m.scale.set(1, l / L, 1); };
-  const stand = (i, foot, hip, knee) => { knee = KN.copy(knee); knee.y -= .62; hip.lerp(foot, .14); /* knees go out over the toes, not up in your face */ Y.subVectors(hip, foot); const d = Y.length(), R = Math.max(.31, d * .55), up = Math.sqrt(Math.max(0, R * R - d * d / 4)); // long enough to reach, never so long that the knees fold up in front of you
-     Y.normalize(); X.copy(knee).addScaledVector(Y, -knee.dot(Y)).normalize(); K.copy(foot).addScaledVector(Y, d / 2).addScaledVector(X, up); lay(legs[i][0], foot, K, knee); lay(legs[i][1], K, hip, knee); };
+  // your legs: the same trousers the rider behind you has on, on the same bones (see legs.js), all but the hips out of sight
+  const LONG = 1.12, legs = new THREE.Mesh(new THREE.BufferGeometry(), solidMaterial({ keep: true, board: true, joints: true, wear: true })), B = legs.material.uniforms.uB.value, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Vector3(), J = new THREE.Vector3(), F = new THREE.Vector3(), KN = new THREE.Vector3(); legs.matrixAutoUpdate = false;
+  // p: how you stand on the board (see below, in legs.js). q: how the board lies in the world. Your feet are where the straps are
+  const stand = (p, { matrixWorld: m }) => {
+    Y.set(Math.sin(p.bow) * Math.cos(p.open), Math.cos(p.bow), -Math.sin(p.bow) * Math.sin(p.open)); Z.set(Math.sin(p.open), 0, Math.cos(p.open)); X.crossVectors(Y, Z); B[0].makeBasis(X, Y, Z).setPosition(p.hips);
+    M.set(0, .10, 0).applyMatrix4(B[0]); Y.subVectors(p.neck, M).normalize(); X.addScaledVector(Y, -X.dot(Y)).normalize(); Z.crossVectors(X, Y); B[1].makeBasis(X, Y, Z).setPosition(M.addScaledVector(Y, -.10)); // and your chest between them and your chin
+    for (const i of [0, 1]) { J.set(HIP[0], HIP[1], HIP[2] * (i ? 1 : -1)).applyMatrix4(B[0]); F.set(-.040, .150, FEET[i]); fold(F, J, SH * LONG, TH * LONG, p.knees[i], KN); limb(B, i, J, KN, F, p.knees[i], HIP[2], LONG); }
+    legs.matrix.copy(m); legs.matrixWorldNeedsUpdate = true; };
   for (const o of deck.children) o.position.z += AT; const world = new THREE.Group(); world.add(deck);
   // the dark the board keeps under itself, which is what sits it on the snow
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(.62, 2.3).rotateX(-Math.PI / 2), contactMaterial()); under.position.set(-.03, -.028, AT - .96); under.renderOrder = 1; world.add(under); const all = new THREE.Group(); for (const l of legs) all.add(...l); return { root, deck: world, legs: all, feet: FEET.map(z => new THREE.Vector3(-.040, .262, z)), stand, under, material: body };
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(.62, 2.3).rotateX(-Math.PI / 2), contactMaterial()); under.position.set(-.03, -.028, AT - .96); under.renderOrder = 1; world.add(under); return { root, deck: world, legs, dress(outfit) { const P = new Piece(); snowpants(P, { n: 140, m: 84, tint: outfit.legs.map(v => v * 1.30), tab: outfit.strap }); lap(P, { coat: outfit.coat, band: outfit.strap, zip: outfit.trim }); legs.geometry.dispose(); legs.geometry = P.geometry(); }, stand, under, material: body };
 }

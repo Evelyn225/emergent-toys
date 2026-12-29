@@ -431,8 +431,8 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight; varying vec3 vW, vN; varying float vD, vFar; void main() { vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4(vec3(1., .74, .40) * e * pow(1. - vD, 1.6) * mix(.10, .26, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 20 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 20 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef USE_INSTANCING
@@ -492,6 +492,9 @@ varying float vOwn;
 varying vec4 vSewn;
 #endif
 #endif
+#ifdef WEAR
+uniform sampler2D uWear;
+#endif
 #ifdef CAPS
 uniform vec4 uCaps[30];
 float nearby(vec3 p, vec3 n) { // how much of the light the fingers keep off this spot
@@ -534,6 +537,9 @@ void main() {
 #ifdef MAP
   alb = texture(uMap, vUv).rgb;
 #endif
+#ifdef WEAR
+  float worn = step(1.5, vUv.x), high = 0.; { vec4 m = texture(uWear, vUv - vec2(2., 0.)); if (worn > .5) { alb *= m.rgb; high = m.a; } } // what you have on: the picture of the cloth, and how high it stands (see clothes.js)
+#endif
 #ifdef CRAG
   float bedN;
   { // pale limestone: stained down its length, split by thin black joints
@@ -543,7 +549,7 @@ void main() {
     alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
   }
-#elif defined(BOARD) && !defined(MAP)
+#elif defined(BOARD) && !defined(MAP) && !defined(JOINTS)
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
     float px = length(fwidth(vO)), fine = 1. - smoothstep(.0008, .0026, px), grid = max(smoothstep(.90, 1., abs(fract(vO.y * 95.) - .5) * 2.), smoothstep(.90, 1., abs(fract(atan(vO.z, vO.x) * 9.) - .5) * 2.)) * fine, seam = exp(-vO.x * vO.x / .000006) * step(0., vO.z);
     alb *= 1. + cloth * (.10 * grid - .40 * seam + (q.r - .5) * .22); N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * .16 * cloth + (vec3(w.r, w.g, w.b) - .5) * mix(.10, .16, cloth) * fine); gl = mix(gl, .10, cloth); }
@@ -558,6 +564,10 @@ void main() {
   { // shell cloth: soft hollows with creases running between them, and the grid of the weave when you are close enough to see one
     float cloth = step(.72, vC.a), near = 1. - smoothstep(7., 22., dist), px = length(fwidth(vO)), fine = 1. - smoothstep(.0007, .0022, px); vec4 w = texture(uNoise, vO.zy * vec2(.9, .55) + vO.x * .7), q = texture(uNoise, vO.zy * vec2(2.3, 1.5) + vO.x * 1.9 + w.rg * .25);
     float a = 1. - abs(w.g * 2. - 1.), b = 1. - abs(q.r * 2. - 1.), crease = a * a * .0024 + b * b * .0007 * fine, grid = max(smoothstep(.84, 1., abs(fract(vO.y * 110.) - .5) * 2.), smoothstep(.84, 1., abs(fract(vO.z * 110. + vO.x * 60.) - .5) * 2.)) * fine, h = (crease + grid * .00012) * cloth * near;
+#ifdef WEAR
+    if (worn > .5) { grid *= .35; h = grid * .00012 * cloth * near + high * .0055; w.r = mix(.5, w.r, .5); b = .6; } // its own folds are drawn on it
+#endif
+   
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.2, G);
     alb *= 1. + ((w.r - .5) * .16 + (b - .6) * .10 - grid * .10) * cloth; alb += vC.rgb * .55 * pow(1. - facing(N, V), 3.) * cloth; }
 #elif defined(JOINTS)

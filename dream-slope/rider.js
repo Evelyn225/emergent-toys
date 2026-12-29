@@ -6,9 +6,11 @@ import { GRABS } from './tricks.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
 import { grade } from './path.js';
+import { Piece } from './clothes.js';
+import { TH, SH, HIP, fold, along, limb, snowpants } from './legs.js';
 
 const PI = Math.PI, PELVIS = 0, CHEST = 1, HEAD = 2, ARM = 3, HAND = 7, LEG = 9, BOARD = 13, SCARF = 14, KNOTS = 5, LINK = .175; // arms and legs: upper then lower, left (front) then right
-const TH = .435, SH = .420, UA = .285, FA = .255, SHOULDER = [-.014, .398, .186], HIP = [.004, -.030, .080], FOOT = [[-.030, .185, -.275, -.26], [-.030, .185, .275, .12]];
+const UA = .285, FA = .255, SHOULDER = [-.014, .398, .186], FOOT = [[-.030, .185, -.275, -.26], [-.030, .185, .275, .12]];
 export const OUTFITS = {
   ahead: { coat: [.66, .055, .045], yoke: [.40, .03, .035], legs: [.66, .59, .46], pack: [.045, .065, .12], strap: [.03, .035, .05], glove: [.035, .035, .042], helmet: [.03, .36, .42], buff: [.62, .54, .40], lens: [.95, .42, .06], frame: [.80, .80, .78], boot: [.16, .15, .15], trim: [.90, .72, .30], board: ['#1aa0c8', '#0d3f6e', '#f2c14e'], scarf: [.78, .55, .16] },
   you: { coat: [.62, .335, .045], yoke: [.055, .085, .13], legs: [.185, .162, .128], pack: [.36, .09, .06], strap: [.05, .05, .055], glove: [.150, .095, .22], helmet: [.60, .575, .52], buff: [.60, .085, .07], lens: [.25, .12, .60], frame: [.05, .05, .06], boot: [.56, .50, .40], trim: [.85, .84, .78], board: ['#10182b', '#d8745a', '#d8372f'], scarf: [.66, .075, .06] },
@@ -25,11 +27,10 @@ function torso(p) { // 0 is the middle of the hips
   const sh = sd.cap([x * 1.08, y, az], [-.010, .400, 0], [-.014, .392, .150], .092, .080); c = Math.max(sd.mix(c, sh, .07), low - y) - pull;
   const hem = Math.max(Math.abs(c + .004) - .011, Math.abs(y - low - .016) - .014) - .003, collar = Math.max(Math.abs(sd.cap([x - .014 - (y - .5) * .16, y, z * .95], [0, .41, 0], [0, .55, 0], .096, .088)) - .012, Math.abs(y - .470) - .050 - .010 * back) - .007;
   const hood = Math.max(sd.mix(sd.ell(p, [-.108, .420, 0], [.066, .078, .128]), sd.cap([x, y, az], [-.085, .462, .02], [.012, .452, .096], .036, .022), .035) - ridge(z * 15 + y * 9 + n) * .005, -sd.ell(p, [-.052, .512, 0], [.062, .064, .082]));
-  const pants = sd.ell(p, [.004, -.085, 0], [.120, .108, .168]);
   const zip = Math.max(Math.abs(c) - .006, Math.abs(z) - .0095, -x, y - .43) - .0015, pocket = Math.max(Math.abs(c) - .0085, Math.abs(y - .035 + (az - .1) * .55) - .011, Math.abs(az - .100) - .044, -x) - .003;
   const strap = Math.max(Math.abs(Math.min(c, sh) - .002) - .009, Math.abs(az - .108 + (y - .3) * .05) - .019, .12 - y, -.03 - x) - .003, sternum = Math.max(Math.abs(c - .001) - .008, Math.abs(y - .300) - .010, az - .11, -x) - .002;
   const cut = y - (.262 + .070 * smooth(0, .20, az) - .030 * back); // the yoke dips to the middle, front and back
-  return [[c, cut > 0 ? 'yoke' : Math.abs(cut + .009) < .008 ? 'trim' : 'coat'], [hem, 'coat2'], [collar, 'yoke'], [hood, 'yoke'], [pants, 'legs'], [zip, 'trim'], [pocket, 'yoke'], [Math.min(strap, sternum), 'strap']];
+  return [[c, cut > 0 ? 'yoke' : Math.abs(cut + .009) < .008 ? 'trim' : 'coat'], [hem, 'coat2'], [collar, 'yoke'], [hood, 'yoke'], [zip, 'trim'], [pocket, 'yoke'], [Math.min(strap, sternum), 'strap']];
 }
 function pack(p) { // small, flat against the back, and stiff
   const [x, y, z] = p, az = Math.abs(z), pk = [x + .186 + (y - .2) * .05 - z * z * 1.6, y - .175, z], n = noise(z * 9, y * 12 + 5) * .003, wide = 1 + .10 * smooth(.02, .16, pk[1]);
@@ -47,12 +48,6 @@ function hand(p) { // from the wrist, down -y; palm towards +x, thumb towards -z
   for (let i = 0; i < 4; i++) { const fz = -.034 + i * .0225, l = [.94, 1, .96, .84][i], A = [.004, -.080, fz], B = [.018, -.080 - .036 * l, fz * 1.04], C = [.044, -.080 - .054 * l, fz], D = [.066, -.080 - .050 * l, fz * .96]; f = Math.min(f, sd.mix(sd.mix(sd.cap(p, A, B, .0150, .0145), sd.cap(p, B, C, .0145, .0136), .005), sd.cap(p, C, D, .0136, .0120), .005)); }
   const t = sd.mix(sd.cap(p, [.008, -.030, -.030], [.028, -.062, -.056], .0175, .0160), sd.cap(p, [.028, -.062, -.056], [.050, -.088, -.046], .0160, .0130), .008);
   return [[sd.mix(sd.mix(g, palm, .02), sd.mix(f, t, .006), .010), x > .014 && y < -.02 ? 'glove2' : 'glove'], [Math.max(Math.abs(g - .001) - .005, Math.abs(y - .004) - .010), 'strap']];
-}
-function leg(p, side) { // hangs down -y from the hip, knee forward (+x)
-  const [x, y, z] = p, a = Math.atan2(z, x), n = noise(a * 1.2 + side * 7, y * 6), foot = -TH - SH, w = bunch(a, y, -TH, .13, PI, side) * .013 + ridge(y * 42 - a * .5 + n * 3) * .017 * gauss(y - foot - .080, .085) + bunch(a, y, -.06, .09, 0, 5 + side) * .009 + ridge(a * 2.5 + y * 4 + n * 2) * .0045 + n * .004;
-  let s = sd.mix(sd.cap(p, [0, -.01, 0], [.006, -TH, 0], .110, .097), sd.cap(p, [.006, -TH, 0], [-.012, foot + .06, 0], .097, .108), .07); s = Math.max(s, foot - .018 - y + .10 * Math.max(0, x)) - w;
-  const o = z * side, cargo = sd.box([x, y, o], [.000, -.300, .098], [.058, .066, .015], .012) - w * .5, flap = sd.box([x, y, o], [.000, -.246, .106], [.062, .019, .012], .008);
-  return [[s, x > .0 && Math.abs(y + TH + .005) < .085 - Math.abs(z) * .5 ? 'legs2' : Math.abs(o - .004) < .0055 && x < .02 ? 'legs2' : 'legs'], [cargo, 'legs'], [flap, 'legs2']];
 }
 function head(p) { // from the bottom of the neck; the face looks along +x
   const [x, y, z] = p, az = Math.abs(z);
@@ -101,10 +96,10 @@ function scarf() {
 let shape = null;
 function build() {
   const bend = (up, at, w) => (x, y) => [up, up + 1, smooth(at + w, at - w, y)];
-  const T = piece(torso, [-.34, -.25, -.29], [.25, .60, .29], .0136, (x, y) => [PELVIS, CHEST, smooth(-.02, .24, y)]), K = piece(pack, [-.33, -.01, -.15], [-.08, .37, .15], .0105, () => [CHEST, CHEST, 0]), H = piece(head, [-.16, -.07, -.14], [.18, .35, .14], .0082, () => [HEAD, HEAD, 0]);
+  const T = piece(torso, [-.34, -.25, -.29], [.25, .60, .29], .0136, (x, y, z) => { const lap = smooth(.0, -.13, y) * smooth(-.03, .09, x) * smooth(.0, .07, Math.abs(z)) * .85; return lap > 0 ? [PELVIS, z > 0 ? LEG + 2 : LEG, lap] : [PELVIS, CHEST, smooth(-.02, .24, y)]; } /* the hem lies over your thighs when you sit down into it */), K = piece(pack, [-.33, -.01, -.15], [-.08, .37, .15], .0105, () => [CHEST, CHEST, 0]), H = piece(head, [-.16, -.07, -.14], [.18, .35, .14], .0082, () => [HEAD, HEAD, 0]);
   const A = piece(arm, [-.13, -UA - FA - .02, -.13], [.13, .12, .13], .0115, bend(ARM, -UA, .060)), G = piece(hand, [-.075, -.165, -.09], [.095, .06, .080], .0070, () => [HAND, HAND, 0]);
   const B = piece(p => bootParts(p).map((d, i) => [d, 'boot' + i]), [-.17, -.022, -.10], [.20, .29, .10], .0096, () => [BOARD, BOARD, 0]), out = [T, K, H, A, move(flipZ(A), 2), G, move(flipZ(G), 1), plank(), scarf()];
-  for (const [i, s] of [[0, -1], [1, 1]]) { out.push(piece(p => leg(p, s), [-.16, -TH - SH - .04, -.16], [.16, .14, .16], .0132, bend(LEG + i * 2, -TH, .075))); const b = B.clone(); b.rotateY(-FOOT[i][3]); b.translate(FOOT[i][0] + .018, .042, FOOT[i][2]); out.push(b); }
+  for (const i of [0, 1]) { const b = B.clone(); b.rotateY(-FOOT[i][3]); b.translate(FOOT[i][0] + .018, .042, FOOT[i][2]); out.push(b); }
   return merge(out);
 }
 const hex = h => new THREE.Color(h).toArray();
@@ -114,18 +109,16 @@ export function riderGeometry(c) {
   const T = { yoke: [c.yoke, .82], coat: [c.coat, .80], coat2: [dim(c.coat, .62), .85], legs: [c.legs, .92], legs2: [dim(c.legs, .66), .92], trim: [c.trim, .6], pack: [c.pack, .78], pack2: [dim(c.pack, 1.5), .78], strap: [c.strap, .7], glove: [c.glove, .80], glove2: [dim(c.glove, .55), .62], skin: [[.70, .44, .33], .7], buff: [c.buff, .95], helmet: [c.helmet, .62], helmet2: [dim(c.helmet, .38), .6], frame: [c.frame, .5], lens: [c.lens, .05], boot0: [c.boot, .75], boot1: [[.05, .05, .055], .8], boot2: [dim(c.boot, .5), .9], boot3: [[.05, .05, .055], .55], boot4: [[.05, .05, .055], .55], boot5: [[.86, .56, .10], .5], boot6: [[.07, .07, .08], .5], boot7: [dim(c.strap, 1.4), .5], side: [[.80, .82, .85], .3], scarf: [c.scarf, .95], scarf2: [[.86, .82, .70], .95] };
   for (let i = 0; i < K.count; i++) { const k = KINDS[K.getX(i)], s = K.getY(i); let q, r; if (k === 'top' || k === 'base') { const z = P.getZ(i), u = clamp(.5 + z / 1.5); q = k === 'top' ? b0.map((v, j) => lerp(v, b1[j], smooth(.30, .95, u))) : b1.map((v, j) => lerp(v, b0[j], .35 * smooth(.4, 1, u))); r = .32; } else if (k === 'sun') { q = b2; r = .32; } else if (k === 'line') { q = [.72, .68, .58]; r = .35; } else [q, r] = T[k];
     if (k === 'lens') { const y = clamp((P.getY(i) - .155) / .080); q = q.map((v, j) => lerp(v, [.9, .25, .35][j], y * .5)); } C.set([q[0] * s, q[1] * s, q[2] * s, r], i * 4); }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 4)); return g;
+  g.setAttribute('color', new THREE.BufferAttribute(C, 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(K.count * 2), 2)); const legs = new Piece(); snowpants(legs, { tint: c.legs.map(v => v * 1.30), tab: c.strap }); return merge([g, legs.geometry()]);
 }
 
 // ---- the bones. A joint between a and b that keeps both lengths and folds towards `to`
 const V = () => new THREE.Vector3(), a = V(), b = V(), d = V(), X = V(), Y = V(), Z = V(), H = V(), k_ = V(), O = new THREE.Matrix4(), TM = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
-export function fold(from, to, la, lb, pole, out) { d.subVectors(to, from); let l = d.length() || 1e-6; d.divideScalar(l); l = clamp(l, Math.abs(la - lb) + .01, (la + lb) * .9985); const c = (la * la - lb * lb + l * l) / (2 * l), h = Math.sqrt(Math.max(0, la * la - c * c)); X.copy(pole).addScaledVector(d, -pole.dot(d)); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); out.copy(from).addScaledVector(d, c).addScaledVector(X, h); return to.copy(from).addScaledVector(d, l); }
-const along = (m, from, to, front, drop) => { Y.subVectors(from, to).normalize(); X.copy(front).addScaledVector(Y, -front.dot(Y)); if (X.lengthSq() < 1e-6) X.set(Y.y, -Y.x, 0); X.normalize(); Z.crossVectors(X, Y); m.makeBasis(X, Y, Z).setPosition(from); if (drop) m.multiply(TM.makeTranslation(0, drop, 0)); return m; };
 
 const INDY = GRABS.indy; // what a hand does when nobody has said which grab
 export class Rider {
   constructor(outfit) {
-    this.material = solidMaterial({ joints: true, keep: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
+    this.material = solidMaterial({ joints: true, keep: true, wear: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
     this.depth = jointDepthMaterial(this.material.uniforms.uB); this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, drop: 0, tuck: 0, fast: 0 }; this.tail = Array.from({ length: KNOTS + 1 }, (_, i) => ({ p: new THREE.Vector3(-.1 - i * .02, 1.3 - i * LINK, .1), v: V() })); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0;
   }
   // o: crouch, lean (+ is onto the toes), skid, air 0 or 1, grab, turn (how fast it is spinning), way (where it is going, 0 is along the nose), speed, hit
@@ -141,7 +134,7 @@ export class Rider {
     // head: level, eyes on the way ahead
     b.set(.006, .432, 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10, s.yaw * .94, -.10 - .10 * cr - grab * .25 + air * .02, 'YXZ')); B[HEAD].compose(b, Q, ONE);
     // legs: strapped down at one end
-    for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr)); const kn = this.k = fold(b, a, SH, TH, k_, V2) && V2; along(B[LEG + i * 2], a, kn, k_); along(B[LEG + i * 2 + 1], kn, b, k_, TH); }
+    for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr)); fold(b, a, SH, TH, k_, V2); limb(B, i, a, V2, b, k_); }
     // hands: they want to be somewhere, and get there late
     const kick = (lean - this.last) / Math.max(D, .004); this.last = lean;
     for (const i of [0, 1]) { const q = i ? 1 : -1, h = this.h[i], up = H.y, n = noise(T * 1.7 + i * 9, 3) * .035 * (.4 + busy);
