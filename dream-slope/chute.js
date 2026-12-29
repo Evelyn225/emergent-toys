@@ -48,7 +48,7 @@ function closed(P, i0, i1, k) { // and of the pipe
 }
 
 export class Chutes {
-  constructor(group, ways) { this.ways = ways; this.group = new THREE.Group(); group.add(this.group); this.mat = solidMaterial({ far: SEE }); this.water = waterMaterial('STREAM', SEE); this.made = new Map(); this.e = new THREE.Euler(); this.age = 0; }
+  constructor(group, ways) { this.ways = ways; this.group = new THREE.Group(); group.add(this.group); this.mat = solidMaterial({ far: SEE }); this.clear = this.mat.uniforms.uClear = { value: 0 }; this.water = waterMaterial('STREAM', SEE); this.made = new Map(); this.e = new THREE.Euler(); this.age = 0; }
   *make(w, set) {
     const mesh = (g, o, m, order = 0) => { g.computeBoundingSphere(); const q = new THREE.Mesh(g, m); q.renderOrder = order; q.matrixAutoUpdate = false; q.at = o; this.group.add(q); set.list.push(q); this.lay(q); return q; };
     const lengths = (n, f) => { const l = []; for (let i = 0; i < n - 1; i += RUN / STEP) l.push([i, Math.min(n - 1, i + RUN / STEP)]); return l; };
@@ -56,6 +56,7 @@ export class Chutes {
   }
   lay(q) { const o = this.off || { x: 0, y: 0, z: 0 }; if (q.turn) q.matrix.makeRotationFromEuler(this.e.set(-this.age * 2.1, q.ry, 0, 'YXZ')).setPosition(q.at.x - o.x, q.at.y - o.y, q.at.z - o.z); else q.matrix.makeTranslation(q.at.x - o.x, q.at.y - o.y, q.at.z - o.z); q.matrixWorldNeedsUpdate = true; }
   update(S, off, all = false) {
+    { const to = S.way || S.grind ? Math.min(1.3, U.uClear.value) : U.uClear.value; this.clear.value += (to - this.clear.value) * .12; } // things melt away in front of the camera behind you, but not what you are riding on
     this.ways.ahead(S.t); this.age = U.uTime.value; const o = this.off ??= { x: NaN }; if (o.x !== off.x || o.y !== off.y || o.z !== off.z) { this.off = { x: off.x, y: off.y, z: off.z }; for (const s of this.made.values()) for (const q of s.list) this.lay(q); }
     const near = this.ways.near(S.t); for (const [w, s] of this.made) if (!near.includes(w) && S.way !== w) { for (const q of s.list) { this.group.remove(q); if (!q.shared) q.geometry.dispose(); } this.made.delete(w); }
     for (const w of near) { let s = this.made.get(w); if (!s) { s = { list: [] }; s.go = this.make(w, s); this.made.set(w, s); } while (s.go && !(s.done = s.go.next().done) && all); if (s.done) s.go = null; else break; } for (const s of this.made.values()) for (const q of s.list) if (q.turn) this.lay(q);
