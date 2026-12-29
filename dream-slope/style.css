@@ -96,7 +96,7 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 #trick b:nth-of-type(2n) { --ink: var(--violet); }
 #trick .pts em { --ink: #ff9a1f; font-style: normal; }
 #trick .seal { flex: none; display: grid; place-items: center; align-content: center; width: clamp(76px, 14.5vmin, 116px); aspect-ratio: 1; padding-bottom: .22em; color: #fff; background: var(--heart) center/contain no-repeat; filter: drop-shadow(0 4px 0 #a3165c70); font: 400 clamp(30px, 6vmin, 50px)/1 DreamSign, sans-serif; animation: stamp .2s cubic-bezier(.5, 0, .9, .5) both; animation-delay: calc(var(--n) * 90ms + 240ms); rotate: -7deg; }
-#trick .seal small { font: 400 16px/.9 DreamDot, monospace; }
+#trick .seal small { font: 400 16px/18px DreamDot, monospace; margin-top: 5px; padding: 0 6px; background: #fff; color: var(--berry); border-radius: 6px; box-shadow: 0 0 0 2px var(--hot); }
 @keyframes stamp { from { opacity: 0; transform: scale(2.3); } 60% { opacity: 1; } }
 #trick.bad b { --ink: #a88bb8; }
 
