@@ -5,7 +5,7 @@ concurrency: { group: train-shots, cancel-in-progress: true }
 jobs:
   shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { side: [new, old], set: [a, b] } }
     steps:
       - uses: actions/checkout@v4
