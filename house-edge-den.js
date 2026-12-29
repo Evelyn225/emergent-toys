@@ -144,7 +144,7 @@ function denPlan() {
 const running = () => g.wave > 0;
 let denFoot = 1e9;       // where the buttons start, when there are two rows of them
 function denSpots() {
-    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Dares ' + book.dares.length + '/' + H.DARES.length, hot: n > 0, act: () => openDares(back) });
+    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Challenges ' + book.dares.length + '/' + H.DARES.length, hot: n > 0, act: () => openDares(back) });
     if (book.runs) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
     if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) });
     list.push({ ...px('binder'), id: 'binder', text: 'Binder ' + H.found(book) + '/' + H.POCKETS(), act: () => openBinder(back) });

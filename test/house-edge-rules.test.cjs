@@ -58,7 +58,7 @@ test('finishes change the card: holo throws three, gold pays double', () => {
   g.hand[0] = g.make(KIND.SLICE, 2); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22);
   assert.strictEqual(g.cards.length, 3);
   const earned = [0, 3].map(f => { const [t] = table([[0, -5, 'chip']]); toss(t, 'SLICE', f, [0, 0, -5]); run(t, 4); return t.chips; });
-  assert.deepStrictEqual(earned, [4, 8]);
+  assert.deepStrictEqual(earned, [H.MONEY.chip, H.MONEY.chip * 2]);
 });
 
 test('a killed die lands flat and pays the number on top', () => {
@@ -290,11 +290,33 @@ test('bosses take turns, and each has its trick', () => {
   [g, all] = at(15); all[0].hp = Math.ceil(all[0].full * 2 / 3) + 0.5; all[0].p[2] = -6; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 2.5); const n = g.enemies.length - 1; assert.ok(n >= 1 && n <= 6, 'rolls ' + n);
 });
 
-test('every upgrade does something, and says what it brings and what it takes away', () => {
+test('every upgrade does something, and says what it brings and what it keeps', () => {
   const harm = (kind, finish) => { const g = shopping(); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; const all = Array.from({ length: 15 }, (_, i) => { const e = g.spawn('die', (i % 5 - 2) * 1.2, -6 - Math.floor(i / 5) * 1.3); e.hp = e.full = 50; e.speed = 0; return e; }); g.hand[0] = g.make(kind, finish); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 4); return all.reduce((n, e) => n + 50 - e.hp, 0); };
   for (const k of ['RETURN', 'ANVIL', 'GHOST', 'ACE']) assert.ok(harm(KIND[k], 1) > harm(KIND[k], 0), 'foil ' + k);
   for (const k of ['RETURN', 'ANVIL', 'GHOST', 'ACE']) assert.ok(harm(KIND[k], 4) > harm(KIND[k], 2), 'prism ' + k + ' beats holo');
-  H.KINDS.forEach((_, kind) => { for (let f = 0; f < 4; f++) { const text = H.upgradeDoes({ kind, finish: f }); assert.ok(text.startsWith(H.FINISHES[f + 1].name + ': ') && text.startsWith(H.finishDoes(kind, f + 1))); assert.strictEqual(/No longer/.test(text), f > 0); } assert.strictEqual(H.upgradeDoes({ kind, finish: 4 }), ''); });
+  H.KINDS.forEach((_, kind) => { for (let f = 0; f < 4; f++) { const text = H.upgradeDoes({ kind, finish: f }); assert.ok(text.startsWith(H.FINISHES[f + 1].name + ': ') && text.startsWith(H.finishDoes(kind, f + 1))); assert.strictEqual(/Keeps everything/.test(text), f > 0); } assert.strictEqual(H.upgradeDoes({ kind, finish: 4 }), ''); });
+});
+
+test('each finish keeps what the ones before it did, however the card got there', () => {
+  const thrown = f => { const [g] = table([[0, -5]]); g.hand[0] = g.make(KIND.BLAST, f); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); return [g.cards.length, g.cards[0].bounce]; };
+  assert.deepStrictEqual([0, 1, 2, 3, 4].map(thrown), [[1, 0], [1, 2], [3, 2], [3, 2], [3, 2]]);
+  const paid = [2, 3, 4].map(f => { const [g] = table([[0, -5, 'chip']]); toss(g, 'SLICE', f, [0, 0, -5]); run(g, 4); return g.chips / H.MONEY.chip; }); assert.deepStrictEqual(paid, [1, 2, 2]);
+  const doves = f => { const [g] = table([[0, -12]]); g.hand[0] = g.make(KIND.DOVES, f); g.throwCard(0, [0, 4, 7], [0, 0, -12], 22); run(g, 0.3); return g.cards.filter(c => c.dove && !c.ghost).length; }; assert.deepStrictEqual([0, 1, 4].map(doves), [4, 6, 6]);
+  const [g] = table([]); g.fighting = false; g.deck = Array.from({ length: 8 }, () => g.make(KIND.BLAST, 2)); assert.ok(g.merge(g.deck[0])); assert.strictEqual(g.deck[0].finish, 3);
+  assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 1 }), ''); assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 4 }), ' Also bounces, throws two extra copies and pays double.'); assert.strictEqual(H.keeps({ kind: KIND.ANVIL, finish: 2 }), ' Also hits harder.');
+});
+
+test('every upgrade raises the price of the next one, until the store opens', () => {
+  const g = shopping(1e6), [a, b] = g.deck, was = g.polishCost(b); g.polish(a); assert.ok(g.polishCost(b) > was); const now = g.polishCost(b);
+  const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.polishCost(h.deck[1]), now, 'kept with the run');
+  const old = JSON.parse(g.save()); delete old.ups; assert.ok(h.load(JSON.stringify(old))); assert.strictEqual(h.polishCost(h.deck[1]), was, 'a run from before this is still a good run');
+  const clear = () => { g.startWave(); g.queue = []; g.enemies = []; run(g, 0.1); if (g.picking()) g.pass(); }; clear(); assert.strictEqual(g.ups, 1); clear(); assert.strictEqual(g.storeIn(), 0); assert.strictEqual(g.ups, 0);
+});
+
+test('buying a shiny card costs less than making one, and a full row of charms leaves room for a second card', () => {
+  const g = shopping(1e6); for (let f = 1; f < 5; f++) { let up = 0; const c = g.make(0); while (c.finish < f) { up += g.polishCost(c); c.finish++; } assert.ok(g.cost({ what: 'card', card: g.make(0, f) }) < up, 'finish ' + f); }
+  g.charms.push(...H.CHARMS.map(c => c.id).filter(id => !g.own(id)).slice(0, g.slots - g.charms.length)); g.stock(); assert.deepStrictEqual(plain(g.shelf.map(s => s.what)), ['charm', 'pack', 'pack', 'card', 'card', 'heart']);
+  assert.ok(g.shelf.filter(s => s.card).every(s => s.card.finish > 0)); const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.shelf.length, 6);
 });
 
 test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {

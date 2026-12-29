@@ -3,7 +3,7 @@
 let cutting = false, shelfBot = 140, picked = -1, soldAt = {}, flying = [], charmGlow = {}, deckBack = null, deckPage = 0, camp = false, campBot = 200, chosen = null, landing = null;
 const GOODS = { heart: ['A heart', 'Heals one heart.'], chips: ['Chips', 'Spend them in the store.'] };
 const charmOf = id => H.CHARMS.find(c => c.id === id), charmCell = id => CHARM + H.CHARMS.findIndex(c => c.id === id);
-const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.finishDoes(c.kind, c.finish) : '');
+const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.finishDoes(c.kind, c.finish) + H.keeps(c) : '');
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
 const full = it => it.what === 'charm' && g.charms.length >= g.slots;
 
@@ -121,7 +121,7 @@ function openGift() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; 
 function breather(note) {
     mode = 'deck'; camp = true; cutting = false; deckBack = chosen = null; shown = []; pour = []; held = null; pack = null; combo = 0; picked = -1; hover = [-999, -999]; keepRun(); $('stage').setAttribute('aria-label', 'Your deck');
     const n = g.wave + 1, boss = H.bossOf(n, g.tour); say('Wave ' + n + ' is next', typeof note === 'string' ? note : g.heads(n) + ' dice' + (boss ? ', and ' + boss[1] : '') + '. ' + (boss ? '' : H.NEWS[n] || ''));
-    const p = document.createElement('p'); p.className = 'pairs'; p.textContent = g.merges() ? 'You can merge three matching cards.' : 'Pick a card to upgrade it.'; $('say').append(p); layDeck();
+    const p = document.createElement('p'); p.className = 'pairs'; p.textContent = g.merges() ? 'You can merge three matching cards.' : g.ups ? 'Upgrades cost ' + Math.round(g.ups * H.MONEY.rush * 100) + '% more until the next store.' : 'Pick a card to upgrade it.'; $('say').append(p); layDeck();
 }
 const home = note => camp ? breather(note) : shop(note);
 function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'Costs ' + g.cutCost() + ' chips. The price goes up each time.'); else say('Your deck', g.deck.length + ' cards.' + (g.merges() ? ' You can merge three matching cards.' : '')); layDeck(); }
