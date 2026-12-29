@@ -125,7 +125,7 @@ function paint([behind, subject, shine], w = 90, h = 88, seed = 7, grain = 1) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         // One shade for the whole pixel, so the colours stay clean, and hardly any dither on the subject.
         const i = y * w + x, o = i * 4, d = DITHER[(y % 4) * 4 + x % 4]; let from = a, steps = 14, wide = 0.9, dark = 1 - 0.42 * Math.min(1, ((x / w - 0.5) ** 2 + (y / h - 0.5) ** 2) * 2.2);
-        if (t[o + 3] > 120) { from = t; wide = 0; dark = 1; kind[i] = 1; } else if (on(x, y)) { from = b; steps = real ? 30 : 13; wide = real ? 0 : 0.3; dark = 1; kind[i] = 1; } else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { kind[i] = 1; if (real) dark *= 0.45; else { out.set([14, 7, 18, 255], o); continue; } }
+        if (t[o + 3] > 120) { from = t; wide = 0; dark = 1; kind[i] = 1; } else if (on(x, y)) { from = b; steps = real ? 30 : 13; wide = real ? 0 : 0.3; dark = 1; kind[i] = 1; } else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { kind[i] = 1; { out.set([8, 4, 6, 255], o); continue; } }
         if (real && from === b) { for (let n = 0; n < 3; n++) out[o + n] = Math.round(b[o + n] / 8.5) * 8.5; out[o + 3] = 255; continue; } const l = Math.max(1, from[o], from[o + 1], from[o + 2]) * dark, k = wide ? Math.max(0.4, Math.round(l / 255 * steps + d * wide * grain)) / steps * 255 / l * dark : 1; for (let n = 0; n < 3; n++) out[o + n] = from[o + n] * k; out[o + 3] = 255;
     }
     return { out, kind, w, h };
