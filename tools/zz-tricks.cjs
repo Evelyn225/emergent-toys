@@ -1,0 +1,25 @@
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), pw = require('playwright'), GROUP = process.argv[2];
+const ROOT = path.join(__dirname, '..'); fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname)); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : d); }); }).listen(8123);
+(async () => {
+  const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 640, height: 480 } }); let bad = 0; p.setDefaultTimeout(900000);
+  p.on('pageerror', e => { console.log('page error', String(e)); bad++; }); p.on('console', m => { if (m.type() === 'error') console.log('console', m.text()); });
+  await p.goto('http://localhost:8123/dream-slope.html?seed=0&t=400&view=chase&q=1&look=clean&sky=512&ss=1'); await p.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 600000, polling: 500 });
+  await p.evaluate(async () => { const G = dreamSlope, S = G.S, P = await import(new URL('dream-slope/path.js', location.href).href); G.hold(); G.begin(); document.getElementById('focus').click(); G.input.at = 1e9;
+    window.up = (keys, face, still) => { S.wake(); S.face = S.spun = face ? Math.PI : 0; S.v = 20; S.leave(0); S.y += 30; S.vy = 6; const I = G.input; Object.assign(I, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0 }, keys); for (let i = 0; i < 60; i++) { if (i === 14) I.jump = 1; if (i === 30) Object.assign(I, { l: 0, r: 0 }); G.step(1 / 60); if (still) { S.spin = S.spinV = S.flip = S.flipV = 0; } } return S.log.grabs.map(g => g.kind); };
+    window.pic = (a, dist) => { const c = document.getElementById('view'), dir = S.dir + a; G.view = [S.x + Math.cos(dir) * dist, S.y + 1.1, S.t - Math.sin(dir) * dist, S.x, S.y + .75, S.t]; G.run(1e-4, 1e-4); for (let i = 0; i < 3; i++) { G.draw_(); c.getContext('webgl2').readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); if (i < 2) G.step(1e-5); } const u = c.toDataURL('image/png'); G.view = null; return u; }; });
+  const save = async (n, a, d = 2.6) => { const u = await p.evaluate(([a, d]) => pic(a, d), [a, d]); fs.writeFileSync(path.join(ROOT, 'out', n + '.png'), Buffer.from(u.split(',')[1], 'base64')); };
+  const KEYS = { indy: {}, melon: { l: 1 }, mute: { r: 1 }, nose: { u: 1 }, tail: { d: 1 } };
+  if (KEYS[GROUP]) { console.log(GROUP, JSON.stringify(await p.evaluate(k => up(k, 0, true), KEYS[GROUP]))); await save(GROUP + '-toes', .35); await save(GROUP + '-heels', Math.PI + .35); }
+  if (GROUP === 'switch') { for (const [k, keys] of [['melon', { r: 1 }], ['tail', { d: 1 }]]) { console.log(k, JSON.stringify(await p.evaluate(k => up(k, 1, true), keys))); await save(`switch-${k}`, .35); await save(`switch-${k}-heels`, Math.PI + .35); } }
+  if (GROUP === 'words') {
+    // one all the way through: keys, ride, name on the screen
+    console.log('on screen:', await p.evaluate(() => { const G = dreamSlope, S = G.S, I = G.input; S.wake(); S.v = 20; S.leave(0); S.y += 5; S.vy = 9; Object.assign(I, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0 }); for (let i = 0; i < 400 && S.air; i++) { I.l = i > 5 && i < 35 ? 1 : 0; I.jump = i > 12 && i < 60 ? 1 : 0; G.step(1 / 60); } return document.getElementById('trick').textContent + ' / score ' + S.score; }));
+    await p.addStyleTag({ content: 'canvas { visibility: hidden } body { background: #6d87a8 !important }' });
+    const say = async (n, words, w, h, pts = 3460, combo = 4) => { await p.setViewportSize({ width: w, height: h }); await p.evaluate(([words, pts, combo]) => { const S = dreamSlope.S; S.combo = combo; S.on('land', { hit: 3, air: 2, trick: true, pts, words: words.split(' ') }); }, [words, pts, combo]); await p.waitForTimeout(1800); const r = await p.evaluate(() => { const t = document.getElementById('trick'), q = t.getBoundingClientRect(); return { left: q.left, right: innerWidth - q.right, top: q.top, bottom: q.bottom, lines: new Set([...t.querySelectorAll('b')].map(b => b.offsetTop)).size, over: [...t.querySelectorAll('b')].some(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }) }; }); console.log(n, w, JSON.stringify(r)); await p.screenshot({ path: path.join(ROOT, 'out', `words-${n}-${w}.png`) }); };
+    for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) { await say('short', 'frontside 360 melon', w, h); await say('long', 'switch backside double cork 1080 indy to mute', w, h); await say('rail', 'frontside rodeo 360 on, tube slide transfer, pretzel 360 tail grab', w, h); await say('near', 'McTwist, over the side, close call', w, h); }
+  }
+  await b.close(); process.exit(bad ? 1 : 0);
+})().catch(e => { console.log(e); process.exit(1); });
