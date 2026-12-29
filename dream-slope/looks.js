@@ -121,7 +121,7 @@ export const bubblegum = {
     const white = lin('#fbeef0'), pink = lin(PINK), hot = lin(HOT);
     coat(P); this.trousers(P);
     // the hood, lying down the back, and the fur on it that goes round the neck
-    P.loft({ on: 'collar', n: 14, m: 28, rough: .42, bone: on(CHEST), at: (t, a) => { const q = angle(a), k = Math.sin(t * PI), y = Math.cos(t * PI), sag = round_(q, 1.5, t * 5) * .006; return V(-.098 + Math.cos(q) * k * (.058 + sag) - .016 * (1 - y) * .5, .402 + y * .074 - .010 * gauss(Math.sin(q) * k, .4) * (1 - y), Math.sin(q) * k * (.128 + sag)); } });
+    const hood = through([[0, .060, .034], [-.08, .100, .044], [-.30, .124, .054], [-.62, .112, .054], [-.82, .084, .044], [-.94, .048, .028], [-1, .004, .006]]); P.loft({ on: 'collar', n: 40, m: 56, rough: .92, bone: on(CHEST), at: (t, a) => { const q = angle(a), [w, d] = hood(-t), z = Math.sin(q) * w, y = lerp(.480, .286, t) + .9 * z * z, back = Math.max(0, -Math.cos(q)), fold = Math.sin((t * 9 - z * z * 330) + Math.sin(z * 22 + 1) * .7); return V(lerp(-.076, -.122, t ** .8) + Math.cos(q) * d - back * .0065 * fold * smooth(0, .2, t) * smooth(1, .8, t), y, z); } }); // slack cloth, hanging in curves from one side of the neck to the other
     const round = t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(-.022 + (c > 0 ? .104 : .132) * c, .452 + .030 * -c + .010 * Math.cos(q * 2), .122 * d); }; trim(P, round, t => .026 + .007 * -Math.cos(t * TAU), on(CHEST), white, { n: 44, m: 12, long: .026 });
     for (const s of [-1, 1]) trim(P, t => { const q = t * TAU; return V(Math.cos(q) * .050, .036, Math.sin(q) * .052); }, .013, on(HAND + (s > 0 ? 1 : 0)), white, { n: 20, m: 8, long: .016, up: V(0, 1, .01) });
     for (const s of [-1, 1]) glove(P, s, { fingers: hot, back: pink, cuff: white, strap: hot });
@@ -168,7 +168,7 @@ export const bubblegum = {
       SEW.fill(h, SEW.gray(.3), 0, 0, W, L(-.076)); SEW.seam(c, h, [[0, L(-.078)], [W, L(-.078)]], st); SEW.seam(c, h, [[W * .06, L(-.078)], [W * .10, L(-.115), W * .22, L(-.125)]], st);
       const x = W * .395, P5 = [[x - 40, L(-.100)], [x + 40, L(-.100)], [x + 37, L(-.165)], [x, L(-.182)], [x - 37, L(-.165)]]; for (const q of [c, h]) { SEW.path(q, P5, true); q.fillStyle = q === c ? '#6a4642' : SEW.gray(.35); q.fill(); } SEW.seam(c, h, [...P5, P5[0]], st); SEW.heart(c, x, L(-.138), 19); c.strokeStyle = PINK; c.lineWidth = 3.5; c.stroke(); });
     cl.on('strap', (c, h, W, H) => { SEW.fill(c, HOT, 0, 0, W, H); }); cl.on('strap', (c, h, W, H) => { const [, , w] = AT.strap; for (let i = 0; i < 16; i++) { const x = (i + .5) * w / 16; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(x, H / 2, 2.6, H * .22, 0, 0, 7); c.fill(); h.fillStyle = SEW.gray(1); h.beginPath(); h.ellipse(x, H / 2, 2.6, H * .22, 0, 0, 7); h.fill(); } });
-    cl.on('collar', (c, h, W, H) => { SEW.fill(c, PINK, 0, 0, W, H); SEW.quilt(c, h, [0, H * .33, H * .66, H], W, .4, undefined, .45); });
+    cl.on('collar', (c, h, W, H) => { SEW.fill(c, PINK, 0, 0, W, H); SEW.seam(c, h, [[W * .5, 0], [W * .5, H]], { w: 4, stitch: CREAM }); worn(c, W, H, 30); });
     return cl.texture();
   },
 };
