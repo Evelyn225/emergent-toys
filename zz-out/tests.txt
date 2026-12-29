@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: point at something new to read it, and the shopkeeper looks where you point
+ok 1 - point at something new to read it, and the shopkeeper looks where you point
+  ---
+  duration_ms: 7992.493107
+  type: 'test'
+  ...
+# Subtest: on a screen of any speed the table moves by the time that went by, and a finished wave does not keep you waiting
+ok 2 - on a screen of any speed the table moves by the time that went by, and a finished wave does not keep you waiting
+  ---
+  duration_ms: 1377.379094
+  type: 'test'
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: phone
+ok 3 - tear a pack, turn the cards, throw them, buy another: phone
+  ---
+  duration_ms: 55660.068061
+  type: 'test'
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: short phone on its side
+ok 4 - tear a pack, turn the cards, throw them, buy another: short phone on its side
+  ---
+  duration_ms: 59767.948508
+  type: 'test'
+  ...
+# Subtest: tear a pack, turn the cards, throw them, buy another: desktop
+ok 5 - tear a pack, turn the cards, throw them, buy another: desktop
+  ---
+  duration_ms: 87891.841493
+  type: 'test'
+  ...
+# Subtest: dares, card backs and what is new: phone
+ok 6 - dares, card backs and what is new: phone
+  ---
+  duration_ms: 31622.743922
+  type: 'test'
+  ...
+# Subtest: dares, card backs and what is new: small phone
+ok 7 - dares, card backs and what is new: small phone
+  ---
+  duration_ms: 28098.78669
+  type: 'test'
+  ...
+# Subtest: dares, card backs and what is new: short phone on its side
+ok 8 - dares, card backs and what is new: short phone on its side
+  ---
+  duration_ms: 29462.067696
+  type: 'test'
+  ...
+# Subtest: dares, card backs and what is new: desktop
+ok 9 - dares, card backs and what is new: desktop
+  ---
+  duration_ms: 50487.138829
+  type: 'test'
+  ...
+# Subtest: a thing in the basement lights up and moves by itself: wide
+ok 10 - a thing in the basement lights up and moves by itself: wide
+  ---
+  duration_ms: 3616.749566
+  type: 'test'
+  ...
+# Subtest: a thing in the basement lights up and moves by itself: upright
+ok 11 - a thing in the basement lights up and moves by itself: upright
+  ---
+  duration_ms: 3178.732776
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 359476.175177
