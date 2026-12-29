@@ -4,11 +4,12 @@
 // What a sheet lies on: rounded boxes, as middle x, top, half width, height, half depth, corner.
 const BODY = {
     BELL: [[0, -56, 28, 56, 20, 16]], LAMP: [[0, -101, 40, 28, 24, 10], [0, -76, 9, 76, 9, 4]], RADIO: [[0, -70, 47, 70, 18, 6]], CRADLE: [[0, -101, 46, 101, 20, 4]],
-    BOBBLE: [[0, -92, 21, 48, 19, 18], [0, -42, 23, 42, 15, 8]]
+    BOBBLE: [[0, -92, 21, 48, 19, 18], [0, -42, 23, 42, 15, 8]], PUSHER: [[0, -112, 44, 112, 20, 3]]
 };
 const LINEN = ['#4a4064', '#6f6489', '#9a8fae', '#c4bacd', '#e6dfe6', '#fbf7f2'], GRID = 9.5, YAW = 0.24, draped = {};
-function sheetOver(i) {
-    const id = H.TOYS[i].id, body = BODY[id], top = Math.min(...body.map(b => b[1])), x0 = Math.min(...body.map(b => b[0] - b[2])), x1 = Math.max(...body.map(b => b[0] + b[2])), mid = (x0 + x1) / 2, hw = (x1 - x0) / 2, hd = Math.max(...body.map(b => b[4])), drop = -top * 0.72;
+// The coin pusher is far bigger than a toy, so its sheet is worked out small and drawn large: more shades to a square, and a thinner line.
+function sheetOver(i, { id = H.TOYS[i].id, fine = 1, line = 2.6, sharp = 2, tug = 34, reveal = () => room.reveal(i) } = {}) {
+    const body = BODY[id], top = Math.min(...body.map(b => b[1])), x0 = Math.min(...body.map(b => b[0] - b[2])), x1 = Math.max(...body.map(b => b[0] + b[2])), mid = (x0 + x1) / 2, hw = (x1 - x0) / 2, hd = Math.max(...body.map(b => b[4])), drop = -top * 0.72;
     const C = Math.round((hw + drop) * 2 / GRID) + 1, R = Math.round((hd + drop) * 2 / GRID) + 1, N = C * R, P = new Float32Array(N * 3), Q = new Float32Array(N * 3), home = new Float32Array(N * 3), pairs = [];
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
         const n = r * C + c, a = (c - (C - 1) / 2) * GRID, b = (r - (R - 1) / 2) * GRID, da = Math.max(0, Math.abs(a) - hw), db = Math.max(0, Math.abs(b) - hd); P[n * 3] = mid + Math.sign(a) * (Math.min(Math.abs(a), hw) + da * 0.2); P[n * 3 + 1] = Math.min(-1, top - 1 + Math.max(da, db) * 0.96); P[n * 3 + 2] = Math.sign(b) * (Math.min(Math.abs(b), hd) + db * 0.2) + Math.sin(c * 1.3 + i) * (db ? 2 : 0);
@@ -47,12 +48,12 @@ function sheetOver(i) {
             if (this.off && held < 0) { let high = 1e9; for (let n = 1; n < N * 3; n += 3) high = Math.min(high, P[n]); if (high > 330 || gone > 6) this.done = true; }
         },
         draw(c) {
-            if (!this.off) under(c, 47); if (still > 12 && !this.off) { if (!picture) { const k = document.createElement('canvas'); k.width = 480; k.height = 330; const p = k.getContext('2d'); p.scale(2, 2); p.translate(120, 130); drawCloth(p, 2); picture = k; } c.drawImage(picture, -120, -130, 240, 165); return; } drawCloth(c, 1);
+            if (!this.off) under(c, 47); if (still > 12 && !this.off) { if (!picture) { const k = document.createElement('canvas'); k.width = 240 * sharp; k.height = 165 * sharp; const p = k.getContext('2d'); p.scale(sharp, sharp); p.translate(120, 130); drawCloth(p, Math.max(2, fine)); picture = k; } c.drawImage(picture, -120, -130, 240, 165); return; } drawCloth(c, fine);
         },
         down(x, y) { let best = -1, d = 1e9; for (let n = 0; n < N; n++) { const [a, b] = seen(n), e = Math.hypot(a - x, b - y); if (e < 20 && e - P[n * 3 + 2] * 0.25 < d) { d = e - P[n * 3 + 2] * 0.25; best = n; } } if (best < 0) return false; whisk = -1; take(best); this.to = swing = [x, y]; hiss(600, 1100, 0.09, 0.4, 0.7); buzz(4); return true; },
-        move(x, y) { this.to = [x, y]; if (often('cloth', 0.09)) hiss(rand(500, 900), 900, 0.08, 0.16, 0.7); if (this.loose && !this.off && Math.hypot(x - swing[0], y - swing[1]) > 34) this.free(); },
+        move(x, y) { this.to = [x, y]; if (often('cloth', 0.09)) hiss(rand(500, 900), 900, 0.08, 0.16, 0.7); if (this.loose && !this.off && Math.hypot(x - swing[0], y - swing[1]) > tug) this.free(); },
         up() { held = -1; still = 0; },
-        free() { this.off = true; still = 0; hiss(500, 2600, 0.38, 0.9, 0.6); hiss(300, 900, 0.5, 0.6, 0.5, 'lowpass', 0.05); buzz([20, 10, 30]); room.reveal(i); },
+        free() { this.off = true; still = 0; hiss(500, 2600, 0.38, 0.9, 0.6); hiss(300, 900, 0.5, 0.6, 0.5, 'lowpass', 0.05); buzz([20, 10, 30]); reveal(); },
         pull() { if (this.off || whisk >= 0) return; this.loose = true; let best = 0, d = 1e9; for (let n = 0; n < N; n++) { const e = Math.hypot(P[n * 3] - x1 * 0.5, P[n * 3 + 1] - top, P[n * 3 + 2] - hd); if (e < d) { d = e; best = n; } } take(best); swing = [0, 0]; this.to = [0, 0]; whisk = 0; }
     };
     const tone = new Float32Array(N), quads = Array.from({ length: (C - 1) * (R - 1) }, (_, n) => { const r = Math.floor(n / (C - 1)); return r * C + n % (C - 1); }), near = new Float32Array(N);
@@ -63,7 +64,7 @@ function sheetOver(i) {
         }
         quads.sort((a, b) => near[a] + near[a + 1] + near[a + C] + near[a + C + 1] - near[b] - near[b + 1] - near[b + C] - near[b + C + 1]);
         const path = (...p) => { c.beginPath(); for (let n = 0; n < p.length; n += 2) c.lineTo(p[n], p[n + 1]); c.closePath(); }, sx = n => P[n * 3], sy = n => P[n * 3 + 1] + P[n * 3 + 2] * YAW;
-        c.save(); c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = '#1a0d18'; c.lineWidth = 2.6; c.beginPath(); for (const a of quads) { c.moveTo(sx(a), sy(a)); c.lineTo(sx(a + 1), sy(a + 1)); c.lineTo(sx(a + C + 1), sy(a + C + 1)); c.lineTo(sx(a + C), sy(a + C)); c.closePath(); } c.stroke();
+        c.save(); c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = '#1a0d18'; c.lineWidth = line; c.beginPath(); for (const a of quads) { c.moveTo(sx(a), sy(a)); c.lineTo(sx(a + 1), sy(a + 1)); c.lineTo(sx(a + C + 1), sy(a + C + 1)); c.lineTo(sx(a + C), sy(a + C)); c.closePath(); } c.stroke();
         c.lineWidth = 0.7;
         for (const a of quads) {
             const b = a + 1, d = a + C + 1, e = a + C, r = Math.floor(a / C), k = a % C, hem = r === 1 || r === R - 3 || k === 1 || k === C - 3, at = (u, v, f) => (f(a) * (1 - u) + f(b) * u) * (1 - v) + (f(e) * (1 - u) + f(d) * u) * v;

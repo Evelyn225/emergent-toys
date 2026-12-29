@@ -143,7 +143,8 @@ const running = () => g.wave > 0;
 let denFoot = 1e9;       // where the buttons start, when there are two rows of them
 function denSpots() {
     const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Dares ' + book.dares.length + '/' + H.DARES.length, hot: n > 0, act: () => openDares(back) });
-    if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) }, { ...px('room'), id: 'room', text: 'Back room' + (book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), act: () => openRoom(back) });
+    if (book.runs) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
+    if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) });
     list.push({ ...px('binder'), id: 'binder', text: 'Binder ' + H.found(book) + '/' + H.POCKETS(), act: () => openBinder(back) });
     if (!on && myLevel() >= H.DAILY_LEVEL) list.push({ ...px('today'), id: 'today', text: "Today's run", act: () => begin({ daily: today() }) });
     const side = Math.min(W * 0.34, z.table[1] * 0.86 * z.u), dh = denCard() * 0.72, dy = Math.min(ty - dh * 0.55, denFoot - dh * 1.1 - 12); if (!on && mine().decks.length > 1) list.push({ x: W / 2 - side - dh * 0.4, y: dy, w: dh * 0.8, h: dh * 1.1, id: 'deck', text: deckOf(book.deck).name, act: () => openDecks(back) });

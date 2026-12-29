@@ -1,19 +1,19 @@
 'use strict';
-// House Edge: the back room. Toys standing about on the furniture, to play with between runs. Each one is moved by hand and has a weight of its own.
+// House Edge: a room of toys. It is put away for now: the back room holds the coin pusher (house-edge-pusher.js) and nothing leads here.
+// What the toys sound like and are painted with is used elsewhere, so this file is still needed. Toys standing about on the furniture, to play with between runs. Each one is moved by hand and has a weight of its own.
 // Touch one and it says what it does, and can be turned on for your runs. Shares its names with house-edge.html.
 //
 // Every toy has: draw(c), step(dt), down(x, y) which says whether it was caught, move(x, y), up(). They work in art pixels, from the
 // middle of the shelf the toy stands on, so up is negative.
 let room = null, roomBack = null, owed = 0, roomArt = null, scene = null;
-const roomButton = back => ['Back room' + (book.tokens ? ' (' + book.tokens + ')' : ''), () => openRoom(back)];
-const UP = 112, SHELF = { LAMP: [-98, 0, -264], RADIO: [2, 0, -168], BOBBLE: [94, 0, -76], BELL: [-110, 1, 138], CRADLE: [-18, 1, 236] }, STALL = [92, 1, 34];     // where each one stands: across, back or front row, and across when they are all in one row. The coin pusher is not a toy, but it has a place as well
+const UP = 112, SHELF = { LAMP: [-98, 0, -264], RADIO: [2, 0, -168], BOBBLE: [94, 0, -76], BELL: [-110, 1, 138], CRADLE: [-18, 1, 236] };     // where each one stands: across, back or front row, and across when they are all in one row
 // How the room is laid out. Held upright there is a sideboard at the back with a desk in front of it, and turned sideways they stand in a line.
 let planned = null;
 function plan() {
     if (planned && planned.W === W && planned.HH === HH) return planned; const low = HH < 480, wide = W > HH * 0.95, top = low ? 74 : HH < 600 ? 146 : 156, bot = low ? 58 : 78, u = wide ? Math.min(W / 640, HH / 345) : Math.min(W / 300, (HH - top - bot) / 262), front = HH - bot - (wide ? low ? 48 : 62 : 32) * u;
     return planned = { W, HH, u, wide, w: Math.ceil(W / u) + 1, h: Math.ceil(HH / u) + 1, front, back: wide ? front : Math.max(top + 108 * u, front - 150 * u) };
 }
-function toyAt(i) { const z = plan(), [x, row, line] = i < 0 ? STALL : SHELF[H.TOYS[i].id]; return { x: W / 2 + (z.wide ? line : x) * z.u, y: row ? z.front : z.back, u: z.u, row }; }
+function toyAt(i) { const z = plan(), [x, row, line] = SHELF[H.TOYS[i].id]; return { x: W / 2 + (z.wide ? line : x) * z.u, y: row ? z.front : z.back, u: z.u, row }; }
 const hasToy = id => book.toys.includes(id), toyOf = id => H.TOYS.find(t => t.id === id);
 
 // ---------- pictures: small paintings with a dark outline, the same as the cards
@@ -37,7 +37,6 @@ function drawToys() {
     a.balls = [1, 2, 3, 4, 5].map((n, i) => sprite(30, 30, c => bits2.die(c, 15, 16, 16, { look: n, ...(i === 2 ? { hue: 352, sat: 78, l: 62 } : {}) })));
     a.suit = sprite(62, 42, c => { box(c, 6, 32, 50, 8, 3, shade(c, 0, 32, 0, 40, ...WOOD)); bits2.poly(c, '#1d1a2e', 14, 33, 18, 10, 26, 5, 36, 5, 44, 10, 48, 33); bits2.poly(c, '#fff3d6', 26, 5, 36, 5, 31, 24); bits2.poly(c, '#d8273a', 31, 9, 23, 5, 23, 14); bits2.poly(c, '#d8273a', 31, 9, 39, 5, 39, 14); box(c, 29.5, 7.5, 3, 4, 1, '#ff8090'); bits2.poly(c, '#343052', 18, 10, 26, 5, 30, 25, 25, 33, 20, 33); bits2.poly(c, '#2a2644', 44, 10, 36, 5, 32, 25, 37, 33, 42, 33); });
     for (const look of ['angry', 'scared', 'dead', 'happy']) a[look] = sprite(64, 64, c => { bits2.die(c, 32, 36, 40, { look }); });
-    a.pmini = sprite(88, 116, c => { box(c, 4, 6, 80, 106, 6, '#c22c3c'); box(c, 10, 12, 68, 14, 3, '#2a0a26'); box(c, 12, 32, 64, 60, 2, '#2f8a5a'); for (const [x, y, t] of [[24, 50, '#e8344a'], [44, 56, '#2f78e0'], [62, 48, '#ffce54'], [34, 74, '#ffce54'], [56, 76, '#e8344a']]) { c.fillStyle = t; c.beginPath(); c.ellipse(x, y, 9, 7, 0, 0, 7); c.fill(); } box(c, 8, 96, 72, 13, 3, '#7a1428'); });
     // The renders take the place of the paintings, piece for piece, once they have arrived.
     if (sheet3.ready) { const real = n => { const k = document.createElement('canvas'); [k.width, k.height] = PRINTS[n].slice(6); print3(k.getContext('2d'), n); return k; }; for (const n in a) if (Array.isArray(a[n])) { if (n === 'balls') a.balls = a.balls.map((_, i) => real('ball' + (i + 1))); } else { const m = PRINTS['head_' + n] ? 'head_' + n : n; if (PRINTS[m]) a[n] = real(m); } } return a;
 }
@@ -164,12 +163,11 @@ function buyToy(i) { const t = H.TOYS[i]; if (!keep(b => H.buyToy(b, t.id))) ret
 function switchToy(i) { const t = H.TOYS[i], on = book.toy === t.id; keep(b => { b.toy = on ? '' : t.id; }); click(1, 0.75); buzz(14); tone(on ? 520 : 390, on ? 300 : 780, 0.12, 0.16, 'triangle', 0.03); if (!on) room.pop[i] = 0.6; chooseToy(i, true); layRoom(); }
 // Real buttons along the foot of each toy, for keys and screen readers.
 function layRoom() {
-    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), mine = hasToy(t.id); b.style.cssText = `left:${s.x - 40 * s.u}px;top:${s.y + 5 * s.u}px;width:${80 * s.u}px;height:${20 * s.u}px`; b.setAttribute('aria-label', t.name + (mine ? book.toy === t.id ? ', on' : ', off' : ', ' + t.cost + ' tickets')); b.addEventListener('click', () => { wake(); click(0.5); chooseToy(i); }); return b; }), stallButton());
+    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), mine = hasToy(t.id); b.style.cssText = `left:${s.x - 40 * s.u}px;top:${s.y + 5 * s.u}px;width:${80 * s.u}px;height:${20 * s.u}px`; b.setAttribute('aria-label', t.name + (mine ? book.toy === t.id ? ', on' : ', off' : ', ' + t.cost + ' tickets')); b.addEventListener('click', () => { wake(); click(0.5); chooseToy(i); }); return b; }));
 }
-function stallButton() { const s = toyAt(-1), b = document.createElement('button'); b.style.cssText = `left:${s.x - 36 * s.u}px;top:${s.y - 100 * s.u}px;width:${72 * s.u}px;height:${116 * s.u}px`; b.setAttribute('aria-label', 'Coin pusher, ' + book.tokens + (book.tokens === 1 ? ' token' : ' tokens')); b.addEventListener('click', () => { wake(); openPusher(); }); return b; }
 const roomLocal = (i, e) => { const s = toyAt(i); return [(e.clientX - s.x) / s.u, (e.clientY - s.y) / s.u]; };
 function roomDown(e) {
-    if (!room || room.held) return; if (atStall(e)) return openPusher(); let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), wide = Math.max(...BODY[t.id].map(b => Math.abs(b[0]) + b[2])) + 12, k = Math.abs(x) / wide - toyAt(i).row * 0.3; if (k < d && Math.abs(x) < wide && y < 30 && y > -UP) { d = k; best = i; } });
+    if (!room || room.held) return; let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), wide = Math.max(...BODY[t.id].map(b => Math.abs(b[0]) + b[2])) + 12, k = Math.abs(x) / wide - toyAt(i).row * 0.3; if (k < d && Math.abs(x) < wide && y < 30 && y > -UP) { d = k; best = i; } });
     if (best < 0) return pokeRoom(e.clientX, e.clientY); const at = roomLocal(best, e), it = covered(best) ? room.sheets[best] : room.toys[best]; chooseToy(best); if (it.down(...at)) room.held = { it, i: best, id: e.pointerId };
 }
 function roomMove(e) { const h = room && room.held; if (h && h.id === e.pointerId) h.it.move(...roomLocal(h.i, e)); }
@@ -248,12 +246,6 @@ function drawWindow(c, dt) {
 function drawWallClock(c, dt) {
     const d = new Date(), x = scene.clock[0] + 17, y = scene.clock[1] + 17, s = d.getSeconds(), m = d.getMinutes() + s / 60, hand = (a, l, w, t) => { c.strokeStyle = t; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); c.stroke(); }; room.tock = Math.max(0, (room.tock || 0) - dt); const j = Math.sin(now * 60) * room.tock * 0.12; hand((d.getHours() % 12 + m / 60) * Math.PI / 6 + j, 6, 2.2, '#2a1420'); hand(m * Math.PI / 30 - j, 9.5, 1.6, '#2a1420'); hand(s * Math.PI / 30, 10, 0.8, '#d8273a'); c.fillStyle = '#d8273a'; c.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
 }
-// The coin pusher, from across the room. A tap goes up to it.
-function drawStall(c) {
-    const s = toyAt(-1); room.nudge = Math.max(0, (room.nudge || 0) - 0.05); c.save(); c.translate(s.x, s.y); c.scale(s.u, s.u); under(c, 42); put2(c, roomArt.pmini, Math.sin(room.nudge * 20) * room.nudge * 2, -50);
-    if (book.tokens + book.caps) label(book.caps ? 'Capsule' : String(book.tokens), 0, 10, 13, 'gold', book.caps ? {} : { chip: 'chip' }); c.restore();
-}
-const atStall = e => { const s = toyAt(-1), x = (e.clientX - s.x) / s.u, y = (e.clientY - s.y) / s.u; return Math.abs(x) < 42 && y > -108 && y < 20; };
 function drawRoom(dt) {
     const step = Math.min(dt, 0.034), c = o2; if (!scene || scene.w !== W || scene.h !== HH) scene = paintRoom(); const u = scene.u, off = shake > 0.02 ? [rand(-1, 1) * shake * 4, rand(-1, 1) * shake * 4] : [0, 0];
     room.time = (room.time || 0) + step; let n = 0; while (room.time >= 1 / 120 && n++ < 5) { room.time -= 1 / 120; room.toys.forEach((t, i) => { if (!covered(i)) t.step(1 / 120); }); room.sheets.forEach((s, i) => { if (s) { s.step(1 / 120); if (s.done) room.sheets[i] = null; } }); }
@@ -266,12 +258,11 @@ function drawRoom(dt) {
         // A little lamp set into the wood in front of it shows whether it is on.
         box(c, -9, 6.5, 18, 6, 3, '#1a0a12'); box(c, -7.5, 8, 15, 3, 1.5, on ? '#7dffb0' : '#4a3440');
     });
-    flat(() => { c.drawImage(scene.far, 0, 0); drawWindow(c, dt); drawWallClock(c, dt); }); stood(0); flat(() => c.drawImage(scene.near, 0, 0)); stood(1); drawStall(c);
+    flat(() => { c.drawImage(scene.far, 0, 0); drawWindow(c, dt); drawWallClock(c, dt); }); stood(0); flat(() => c.drawImage(scene.near, 0, 0)); stood(1);
     // Lights out: everything goes blue and dim, and what has a bulb in it stays bright.
     room.dark += ((book.dark ? 1 : 0) - room.dark) * (1 - Math.exp(-dt * 26)); if (room.dark > 0.01) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = room.dark; c.fillStyle = '#2b2450'; c.fillRect(-20, -20, W + 40, HH + 40); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; flat(() => { const [x, y, w, h] = scene.glass; glow(x + w / 2, y + h / 2, 110, '#8fa8ff', 0.28 * room.dark); if (room.flash > 0.4) glow(x + w / 2, y + h / 2, 260, '#dfe8ff', room.flash * 0.6); }); }
     if (scene.neon) flat(() => glow(scene.neon[0] + 33, scene.neon[1] + 40, 74, '#ff4f9a', (Math.sin(now * 0.9) > 0.985 ? 0.12 : 0.36) + room.dark * 0.3));
     each((t, i) => { if (covered(i)) return; if (t.id === 'LAMP') glow(0, -58, 170, '#ffb850', 0.34 * (1 - room.dark)); if (t.id === 'RADIO') glow(24, -51, 34, '#ffa030', 0.25 + room.dark * 0.45); if (book.toy === t.id) glow(0, 9, 40, '#7dffb0', 0.4 + room.dark * 0.25); });
-    { const s = toyAt(-1); c.save(); c.translate(s.x, s.y); c.scale(s.u, s.u); glow(0, -96, 60, '#ffd060', 0.16 + Math.sin(now * 5) * 0.03 + room.dark * 0.4); c.restore(); }
     each((t, i) => { const s = room.sheets[i]; if (s && s.off) s.draw(c); });
     c.restore(); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
 }
