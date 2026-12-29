@@ -94,5 +94,5 @@ let sheet; export const cloth = () => sheet ??= front(shell(new Cloth())).textur
 export const POSE = { hips: V(), neck: V(), knees: [V(), V()], open: 0, bow: .25 };
 export function below(e, v) {
   const l = Math.hypot(v.x, v.z) || 1, x = v.x / l, z = v.z / l, side = Math.abs(x), back = .09 + .17 * side, p = POSE; let a = Math.atan2(-z, x); if (a < -PI / 2) a += TAU;
-  p.hips.set(Math.min(.5 * Math.max(0, -x), e.x - .06 * (1 - side) - x * back), Math.max(e.y - .66 + .10 * Math.max(0, -x), .36), e.z - z * back - .10 * side); p.neck.set(e.x - .05 - x * .22, e.y - .18, e.z - z * .26); p.knees[0].set(1, .35, -.45 + .20 * side); p.knees[1].set(1, .35, .30); p.open = .29 * a; return p;
+  p.hips.set(Math.min(.70 * Math.max(0, -x), e.x - .06 * (1 - side) - x * back), Math.max(e.y - .66 + .10 * Math.max(0, -x), .36), e.z - z * back - .10 * side); p.neck.set(e.x - .05 - x * .22, e.y - .18, e.z - z * .26); p.knees[0].set(1, .35, -.45 + .20 * side); p.knees[1].set(1, .35, .30); p.open = .29 * a; return p;
 }
