@@ -90,6 +90,8 @@ function sheet(list) { const P = [], C = [], I = [], D = 14; for (const [a, b, s
 
 // round and round a column, and off the end of it
 export const COIL = { r: 78, high: 300, low: 84 };
+// how long it has been left out there, for a bit of it this far from the middle of the column: as long as the houses have, where it lies against them, and hardly at all by the time it is clear of them
+export const wear = d => 1 - smooth(COIL.r + 4, COIL.r + 38, d);
 const winding = way => {
   const { r, high, low } = COIL, turns = 2.25, p = [[0, high + 14, 0]], N = 26; for (let i = 0; i <= N; i++) { const u = i / N, a = Math.PI / 4 - (1 - u) * turns * 6.28319 - Math.PI / 2; p.push([Math.cos(a) * r * Math.min(1, .62 + u * 4), high - (high - low) * (.86 * u + .14 * u * u), way * Math.sin(a) * r * Math.min(1, .62 + u * 4)]); }
   const last = p.at(-1), dir = [Math.SQRT1_2, way * Math.SQRT1_2]; p.push([last[0] + dir[0] * 34, low - 5, last[2] + dir[1] * 34], [last[0] + dir[0] * 70, low - 6, last[2] + dir[1] * 70]); return { p, dir };
@@ -101,14 +103,14 @@ function coil(way) {
   const l = [], { p, dir } = winding(way), c = slide(l, p, 7.6, CREAM, { lamps: 2, second: CORAL });
   const J = 22; for (let i = 3; i < J - 2; i++) { const q = c.getPointAt(i / J), t = Math.hypot(q.x, q.z) || 1, x = q.x / t * 34, z = q.z / t * 34; bar(l, [x, q.y - 16, z], [q.x * .97, q.y - 7, q.z * .97], .8, STEEL); bar(l, [x, q.y - 4, z], [q.x * .92, q.y - 6, q.z * .92], .7, STEEL); } // brackets, back to the wall
   const e = c.getPointAt(1), f = []; for (let i = 0; i < 12; i++) { const a = -Math.PI * i / 12, b = -Math.PI * (i + 1) / 12, q = a => [e.x - dir[1] * Math.cos(a) * 6.4, e.y + Math.sin(a) * 6.4, e.z + dir[0] * Math.cos(a) * 6.4]; f.push([q(a), q(b), i * 3, 150, 0]); } const g = sheet(f), P = g.attributes.position, C = g.attributes.color; for (let i = 0; i < P.count; i++) { const y = C.getY(i), w = 3.6 * Math.sqrt(y); P.setX(i, P.getX(i) + dir[0] * w); P.setZ(i, P.getZ(i) + dir[1] * w); } // it leaves with some speed
-  return { solid: merge(l.map(plain)), falls: g };
+  const solid = merge(l.map(plain)), Q = solid.attributes.position; solid.setAttribute('wear', new THREE.BufferAttribute(Float32Array.from({ length: Q.count }, (_, i) => wear(Math.hypot(Q.getX(i), Q.getZ(i)))), 1)); return { solid, falls: g };
 }
 
 const flip = h => hash2(h * 7 + seed * 131, 53);
 const SPOTS = [[572, 26], [578, 36], [574, 6], [566, 52], [580, 76], [600, 30], [590, 44], [610, 60], [620, 10], [574, 26, 90], [574, 26, -90], [578, 50, 90], [578, 50, -90], [600, 30, 150], [600, 30, -150], [574, 70, 150], [574, 70, -150], [574, 6, 90], [574, 6, -90]]; // where one could hang: how far over, how high, and how far along from the middle of the opening
 export class Park {
   constructor(group, lattice) {
-    this.lattice = lattice; this.group = new THREE.Group(); group.add(this.group); const solid = solidMaterial({ double: true, pool: true, far: SEE }), alone = solidMaterial({ double: true, far: SEE }), W = waterMaterial('WATER', SEE), F = waterMaterial('FALL', SEE), S = waterMaterial('STEAM', SEE), mesh = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; q.matrixAutoUpdate = false; return q; };
+    this.lattice = lattice; this.group = new THREE.Group(); group.add(this.group); const solid = solidMaterial({ double: true, pool: true, far: SEE }), alone = solidMaterial({ double: true, far: SEE, rust: true }), W = waterMaterial('WATER', SEE), F = waterMaterial('FALL', SEE), S = waterMaterial('STEAM', SEE), mesh = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; q.matrixAutoUpdate = false; return q; };
     const G = park(), C = [1, -1].map(coil), unit = list => { const g = new THREE.Group(); g.add(...list); g.visible = false; g.rotation.order = 'YXZ'; this.group.add(g); return g; };
     this.parks = [0, 1].map(() => { const g = unit([mesh(G.solid, solid), mesh(G.water, W), mesh(G.falls, F, 2), mesh(G.mist, S, 3), mesh(G.lamps, solid)]); g.lamps = g.children[4]; return g; }); this.coils = [0, 1, 2, 3].map(i => unit([mesh(C[i % 2].solid, alone), mesh(C[i % 2].falls, F, 2)])); for (const o of [G.solid, G.water, G.falls, G.mist, G.lamps, ...C.flatMap(c => [c.solid, c.falls])]) o.computeBoundingSphere();
     this.known = new Map(); this.time = 0;

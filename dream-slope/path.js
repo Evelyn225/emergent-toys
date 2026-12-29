@@ -30,22 +30,48 @@ export function nave(t) { // the one at the border nearest to t, if it has one
 export const indoors = t => { const n = nave(t); return !!n && t > n.from && t < n.to; };
 const flat = t => { const n = nave(t); return n && t > n.from - 70 && t < n.to + 50 ? smooth(n.from - 70, n.from - 14, t) * (1 - smooth(n.to + 10, n.to + 50, t)) : 0; }; // how level the ground is made for it
 const drop = t => { const n = nave(t); return n && t > n.to ? 7 * smooth(n.to + 2, n.to + 42, t) * (1 - smooth(n.to + 100, n.to + 330, t)) : 0; }; // and it falls away outside, for the jump
-export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043) - drop(t);
+const fall = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043) - drop(t);
+export const base = t => { const c = crossing(t, 22); if (!c) return fall(t); const q = t - c.t; return fall(t) - c.g * q * smooth(22, 2.2, Math.abs(q)); }; // level where the railway goes over it, and a little steeper to either side to make up for that
 const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.to + 110 ? smooth(n.from - 170, n.from - 70, t) * (1 - smooth(n.to + 30, n.to + 110, t)) : 0; }; // and there is a way round it on both sides: a broad shelf, no cliff
 // In some stretches a little train comes out of a tunnel on the uphill side, runs along beside you, and goes into another one (tramway.js).
-// from, to: the mouths of the tunnels; near, far: the part between them where it is close beside the run, TRAM metres to the left of the middle.
-// The tunnels are ASIDE metres further out, each under a mound of its own, HOOD metres of it, and by the end of that the line is down inside the hill
+// from, to: the mouths it uses; near, far: the part between them where it is close beside the run, TRAM metres to the left of the middle.
+// You can ride through both, BORE metres of each: in at `up` and out at `from`, and further down in at `to` and out at `down`. They are WIDE
+// to each side, with an arch on walls SPRING high, which is room to jump about on the roof of it in there. Most of the way it goes with you.
+// FORK metres in from its own mouth its line bends off to the left, and by HOOD metres it is far out of sight
 export const TRAINS = .27; // the share of stretches that have one
-export const TRAM = 8.7, ASIDE = 22, HOOD = 75;
-export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < TRAINS && t > c - 60 && t < c + 1400 ? { n, from: c + 130, near: c + 290, far: c + 1040, to: c + 1200 } : null; };
-export const siding = (n, t) => TRAM + ASIDE * Math.max(1 - smooth(n.from + 4, n.near, t), smooth(n.far, n.to - 4, t)); // how far to the left of the middle its line is
-const bed = t => { const n = tram(t); return n ? smooth(n.from - 190, n.from - 80, t) * (1 - smooth(n.to + 80, n.to + 200, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
-export function mound(x, t) { const n = tram(t); if (!n || t > n.from && t < n.to) return 0; const e = t < n.from ? n.from - t : t - n.to; if (e > HOOD) return 0; const l = Math.abs(x - centre(t) + TRAM + ASIDE); return l > 13 ? 0 : 8.2 * smooth(2, 5, e) * (1 - smooth(32, HOOD, e)) * (1 - smooth(3.4, 13, l)); }
+export const TRAM = 8.7, ASIDE = 22, HOOD = 246, BORE = 240, WIDE = 4.4, SPRING = 6.4, FORK = 144, BEND = 110, BY = 24; // BEND: how sharply it goes, as the size of the circle; BY: how far from the middle of the run your own ends of them are
+const TRAIL = 130; // how long the way over to them from the run is, and the way back
+let lines = new Map(), linesFor = -1; const line = n => { if (linesFor !== seed) { linesFor = seed; lines.clear(); } let l = lines.get(n); if (l === undefined) { if (lines.size > 60) lines.clear(); const c = n * ZONE + CELL, from = c + 130, to = c + 1200; lines.set(n, l = n >= 0 && hash2(n + seed * 101, 83) < TRAINS ? { n, from, near: c + 290, far: c + 1040, to, up: from - BORE, down: to + BORE, alone: hash2(n + seed * 101, 97) >= YARNS } : null); } return l; }; // alone: no street of yarn beside the lower one
+export const tram = t => { const l = line(Math.floor(t / ZONE)); return l && t > l.up - 190 && t < l.down + 190 ? l : null; };
+// And before it gets there the same train has gone across in front of you, from right to left: OVER metres into the stretch its line comes out of the
+// hill on one side of the run, over it on the level and into the hill on the other (crossing.js). MOUTH: how far from the middle of the run it does that
+export const OVER = 296, MOUTH = 44;
+let overs = new Map(), oversFor = -1;
+export function crossing(t, by = 0) { // the one there, if there is one within `by` metres of t
+  const n = Math.round((t - OVER) / ZONE), at = n * ZONE + OVER; if (n < 1 || Math.abs(t - at) > by) return null; if (oversFor !== seed) { oversFor = seed; overs.clear(); }
+  let c = overs.get(n); if (c === undefined) { if (overs.size > 60) overs.clear(); overs.set(n, c = line(n) ? { n, t: at, g: (fall(at + 1) - fall(at - 1)) / 2 } : null); } return c;
+}
+const apron = t => { const c = crossing(t, 95); return c ? 1 - smooth(34, 95, Math.abs(t - c.t)) : 0; }; // a broad shelf there too
+const strip = (x, t) => { const c = crossing(t, 12); return c ? (1 - smooth(5, 12, Math.abs(t - c.t))) * (1 - smooth(MOUTH + 6, MOUTH + 14, Math.abs(x - centre(c.t)))) : 0; }; // the snow along the line, trodden flat
+const knoll = (x, t, y) => { const c = crossing(t, 13); if (!c) return 0; const e = Math.abs(x - centre(c.t)) - MOUTH; return e < 1 || e > 38 ? 0 : Math.max(0, base(c.t) + 7.6 - y) * smooth(1.4, 3.2, e) * (1 - smooth(22, 38, e)) * (1 - smooth(3.4, 13, Math.abs(t - c.t))); }; // what it comes out of, and goes into
+const deep = (n, t) => Math.max(0, n.from - t, t - n.to); // how far in from the mouth the train uses
+export const fork = e => { const q = e - FORK; return q <= 0 ? 0 : q < 96 ? q * q / (2 * BEND) : (96 * 96 + 192 * (q - 96)) / (2 * BEND); }; // how far to the left of where it would have gone straight on
+export const siding = (n, t) => TRAM + ASIDE * Math.max(1 - smooth(n.from + 4, n.near, t), smooth(n.far, n.to - 4, t)) + fork(deep(n, t)); // how far to the left of the middle its line is
+export const aside = (n, t) => TRAM + ASIDE + (BY - TRAM - ASIDE) * (t < n.from ? smooth(n.from - 110, n.up + 6, t) : n.alone && t > n.to ? smooth(n.to + 110, n.down - 6, t) : 0); // and how far yours is, in the tunnels and in front of them
+export const vault = l => SPRING + Math.sqrt(Math.max(0, WIDE * WIDE - l * l)); // how high the roof of one is, this far from the middle of it
+const bed = t => { const n = tram(t); return n ? smooth(n.up - 190, n.up - 100, t) * (1 - smooth(n.down + 100, n.down + 190, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
+const heap = l => 1 - smooth(5.6, 17, l);
+export function mound(x, t) { const n = tram(t); if (!n || t > n.from && t < n.to) return 0; const e = deep(n, t); if (e > HOOD + 26) return 0; const d = centre(t) - x, a = Math.abs(d - aside(n, t)), b = Math.abs(d - siding(n, t)); if (a > 17 && b > 17) return 0; return smooth(3, 6, e) * Math.max(12.6 * heap(a) * smooth(3, 6, BORE - e), (12.6 + 2.4 * smooth(FORK, FORK + 24, e)) * heap(b) * (1 - smooth(HOOD + 2, HOOD + 26, e))); }
+// The way over to one of them from the run, and back to it at the other end, groomed so that you can see it goes somewhere: how far to the left it is
+export const trail = t => { const n = tram(t); return !n || t < n.up - TRAIL || t > n.down + (n.alone ? TRAIL : 190) ? 0 : t < n.up ? 6 + (BY - 6) * smooth(n.up - TRAIL, n.up - 16, t) : t > n.down ? 6 + (aside(n, n.down) - 6) * (1 - (n.alone ? smooth(n.down + 16, n.down + TRAIL, t) : smooth(n.down + 106, n.down + 190, t))) : t >= n.from && t < n.near || t > n.far && t <= n.to ? siding(n, t) : 0; };
+// the floor of them, and the way there and back: level from side to side, and as smooth as the run
+const floor = (x, t, y) => { const n = tram(t); if (!n) return y; const e = deep(n, t), in_ = e > 0 && e < BORE, o = in_ ? aside(n, t) : trail(t); if (!o) return y; const c = centre(t) - x, l = in_ ? Math.min(Math.abs(c - o), Math.abs(c - siding(n, t))) : Math.abs(c - o) /* the train's own way too, where it leaves yours, or there is a step between the two floors and nothing under it */, w = in_ ? 5.6 : 4.2; return l > 12 ? y : y + (base(t) - y) * (1 - smooth(w, 12, l)) * (in_ ? 1 : t < n.up ? smooth(n.up - TRAIL, n.up - 80, t) : t < n.near ? 1 - smooth(n.from + 60, n.near, t) : t < n.to ? smooth(n.far, n.far + 60, t) : 1 - smooth(n.down + 60, n.down + TRAIL, t)); };
+const onTrail = (x, t) => { const o = trail(t); if (!o) return 0; const u = Math.abs(centre(t) - x - o); return u > 6 ? 0 : 1 - smooth(3.4, 6, u); };
 // And in some there is a street, with a roof of yarn (yarn.js): YARN metres of it, the houses' fronts and backs this far to each side of the middle
-export const YARN = 256, FRONT = 10, BACK = 18;
-export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return n >= 0 && hash2(n + seed * 101, 97) < .6 && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
+export const YARN = 256, YARNS = .6, FRONT = 10, BACK = 18;
+export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return n >= 0 && hash2(n + seed * 101, 97) < YARNS && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
 const level = t => { const n = yarn(t, 80); return n ? smooth(n.from - 80, n.from - 14, t) * (1 - smooth(n.to + 14, n.to + 80, t)) : 0; };
-const ease = t => Math.max(round_(t), bed(t), level(t));
+const ease = t => Math.max(round_(t), bed(t), level(t), apron(t));
 export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1) * (1 - .9 * ease(t)); // which way the ridge leans
 export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
 
@@ -77,11 +103,11 @@ export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !yarn(at, 55)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !yarn(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
-export function lane(x, t) { const e = extra(t); if (!e) return 0; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? 0 : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
+export function lane(x, t) { const way = Math.max(onTrail(x, t), strip(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
   const e = extra(t); if (!e || e.kind === 'box') return 0; const q = t - e.t, d = (x - centre(t) - e.off) * e.sg, u = Math.abs(d);
   if (e.kind === 'bank') { if (Math.abs(q) > 21 || d < -3 || d > 7) return 0; const H = 2.7 + e.h; return H * smooth(-21, -9, q) * (1 - smooth(9, 21, q)) * (d < 3.4 ? ((d + 3) / 6.4) ** 2 : 1 - smooth(3.6, 7, d)); }
@@ -89,16 +115,21 @@ export function lump(x, t) { // how high it stands over the hill there
   if (e.kind === 'rolls') return Math.abs(q) < 15 ? in_ * (.75 + .3 * e.h) * (.5 - .5 * Math.cos((q + 15) / 10 * 6.28318)) : 0;
   const H = 1.6 + e.h * 1.2; return in_ * (q < 0 && q > -14 ? H * ((q + 14) / 14) ** 2 : q >= 0 && q < 1.2 ? H * (1 - q / 1.2) : 0);
 }
+// how much of the hill there is built: a jump on the run, or what stands beside it. hill() has it in already
+export const built = (x, t) => { const a = Math.abs(x - centre(t)); return (a < 7 ? kicker(t) * (1 - smooth(4.2, 6.6, a)) : 0) + (a > 5 && a < 20 ? lump(x, t) : 0); };
 export const railTop = (t, r) => { if (r.high) return base(t) + r.high; if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
 // the foot of the cliff on side sg: how far out it stands and how tall it is
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
-export const height = (x, t) => hill(x, t) + mound(x, t);
+export const height = (x, t) => { const y = hill(x, t); return y + mound(x, t) + knoll(x, t, y); };
+// The same for somebody who may be in a tunnel, with all that is heaped up on it over their head. Whoever moves them says so first (ride.js)
+let buried = false; export const below = v => { buried = !!v; }, isBelow = () => buried;
+export const ground = (x, t) => buried ? hill(x, t) : height(x, t);
 export function hill(x, t) { // without what is heaped up over the tunnels
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
   const past = ease(t); let y = base(t), e = Math.max(0, a - 3.5);
   const e2 = Math.min(e, 75);
   y += s * sg * .3 * e2 * e2 / (e2 + 12);
-  y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) * (1 - .8 * level(t)) * (a > 5 && a < 20 ? 1 - .75 * lane(x, t) : 1) + fbm(x / 95, t / 95 + 40, 2) * 16 * (1 - .8 * past) * smooth(16, 70, a);
+  y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) * (1 - .8 * level(t)) * (a > 5 && a < 38 ? 1 - .75 * lane(x, t) : 1) + fbm(x / 95, t / 95 + 40, 2) * 16 * (1 - .8 * past) * smooth(16, 70, a);
   { const lo = base(t) - 12 - y; if (lo > 0 && a > 20) y += lo - 5 * (1 - Math.exp(-lo / 5)); } // never so low that it meets the roofs underneath
   // it is a ridge, sometimes narrow and sometimes broad, and then there is only air and the towns below
   const w = 64 + 50 * noise(t / 240, sg * 5 + 20), f = Math.max(0, a - Math.max(40 + 50 * past, w)); y -= f * f / (f + 14) * (1.25 + .25 * noise(t / 60, sg + 40));
@@ -108,21 +139,23 @@ export function hill(x, t) { // without what is heaped up over the tunnels
     const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11) + 1.7 * Math.abs(noise(t / 2.7, 17)) + .7 * noise(t / 1.1, 23) + .9 * noise(x / 3.1, t / 3.4), hgt = 17 + 15 * noise(t / 48, 70);
     y += c * Math.max(0, hgt) * (smooth(q, q + 2.6, a) * .5 + smooth(q + 3.4, q + 5.6, a) * .3 + smooth(q + 8, q + 10, a) * .2);
   }
+  if (d < -8) y = floor(x, t, y);
   const hw = halfWidth(t), w_ = flat(t); // indoors: level, with what has blown in lying against the walls
   if (w_ > 0 && a < 38) { const k = w_ * (1 - smooth(23, 38, a)); y += (base(t) + (.16 + .34 * noise(t / 7, sg * 9) + .22 * noise(t / 2.3, sg * 5 + 2)) * smooth(5.2, WALL, a) - y) * k; }
   // the run itself: scooped, with a shoulder of thrown snow
   y += .30 * smooth(hw - 1.8, hw + .8, a) * (1 - smooth(hw + .8, hw + 6, a)) - .15 * (1 - smooth(0, hw, a));
   if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a)); if (a > 5 && a < 20) y += lump(x, t);
+  { const k = strip(x, t); if (k) y += (base(t) - y) * k; }
   return y;
 }
 // loose snow, in metres: none on the groomed run, up to your knees beside it, thin where the wind gets at it or where it is steep
 export function powder(x, t) {
-  const a = Math.abs(x - centre(t)), hw = halfWidth(t); if (a < hw) return 0;
-  const steep = Math.abs(height(x + 1.5, t) - height(x - 1.5, t)) / 3;
-  return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep)) * (a > 5 && a < 20 ? 1 - lane(x, t) : 1);
+  if (buried) return 0; const a = Math.abs(x - centre(t)), hw = halfWidth(t); if (a < hw) return 0;
+  const steep = Math.abs(ground(x + 1.5, t) - ground(x - 1.5, t)) / 3;
+  return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep)) * (a > 5 && a < 38 ? 1 - lane(x, t) : 1 - strip(x, t));
 }
 // how steep the hill is under something this long either side of its middle, the way it is going: an angle, less than nothing downhill
-export const grade = (x, t, dir, reach = .8) => Math.atan((height(x + Math.sin(dir) * reach, t + Math.cos(dir) * reach) - height(x - Math.sin(dir) * reach, t - Math.cos(dir) * reach)) / (2 * reach));
+export const grade = (x, t, dir, reach = .8) => Math.atan((ground(x + Math.sin(dir) * reach, t + Math.cos(dir) * reach) - ground(x - Math.sin(dir) * reach, t - Math.cos(dir) * reach)) / (2 * reach));
 export function normal(x, t, e = .5, out = [0, 1, 0]) {
   const hx = (height(x + e, t) - height(x - e, t)) / (2 * e), ht = (height(x, t + e) - height(x, t - e)) / (2 * e), l = Math.hypot(hx, 1, ht);
   out[0] = -hx / l; out[1] = 1 / l; out[2] = ht / l; return out;
