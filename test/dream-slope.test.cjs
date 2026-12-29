@@ -469,16 +469,58 @@ test('every sound in it answers to one volume slider, the right one, echoes and 
   const { Sound } = await load('audio.js'), { ac, made } = plugs(), s = new Sound(), of = new Map(); s.level('effects', .5); s.start(ac); for (const k in s.knobs) for (const g of s.knobs[k]) { of.set(g, k); assert.equal(g.gain.value, k === 'effects' ? .5 : 1, 'a level set before there was any sound'); }
   const routes = (n, by = []) => { if (of.has(n)) by = [...by, of.get(n)]; return n === ac.destination ? [by] : [...n.to].flatMap(q => routes(q, by)); };
   const heard = (what, want, go) => { const from = made.length; go(); let n = 0; for (const q of made.slice(from)) if (q.kind === 'source') for (const r of routes(q)) { n++; assert.deepEqual(r, [want], `${what} went through ${r.join(' and ') || 'neither'}`); } assert.ok(n, `${what} made no sound`); };
-  { const n = { effects: 0, music: 0 }; for (const q of made) if (q.kind === 'source') for (const r of routes(q)) { assert.equal(r.length, 1); n[r[0]]++; } assert.ok(n.effects > 8 && n.music > 20, JSON.stringify(n)); }
-  heard('the music', 'music', () => { for (let i = 0; i < 64; i++) s.play(1, .9, 0); }); heard('the organ at the fair', 'music', () => s.organ({ near: 1, side: 0 }));
+  { const n = { effects: 0, music: 0 }; for (const q of made) if (q.kind === 'source') for (const r of routes(q)) { assert.equal(r.length, 1); n[r[0]]++; } assert.ok(n.effects > 8, JSON.stringify(n)); assert.equal(n.music, 0, 'the only music is the songs'); }
   for (const [what, ...a] of [['note', 2], ['trick', 3, 2, .1], ['sour'], ['arrive'], ['toot'], ['ding', 1, 0], ['whistle', 1], ['shift', true], ['smash', 'pine', 1], ['smash', 'rock', 1], ['smash', 'neon', 1], ['smash', 'who', 1], ['thump', 1], ['land', 9, true], ['stomp', 1], ['pop', 1], ['swish'], ['clank'], ['tap', 1], ...['clack', 'spin', 'ring', 'slosh', 'pop', 'shine', 'glug', 'moo', 'flap', 'rustle', 'tick', 'tap', 'strike', 'fwip', 'fan', 'whoosh', 'shake'].map(k => ['touch', k])]) heard(a.length ? `${what} ${a[0]}` : what, 'effects', () => s[what](...a));
   // riding, stopping and muting all leave the sliders where they were put
   s.level('music', .25); s.level('effects', .64); s.tick({ speed: 30, lean: .4, air: 1, zone: 2, boost: 1 }); s.rest(true); s.mute(true); s.mute(false); s.rest(false); clearTimeout(s.sleep); for (const [g, k] of of) assert.equal(g.gain.value, k === 'music' ? .25 : .64);
+  { // the songs are on the music slider, and only on that
+    for (const k of ['press', 'lift', 'notch', 'stop']) heard(`its ${k}`, 'effects', () => s.touch(k));
+    ac.createMediaElementSource = el => { const n = ac.createGain(); n.el = el; return n; }; ac.createAnalyser = () => Object.assign(ac.createGain(), { frequencyBinCount: 8, getByteFrequencyData() {} }); s.plug({}); const song = made.find(n => n.el); assert.ok(song); assert.deepEqual(routes(song), [['music']], 'one way out, by the music slider');
+    // stopped, the song goes on, quieter and muffled, and opens up again after. Looking at something else, it waits
+    const naps = [], full = s.loud.gain.value, open = s.door.frequency.value; s.nap = q => naps.push(q); s.rest(true); assert.ok(s.loud.gain.value > 0 && s.loud.gain.value < full && s.door.frequency.value < 1000 && !naps.includes(true)); s.mute(true); s.mute(false); assert.ok(s.loud.gain.value < full, 'still quieter after a mute');
+    document.hasFocus = () => false; s.rest(true); assert.equal(s.loud.gain.value, 0); await new Promise(q => setTimeout(q, 520)); assert.equal(naps.at(-1), true, 'it waits while you are away'); document.hasFocus = () => true; s.rest(true); assert.ok(s.loud.gain.value > 0 && naps.at(-1) === false, 'and is there again when you look'); s.rest(false); assert.equal(s.loud.gain.value, full); assert.equal(s.door.frequency.value, open); }
 });
 
 test('the volume sliders are in the pause menu, with the effects a little down to begin with', () => {
   const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), at = id => +page.match(new RegExp(`<input id="${id}" type="range" min="0" max="100"[^>]* value="(\\d+)"`))[1];
   assert.equal(at('music'), 100); assert.ok(at('effects') >= 70 && at('effects') < 95, `effects start at ${at('effects')}`);
+});
+
+// something that plays, for the player: it says what it was given and what it was told
+const player = () => { const on = {}, el = { paused: true, ended: false, currentTime: 0, duration: NaN, given: [], plays: 0, addEventListener(k, f) { (on[k] ||= []).push(f); }, say(k) { for (const f of on[k] || []) f(); }, play() { el.plays++; el.paused = false; el.say('play'); return Promise.resolve(); }, pause() { if (el.paused) return; el.paused = true; el.say('pause'); }, end() { el.paused = true; el.ended = true; el.say('pause'); el.say('ended'); el.ended = false; }, set src(u) { el.given.push(u); el.paused = true; el.currentTime = 0; } }; return el; };
+const pocket = (kept = {}) => ({ kept, getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v; } });
+
+test('every song on the player is there, and no bigger than it need be', async () => {
+  const { SONGS, ARTIST } = await load('songs.js'), files = fs.readdirSync(path.join(DIR, 'music')).filter(f => f.endsWith('.mp3')).sort(); assert.equal(SONGS.length, 19); assert.equal(new Set(SONGS.map(s => s.name)).size, 19);
+  assert.deepEqual(SONGS.map(s => s.file.replace('music/', '')), files, 'one file each and none left over'); for (const s of SONGS) { const n = fs.statSync(path.join(DIR, s.file)).size / s.len; assert.ok(n > 12000 && n < 24000, `${s.name}: ${n | 0} bytes a second`); }
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'); assert.ok(page.includes(`Music by ${ARTIST}`), 'whose music it is, in the pause menu'); assert.ok(!page.includes('.mp3'), 'the page fetches none of it by itself');
+});
+
+test('the player plays one song at a time, asks for none before it is on, and follows on by itself', async () => {
+  const { Tape, SONGS } = await load('songs.js'), el = player(), shop = pocket(), t = new Tape(el, { store: shop, base: 'http://x/dream-slope/songs.js' }); t.next(); t.next(); t.back(); assert.deepEqual([t.i, el.given.length, el.plays, t.on], [1, 0, 0, false], 'looking through them costs nothing');
+  t.toggle(); assert.deepEqual(el.given, ['http://x/dream-slope/music/02.mp3']); assert.ok(t.on); t.toggle(); assert.ok(!t.on && el.paused); t.toggle(); assert.equal(el.given.length, 1, 'it goes on from where it was');
+  for (let i = 2; i < SONGS.length + 3; i++) { el.end(); assert.equal(t.i, i % SONGS.length); assert.ok(t.on && !el.paused); } t.play(5); el.currentTime = 9; t.back(); assert.deepEqual([t.i, el.currentTime], [5, 0], 'back is first the start of this one'); t.back(); assert.equal(t.i, 4);
+  assert.equal(new Tape(player(), { store: shop }).i, 4, 'it remembers the last one'); assert.equal(new Tape(player(), { store: pocket({ 'dream-slope-player': '{"i":99,"shuffle":"' }) }).i, 0, 'and gets over nonsense'); assert.equal(new Tape(player(), { store: null }).i, 0);
+  { const kept = pocket(), seen = new Set(); let last; for (let i = 0; i < 120; i++) { const q = new Tape(player(), { store: kept }); q.surprise(); assert.notEqual(q.i, last, 'never the same one twice running'); last = q.i; seen.add(last); } assert.ok(seen.size > 15, `${seen.size} different songs to start on`); }
+  { const e = player(), q = new Tape(e, { store: pocket() }), play = e.play; e.play = () => Promise.reject(Object.assign(new Error(), { name: 'NotAllowedError' })); q.play(); await new Promise(r => setTimeout(r)); assert.ok(q.waiting && !q.on, 'held back by the browser, it waits for a key'); e.play = play; q.play(); assert.ok(q.on && !q.waiting); }
+  t.nap(true); assert.ok(el.paused && t.on, 'out of sight it waits'); t.nap(false); assert.ok(!el.paused); const at = t.i; el.say('error'); assert.ok(t.on && t.i === at + 1 && !el.paused, 'one that will not load is passed over'); t.back(); t.back(); el.say('error'); assert.ok(t.on); for (let i = 0; i < SONGS.length && t.on; i++) el.say('error'); assert.ok(t.lost && !t.on, 'and if none will, it is quiet and says so'); t.toggle(); assert.ok(t.on && !t.lost, 'and you can try again');
+});
+
+test('shuffled, every song comes round once before any comes round again', async () => {
+  const { Tape, SONGS } = await load('songs.js'), shop = pocket(); let x = 3; const t = new Tape(player(), { store: shop, rnd: () => (x = x * 16807 % 2147483647) / 2147483647 }); t.play(7); t.mix(); assert.equal(t.i, 7, 'it leaves the one that is on alone'); let last;
+  for (let round = 0; round < 3; round++) { const seen = [t.i]; assert.notEqual(t.i, last); for (let i = 1; i < SONGS.length; i++) { t.next(); seen.push(t.i); } assert.equal(new Set(seen).size, SONGS.length); assert.notDeepEqual(seen, [...seen].sort((a, b) => a - b)); last = t.i; t.next(); } const at = t.i; t.next(); t.back(); assert.equal(t.i, at, 'back goes back the way it came'); assert.ok(new Tape(player(), { store: shop }).shuffle, 'and it stays shuffled');
+});
+
+test('the hand holds the player in one steady grip, going through none of it, and the thumb gets to the buttons', async () => {
+  const { Hand } = await load('hand.js'), { CONTROLS, HOLD } = await load('player.js'), a = HOLD.turn, at = HOLD.at, X = [-Math.sin(a), 0, Math.cos(a)], Y = [-Math.cos(a), 0, -Math.sin(a)], hand = new Hand(Array.from({ length: 30 }, () => ({ set() {} })));
+  const inside = q => { const u = q[0] - at[0], v = q[2] - at[2]; return [u * X[0] + v * X[2], u * Y[0] + v * Y[2], at[1] - q[1]]; }, gap = q => { const l = inside(q).map((v, i) => Math.abs(v) - [.040, .051, .0089][i]); return Math.hypot(...l.map(v => Math.max(v, 0))) + Math.min(0, Math.max(...l)); }; let still;
+  const go = p => { const to = [at[0] + X[0] * p[0] + Y[0] * p[1], at[1] - p[2], at[2] + X[2] * p[0] + Y[2] * p[1]]; for (let i = 0; i < 40; i++) { hand.solve(1 / 60, HOLD.grip, to, gap); for (const f of hand.chains) for (const j of [1, 2, 3]) if (f !== hand.chains[4] || j > 1) assert.ok(gap(f.p[j]) > .003, 'a finger is in it'); } return inside(hand.chains[4].p[3]); };
+  for (const [k, c] of Object.entries(CONTROLS)) { if (!c.t) continue; go(HOLD.rest); const fingers = hand.chains.slice(0, 4).map(f => f.p[3]); still ||= fingers; fingers.forEach((q, i) => assert.ok(Math.hypot(...q.map((v, j) => v - still[i][j])) < .002, `${k}: the grip moved`)); const q = go([c.x + c.t[0], c.y + c.t[1], .0201 + c.up - c.go]), far = Math.hypot(q[0] - c.x, q[1] - c.y); assert.ok(far < c.w, `${k}: the thumb is ${(far * 1000).toFixed(0)} mm off`); assert.ok(q[2] - .0201 - c.up < .004, `${k}: it stays ${(q[2] * 1000).toFixed(0)} mm up`); }
+});
+
+test('the player leaves the riding controls alone', () => {
+  const src = fs.readFileSync(path.join(DIR, 'player.js'), 'utf8'), keys = src.match(/const KEYS = (\{[^}]+\})/)[1], pad = src.match(/const B = (\{[^}]+\})/)[1]; for (const k of ['Space', 'Shift', 'KeyW', 'KeyA', 'KeyS', 'KeyD']) assert.ok(!keys.includes(k), k); for (const b of [0, 1, 6, 7]) assert.ok(!new RegExp(`[{ ]${b}:`).test(pad), `pad button ${b}`); assert.ok(keys.includes('Enter'));
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), first = page.slice(page.indexOf('id="keys"'), page.indexOf('id="skip"')); assert.ok(first.includes('<kbd>T</kbd> music player') && first.includes('<kbd>View / Create</kbd> music player') && first.includes('tap music for the player'), 'how to take it out is with the controls at the start');
 });
 
 test('its files are deployed', () => {
