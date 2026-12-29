@@ -21,8 +21,8 @@ const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .80, 1.05], crag: [4.3, 1.9, 
 // what gives way when you ride into it, and how much of your speed is left afterwards if you hit it square on
 const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
 const BODY = .32, STREET = [40, 54, 48], COLUMN = [47, 40, 47]; // you, and half a length of street, lying down and standing up
-export function touching(o, x, t, y, wide = BODY) { // how far into it you are and which way is out, or null
-  const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + wide, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
+export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
+  const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
   const c = Math.cos(o.ry || 0), n = Math.sin(o.ry || 0), a = dx * c + dt * n, b = dx * n - dt * c, ex = Math.abs(a) - hx * s, ez = Math.abs(b) - hz * s; let na, nb, d;
   if (ex > 0 || ez > 0) { const u = Math.max(ex, 0), v = Math.max(ez, 0); d = Math.hypot(u, v); na = u / d * Math.sign(a); nb = v / d * Math.sign(b); } else if (ex > ez) { d = ex; na = Math.sign(a) || 1; nb = 0; } else { d = ez; na = 0; nb = Math.sign(b) || 1; }
   return d < R ? { depth: R - d, nx: na * c + nb * n, nt: na * n - nb * c } : null;
@@ -56,7 +56,7 @@ export class Ride {
     if (!auto && !S.grind && !S.way && !S.roof) { const far = Math.hypot(S.x - ox, S.t - ot), n = far < 3 ? Math.ceil(far / .3) || 1 : 1; for (const o of hits) if (Math.abs(o.t - S.t) < 9) { if ((o.of || o).gone) continue; let q = null; for (let i = GIVES[o.kind.replace(/\d+$/, '')] ? 1 : n; i <= n && !q; i++) { const u = i / n; q = touching(o, ox + (S.x - ox) * u, ot + (S.t - ot) * u, oy + (S.y - oy) * u); } /* all the way along, not only where you end up: a post is thinner than the distance you cover between one look and the next */ if (q) this.meet(o, q); } S.lately -= dt; S.lofted -= dt; if (!S.dream) { this.walls(); this.streets(solids, ox, ot, oy); if (!S.dream) this.held_(dt, input.d); } }
     if (!auto && !S.dream && S.v > 16 && S.lately <= 0 && S.safe <= 0) this.near(hits, ot);
     for (const o of arches) if (o.gone) continue; else if (o.kind === 'door') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = S.x - o.x, dt_ = S.t - o.t, d = dt_ * c - dx * n, was = d - S.v * dt * (Math.cos(S.dir) * c - Math.sin(S.dir) * n); if (d >= 0 !== was >= 0 && Math.abs(dx * c + dt_ * n) < .75 * o.s && S.y - o.y < 1.6 * o.s && !auto && !S.dream) { S.dream = .001; S.door = o; S.on('door'); } } else if (o.kind === 'post') { if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 1.1 && S.y - o.y < .8 && !auto) { this.earn(150); S.on('under'); } } else if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 5.5) { if (!auto) { S.boost = Math.min(1, S.boost + .10); S.v = Math.min(TOP, S.v + 1); } S.on('arch'); }
-    S.log.see(S, S.grind ? rail(S.t) : null);
+    S.log.see(S, S.grind && !S.way ? rail(S.t) : null);
     if (!S.air) S.bail = S.over_t = S.rode = null; if (!S.dream && !S.way && (S.bail != null ? S.y < base(S.t) - 75 && S.y < S.bail - 60 : S.y < base(S.t) - 75 || Math.abs(S.x - centre(S.t)) > 260)) { S.dream = .001; S.on('fall'); }
     if (S.dream) { S.dream += dt * (S.door || S.lost ? 5 : 2.2); S.white = smooth(0, 1, S.dream); if (S.dream > 1.1) S.lost ? this.free(hits, solids) : this.exit(); } else S.white = damp(S.white, 0, 2.4, dt);
   }
@@ -71,7 +71,7 @@ export class Ride {
     S.on('smash', { o: it, kind, k, v, light });
   }
   // past something hard with nothing to spare. It keeps a chain going, but it isn't a trick, so it doesn't add to one
-  near(hits, ot) { const S = this; for (const o of hits) if (o.t > ot && o.t <= S.t && !(o.of || o).gone && HARD.test(o.kind) && touching(o, S.x, S.t, S.y, BODY + NEAR) && S.log.near(S)) { const pts = EXTRAS.close; S.score += pts * Math.max(1, S.combo); S.boost = Math.min(1, S.boost + pts / 3600); if (S.combo) S.chain = Math.max(S.chain, 2.5); S.on('near', { pts }); } }
+  near(hits, ot) { const S = this; for (const o of hits) if (o.t > ot && o.t <= S.t && !(o.of || o).gone && HARD.test(o.kind) && (touching(o, S.x - NEAR, S.t, S.y) || touching(o, S.x + NEAR, S.t, S.y)) && S.log.near(S)) { const pts = EXTRAS.close; S.score += pts * Math.max(1, S.combo); S.boost = Math.min(1, S.boost + pts / 3600); if (S.combo) S.chain = Math.max(S.chain, 2.5); S.on('near', { pts }); } }
   // thrown clear, up and back towards the run: off a roof, or out of anywhere you have got wedged
   hop(up) { const S = this, d = centre(S.t + 26) - S.x, was = S.dir; S.v = Math.max(S.v * .85, 13); S.dir = S.th = clamp(Math.atan2(d, 26), -1.05, 1.05); S.jolt = clamp(S.jolt + S.dir - was, -1.4, 1.4); S.vy = up; S.y += .05; S.air = Math.max(S.air, .001); S.grab = S.held = 0; S.keep = 0; S.loose = .4; S.lofted = 1; S.on('hop', up); }
   // n points out of the thing. A glance slides you along it, square on stops you and throws you off to the side
