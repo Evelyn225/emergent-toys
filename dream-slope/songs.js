@@ -11,11 +11,11 @@ const KEEP = 'dream-slope-player', N = SONGS.length;
 // One song at a time, fetched when it is wanted: nothing is loaded until you ride. Near the end of one the next is fetched, so that it follows on.
 // el: something that plays, made once (a phone only lets the one you touched go on by itself)
 export class Tape {
-  i = 0; shuffle = false; on = false; napping = false; lost = false; waiting = false; order = []; at = 0; ready = null; heard = () => {}; // heard(): it started, stopped or changed
+  i = 0; shuffle = false; on = false; napping = false; lost = false; waiting = false; bad = new Set(); order = []; at = 0; ready = null; heard = () => {}; // heard(): it started, stopped or changed
   constructor(el, { store = globalThis.localStorage, rnd = Math.random, base = import.meta.url } = {}) {
     this.el = el; this.store = store; this.rnd = rnd; this.base = base; try { const k = JSON.parse(store.getItem(KEEP)); if (Number.isInteger(k?.i) && SONGS[k.i]) this.i = this.had = k.i; this.shuffle = !!k?.shuffle; } catch { /* from the top, then */ } this.deal();
     el.addEventListener('ended', () => { if (this.on) this.next(); }); el.addEventListener('timeupdate', () => { if (this.on && this.length - this.time < 20) this.fetch(); });
-    el.addEventListener('error', () => { if (this.loaded === undefined) return; this.lost = true; this.loaded = undefined; this.set(false); });
+    el.addEventListener('error', () => { if (this.loaded === undefined) return; this.loaded = undefined; this.bad.add(this.i); if (!this.on) return; if (this.bad.size < N) this.next(); else { this.lost = true; this.set(false); } }); // one that won't load is passed over, and if none will it is quiet
     el.addEventListener('pause', () => { if (this.on && !this.napping && el.paused && !el.ended) this.set(false); }); el.addEventListener('play', () => { if (!this.on && !this.napping) this.set(true); }); // the keys on a keyboard or a headset can do it too
   }
   get song() { return SONGS[this.i]; }
@@ -32,14 +32,14 @@ export class Tape {
   url(i) { return new URL(SONGS[i].file, this.base).href; }
   play(i = this.i) {
     if (i !== this.i) { this.i = i; this.at = this.order.indexOf(i); this.again = undefined; this.keep(); }
-    if (this.loaded !== i) { const r = this.ready; this.ready = null; if (this.blob) URL.revokeObjectURL(this.blob); this.blob = null; this.el.src = r?.i === i && r.blob ? this.blob = URL.createObjectURL(r.blob) : this.url(i); this.loaded = i; this.lost = false; }
-    this.on = true; this.waiting = false; if (!this.napping) this.go(); this.heard();
+    if (this.loaded !== i) { const r = this.ready; this.ready = null; if (this.blob) URL.revokeObjectURL(this.blob); this.blob = null; this.el.src = r?.i === i && r.blob ? this.blob = URL.createObjectURL(r.blob) : this.url(i); this.loaded = i; }
+    if (this.lost) { this.lost = false; this.bad.clear(); } this.on = true; this.waiting = false; if (!this.napping) this.go(); this.heard();
   }
-  go() { const i = this.i; this.el.play()?.catch?.(e => { if (e?.name !== 'AbortError' && this.i === i && this.on && !this.napping) { this.waiting = e?.name === 'NotAllowedError'; this.set(false); } }); } // it wasn't allowed to, or it isn't there
+  go() { const i = this.i; this.el.play()?.catch?.(e => { if (e?.name === 'NotAllowedError' && this.i === i && this.on && !this.napping) { this.waiting = true; this.set(false); } }); } // it wasn't allowed to
   stop() { this.on = this.waiting = false; this.el.pause(); this.heard(); }
   toggle() { if (this.on) this.stop(); else this.play(); }
   skip(i) { if (this.on) this.play(i); else { this.i = i; this.keep(); this.heard(); } }
-  next() { const i = this.following; if (this.at + 1 < N) this.at++; else { this.deal(i); this.again = undefined; } this.skip(i); }
+  next() { let i; for (let k = 0; k < 2 * N; k++) { i = this.following; if (this.at + 1 < N) this.at++; else { this.deal(i); this.again = undefined; } if (!this.bad.has(i)) break; } this.skip(i); }
   back() { if (this.on && this.time > 3) { this.el.currentTime = 0; return; } if (this.at > 0) this.at--; else if (!this.shuffle) this.at = N - 1; else { if (this.on) this.el.currentTime = 0; return; } this.skip(this.order[this.at]); } // well into a song, back is the start of it
   nap(on) { if (this.napping === on) return; this.napping = on; if (!this.on) return; if (on) this.el.pause(); else this.go(); } // while the page is out of sight
   fetch() { const i = this.following; if (this.ready?.i === i || typeof fetch !== 'function') return; const r = this.ready = { i }; fetch(this.url(i)).then(q => q.ok ? q.blob() : null).then(b => { r.blob = b; }).catch(() => { /* then it is fetched when it is its turn */ }); }
