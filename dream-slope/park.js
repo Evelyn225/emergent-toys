@@ -123,7 +123,7 @@ export class Park {
   // the one in the middle of the kth opening, if there is one. Always out over the drop on the right. The ridge hides
   // whatever is lower than the run, so it floats level with it: you look down on the water on the way there, and up at the edge of it as you pass
   *tries(k) { // one place at a time, so that looking for one never holds up a frame
-    if (k < 1 || rooms(k) || flip(k) > .97 || this.find('pool', k - 1)) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null; // a cliff in the way
+    if (k < 1 || rooms(k) || flip(k) > .97 || (yield* this.ask(k - 1))) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null; // a cliff in the way
     for (const [x, y, d = 0] of SPOTS) { const t = T + d, o = { k, x, y: base(t) + y, t }; if (SHAPE.every(([a, b, c, r]) => o.y + b - r > height(x + a, t - c) + 1) && this.clear([...SHAPE, ...POLES].map(([a, b, c, r]) => [x + a, o.y + b, t - c, r]), k)) return o; yield; } return null;
   }
   pool(k) { const g = this.tries(k); let r; while (!(r = g.next()).done); return r.value; }

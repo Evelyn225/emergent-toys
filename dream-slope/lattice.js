@@ -42,7 +42,7 @@ export class Lattice {
   // itself, 1 the big shapes round the run, 2 the springs beside it, 3 limbs, each with the ones that grow from it, 4 what hangs in the middle
   fresh() { if (this.was !== seed) { this.was = seed; this.cache.clear(); this.plans.clear(); } } // another mountain
   plan(i, j, k) {
-    this.fresh(); const id = `${i},${j},${k}`; let c = this.plans.get(id); if (c) { c.used = this.tick; return c; }
+    this.fresh(); const id = `${i},${j},${k}`; let c = this.plans.get(id); if (c) return c;
     const parts = []; let list; const begin = (rank, up) => { const p = { rank, up, list: list = [], kids: [] }; up ? up.kids.push(p) : parts.push(p); return p; }; const M = new THREE.Matrix4(), E = new THREE.Euler(), O = new THREE.Vector3(), Qn = new THREE.Quaternion(), S = new THREE.Vector3(), Q = Math.PI / 2, c0 = CELL / 2, t0 = k * CELL, n0 = Math.floor(k / 4); let now = 0;
     const mine = (seed, z = -c0, a = i, b = j, d = k) => placeAt(t0 - z, h3(a, b, d, seed + 900)) === now; // is it this place's turn, for this piece?
     const town = (z, r) => BIOMES[placeAt(clamp(t0 - z, n0 * ZONE, (n0 + 1) * ZONE - 1), r * 53 % 1)].town;
@@ -120,12 +120,12 @@ export class Lattice {
     };
     const here = zoneOf(n0), next = zoneOf(n0 + 1); for (const z of becoming(t0 + CELL - 1) > 0 || becoming(t0) > 0 ? [here, next] : [here]) { now = z; begin(0); FORMS[BIOMES[z].form](); }
     const measure = p => { let n = 0, x = 0, y = 0, z = 0; for (const b of p.list) { x += b.x; y += b.y; z += b.z; n++; } p.x = x /= n || 1; p.y = y /= n || 1; p.z = z /= n || 1; p.r = 0; for (const b of p.list) p.r = Math.max(p.r, Math.hypot(b.x - x, b.y - y, b.z - z) + girth(b)); if (p.list.length) flat.push(p); for (const q of p.kids) measure(q); }, flat = []; // a ball round it, so that most questions are short
-    parts.forEach(measure); c = { parts, flat, used: this.tick }; this.plans.set(id, c); return c;
+    parts.forEach(measure); c = { parts, flat }; this.plans.set(id, c); return c;
   }
 
   // the pieces of one opening, relative to its corner, once everything has room: whatever comes later in the queue keeps out of what came before.
   // It asks the openings all round what they would like, not what they got, so it makes no difference which is asked first
-  cell(i, j, k) { this.fresh(); const c = this.cache.get(`${i},${j},${k}`); if (c) { c.used = this.tick; return c; } const g = this.settle(i, j, k); let r; while (!(r = g.next()).done); return r.value; }
+  cell(i, j, k) { this.fresh(); const c = this.cache.get(`${i},${j},${k}`); if (c) return c; const g = this.settle(i, j, k); let r; while (!(r = g.next()).done); return r.value; }
   *settle(i, j, k) { // a part at a time, so that it can be spread over a few frames
     const X = i * CELL, Y = j * CELL, Z = -k * CELL, fixed = standing(k), solid = b => fixed.some(q => q.box(b, X, Y, Z)), got = [], round = [];
     for (let w = -1; w < 2; w++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) if (u || v || w) round.push([this.plan(i + u, j + v, k + w).flat, u * CELL, v * CELL, -w * CELL, (w || u || v) < 0]);
@@ -139,7 +139,7 @@ export class Lattice {
       else if (p.rank === 3) { if (p.list.length) fit(p); }
       else if (p.list.length) for (const m of TRIES) { const q = moved(p, m); if (q && fit(q)) break; yield; } yield; // what hangs in the middle moves over a little, or is a smaller one, before it gives up its place
     }
-    const c = { list: got.flatMap(p => p.list), used: this.tick }; this.cache.set(`${i},${j},${k}`, c); return c;
+    const c = { list: got.flatMap(p => p.list) }; this.cache.set(`${i},${j},${k}`, c); return c;
   }
 
   // the lengths of street within reach of someone at x, y, t, for running into
@@ -152,13 +152,13 @@ export class Lattice {
   // the openings that are about to be needed, one a frame, nearest first, so that none has to be made while a frame is being drawn
   ahead(eye, off, reach) {
     const R = Math.ceil(reach / CELL), ci = Math.floor((eye.x + off.x) / CELL), cj = Math.floor((eye.y + off.y) / CELL), ck = Math.floor(-(eye.z + off.z) / CELL), W = Math.min(R, 3), id = `${ci},${cj},${ck},${R}`;
-    if (this.from !== id) { this.from = id; this.todo = []; for (let k = ck - 1; k <= ck + R + 4; k++) for (let i = ci - W; i <= ci + W; i++) for (let j = cj - W - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) this.todo.push([i, j, k]); this.todo.reverse(); }
+    if (this.from !== id) { this.from = id; this.todo = []; for (const m of [this.cache, this.plans]) for (const key of m.keys()) if (Math.abs(+key.slice(key.lastIndexOf(',') + 1) - ck) > R + 7) m.delete(key); /* what is long gone by */ for (let k = ck - 1; k <= ck + R + 5; k++) for (let i = ci - W; i <= ci + W; i++) for (let j = cj - W - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) this.todo.push([i, j, k]); this.todo.reverse(); }
     let c; while ((c = this.todo.at(-1))) { if (!this.cache.has(c.join())) { const [i, j, k] = c; for (let w = -1; w < 2; w++) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) if (!this.plans.has(`${i + u},${j + v},${k + w}`)) { this.plan(i + u, j + v, k + w); return; } if (this.going?.c !== c) this.going = { c, g: this.settle(i, j, k) }; const end = performance.now() + 1; while (!this.going.g.next().done) if (performance.now() > end) return; this.todo.pop(); return; } this.todo.pop(); }
   }
 
   // off is what has been subtracted from world space; frustum null means everything within reach
   fill(T, eye, off, frustum, reach, lods, scale = 1) {
-    this.tick = (this.tick || 0) + 1; for (const k in T.sets) T.sets[k].n = 0;
+    for (const k in T.sets) T.sets[k].n = 0;
     const wx = eye.x + off.x, wy = eye.y + off.y, wz = eye.z + off.z, ci = Math.floor(wx / CELL), cj = Math.floor(wy / CELL), ck = Math.floor(-wz / CELL), R = Math.ceil(reach / CELL), e = new Float32Array(16), soft = T === this.scene && !!this.fading, LIM = [lods[0], lods[1], lods[2], lods[2] * 2.4, lods[2] * 4.6];
     for (let k = ck - R; k <= ck + R; k++) for (let i = ci - Math.min(R, 3); i <= ci + Math.min(R, 3); i++) for (let j = cj - Math.min(R, 3); j <= cj + Math.min(R, 2); j++) {
       const ox = i * CELL - off.x, oy = j * CELL - off.y, oz = -k * CELL - off.z;
@@ -179,6 +179,5 @@ export class Lattice {
       }
     }
     for (const k in T.sets) { const s = T.sets[k]; s.m.count = s.n; s.m.visible = s.n > 0; if (s.n) { s.m.instanceMatrix.clearUpdateRanges(); s.m.instanceMatrix.addUpdateRange(0, s.n * 16); s.m.instanceMatrix.needsUpdate = true; } }
-    for (const m of [this.cache, this.plans]) if (m.size > 1200) for (const [k, c] of m) if (this.tick - c.used > 400) m.delete(k);
   }
 }
