@@ -56,9 +56,10 @@ export class Crescents {
     this.park = park; const g = crescent(); g.computeBoundingSphere(); this.known = new Map(); this.meshes = [0, 1].map(() => { const m = new THREE.InstancedMesh(g, material, 1); m.visible = false; m.frustumCulled = false; group.add(m); return m; }); this.M = new THREE.Matrix4(); this.S = new THREE.Vector3();
   }
   *tries(k) { // one place at a time, so that looking for one never holds up a frame
-    if (k < 1 || rooms(k) || flip(k) > .92 || this.find(k - 1) || (yield* this.park.ask(k))) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; /* you can see over an alley, but not over a cathedral */ let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null;
+    if (k < 1 || rooms(k) || flip(k) > .92 || (yield* this.ask(k - 1)) || (yield* this.park.ask(k))) return null; const T = (k + .5) * CELL, n = nave(T); if (n && T > n.from - (n.alley ? 60 : 420) && T < n.to + (n.alley ? 150 : 330)) return null; /* you can see over an alley, but not over a cathedral */ let hid = 0; for (let t = T - 560; t < T - 100; t += 40) if (side(t) > .22) hid++; if (hid > 4) return null;
     for (const s_ of [1, .8]) for (const [x, y] of [[576, 24], [580, 60], [572, -8], [562, -40]]) for (const turn of [-.75, -1.15, -.35]) { const c = Math.cos(turn), s = Math.sin(turn), o = { k, x, y: base(T) + y, t: T, turn, s: s_ }, P = SHAPE.map(([a, h, d, r]) => [x + (a * c + d * s) * s_, o.y + h * s_, T - (d * c - a * s) * s_, r * s_]); if (P.every(([X, Y, t, r]) => Y - r > height(X, t) + 1 || Y < base(t) - 60 && Math.abs(X - 290) > 170) && this.park.clear(P, k)) return o; yield; } return null;
   }
+  *ask(k) { if (!this.known.has(k)) this.known.set(k, yield* this.tries(k)); return this.known.get(k); }
   find(k) { if (!this.known.has(k)) { const g = this.tries(k); let r; while (!(r = g.next()).done); this.known.set(k, r.value); } return this.known.get(k); }
   near(t) { for (const o of this.known.values()) if (o && Math.abs(o.t - t) < 520) return true; return false; }
   first(from = 1) { for (let k = from; k < from + 90; k++) { const o = this.find(k); if (o) return o; } return null; }
