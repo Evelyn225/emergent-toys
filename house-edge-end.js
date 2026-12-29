@@ -19,7 +19,7 @@ function endCards(put) {
 }
 const bestPair = () => Object.entries(g.pulled).sort((a, b) => b[1] - a[1])[0];
 function endOver() {
-    if (!g.wave || mode === 'lobby' && !g.kills) return; const a = clamp((now - endAt - 0.8) / 0.4, 0, 1), low = HH < 480; if (!a) return; const { under } = endRoom(), pair = bestPair(); let y = under; o2.textAlign = 'center';
+    if (!g.wave || mode === 'lobby') return; const a = clamp((now - endAt - 0.8) / 0.4, 0, 1), low = HH < 480; if (!a) return; const { under } = endRoom(), pair = bestPair(); let y = under; o2.textAlign = 'center';
     const put = (text, x, y, z, tone) => { o2.font = z + 'px House, Georgia'; o2.fillStyle = tone; o2.fillText(text, x, y); }, box = Math.min(W - 16, 480), tall = endRoom().bot - under; o2.globalAlpha = a; plank(o2, W / 2 - box / 2, under - 6, box, tall, 'dark', 2);
     if (low) { put(g.kills + ' dice down   ' + g.top + ' in a row', W / 2, y + 15, Math.min(18, W / 32), '#ffce54'); y += 24; }
     else {

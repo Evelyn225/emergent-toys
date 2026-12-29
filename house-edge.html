@@ -7,7 +7,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
-    <meta name="theme-color" content="#1c1026">
+    <meta name="theme-color" content="#17100e">
     <title>House Edge</title>
     <meta name="description" content="Throw cards at a horde of angry dice. Open packs, build a deck, buy charms and try to beat the house.">
     <meta property="og:type" content="website">
@@ -27,49 +27,54 @@
         @font-face { font-family: HouseBig; src: url(Jersey10.woff2) format('woff2'); }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
-        html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1026; color: #fff3d6; overscroll-behavior: none; }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #17100e; color: #fff3d6; overscroll-behavior: none; }
         body { font: 20px/1.1 House, Georgia, serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
         #stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
         #stage { cursor: grab; } #stage:active { cursor: grabbing; }
         #over-canvas { pointer-events: none; }
 
         /* the bar along the top */
-        header { position: fixed; inset: 0 0 auto; height: calc(env(safe-area-inset-top) + 48px); padding: env(safe-area-inset-top) 0 0 12px; display: flex; gap: 14px; align-items: center; white-space: nowrap; pointer-events: none; font-size: 24px; background: linear-gradient(#5a3f6a 0 2px, #3a2748 2px calc(100% - 6px), #281a34 calc(100% - 6px) calc(100% - 2px), #1d1220 calc(100% - 2px)); }
+        header { position: fixed; inset: 0 0 auto; height: calc(env(safe-area-inset-top) + 48px); padding: env(safe-area-inset-top) 0 0 12px; display: flex; gap: 14px; align-items: center; white-space: nowrap; pointer-events: none; font-size: 24px; background: linear-gradient(#6b4c36 0 2px, #3d2a1e 2px calc(100% - 6px), #2a1c13 calc(100% - 6px) calc(100% - 2px), #1d1216 calc(100% - 2px)); }
         header:not(.playing) { background: none; }
         header > span:empty, header b:empty { display: none; }
         header b { font-weight: 400; color: #ffce54; }
         #hearts { display: flex; gap: 2px; } #hearts i { width: 18px; height: 18px; background: var(--i-heart) center / 100% 100%; image-rendering: pixelated; } #hearts i.gone { background-image: var(--i-gone); }
-        #credit { color: #d9c9e0; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
+        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
         #mute { margin: 0 4px 0 auto; width: 44px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-both) center / 18px 18px no-repeat; image-rendering: pixelated; } #credit:not([hidden]) + #mute { margin-left: 0; }
         header > * { flex-shrink: 0; } #credit { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } @media (max-width: 400px) { header { gap: 8px; padding-left: 8px; } #credit { font-size: 14px; } }
         #stop { margin: 0 4px 0 auto; width: 48px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-stop) center / 22px 22px no-repeat; image-rendering: pixelated; }
-        #pause { width: min(100% - 32px, 340px); color: #1d1220; background: none; text-align: center; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 8px 12px 10px; } #pause::backdrop { background: #1c1026b8; }
+        #pause { width: min(100% - 32px, 340px); color: #1d1216; background: none; text-align: center; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 8px 12px 10px; } #pause::backdrop { background: #17100eb8; }
         #pause h2 { margin: 0; font: 400 44px/1 HouseBig, Georgia, serif; color: #a81c38; } #pause p { margin: 0 0 10px; color: #75553f; } #pause p:last-child { margin: 8px 0 0; font-size: 17px; } #pause button { width: 100%; min-height: 50px; font-size: 22px; } #pause button + button { margin-top: 6px; } #pause #resume { min-height: 60px; font: 400 32px/1 HouseBig, Georgia, serif; }
         @media (max-height: 480px) { #pause { width: min(100% - 32px, 480px); display: none; } #pause[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #pause h2, #pause p, #pause #resume { grid-column: 1 / -1; margin: 0; } #pause button + button { margin-top: 0; } }
         #mute.plain { background-image: var(--i-plain); } #mute.none { background-image: var(--i-none); }
         /* how far through the run you are, a square for each wave */
-        #road { position: fixed; top: calc(env(safe-area-inset-top) + 48px); left: 0; right: 0; height: 8px; display: flex; gap: 2px; padding: 0 2px 2px; background: #1d1220; pointer-events: none; } #road i { flex: 1; background: #4a3358; } #road i.boss { background: #7a2440; } #road i.done { background: #ffce54; } #road i.done.boss { background: #ee3e4e; } #road i.now { background: #fff3d6; }
+        #road { position: fixed; top: calc(env(safe-area-inset-top) + 48px); left: 0; right: 0; height: 8px; display: flex; gap: 2px; padding: 0 2px 2px; background: #1d1216; pointer-events: none; } #road i { flex: 1; background: #5a4232; } #road i.boss { background: #8a2f26; } #road i.done { background: #ffce54; } #road i.done.boss { background: #ee3e4e; } #road i.now { background: #fff3d6; }
 
         /* a plank for a button: it goes down when pressed */
         button { font: inherit; color: #fff3d6; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--dark) 24 32 40 32 fill / 6px 8px 10px; background: none; min-height: 46px; min-width: 46px; padding: 0 8px; cursor: pointer; touch-action: manipulation; }
         button:hover { filter: brightness(1.12); } button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
         button:active { transform: translateY(3px); filter: brightness(0.94); }
-        button.main { border-image-source: var(--gold); color: #1d1220; }
+        button.main { border-image-source: var(--gold); color: #1d1216; }
         button.price { border-image-source: var(--dark); color: #ffce54; }
-        button:disabled { border-image-source: var(--off); color: #8d7a98; cursor: default; filter: none; transform: none; }
+        button:disabled { border-image-source: var(--off); color: #a09a8c; cursor: default; filter: none; transform: none; }
         .chip, .ticket { display: inline-block; width: 0.9em; height: 0.9em; margin: 0 0 0 0.2em; vertical-align: -0.12em; background: var(--i-chip) center / 100% 100%; image-rendering: pixelated; } .ticket { width: 1.2em; height: 1em; background-image: var(--i-ticket); }
         .keep { white-space: nowrap; }
         button:disabled .chip { background-image: var(--i-dull); }
 
         /* the sign: a printed card with what this screen is, or what you tapped */
-        #say { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(100% - 16px, 560px); top: calc(env(safe-area-inset-top) + 62px); text-align: center; pointer-events: none; text-wrap: balance; color: #1d1220; font-size: 18px; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 1px 10px 2px; }
+        #say { position: fixed; z-index: 1; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(100% - 16px, 560px); top: calc(env(safe-area-inset-top) + 66px); text-align: center; pointer-events: none; text-wrap: balance; color: #1d1216; font-size: 18px; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 1px 10px 2px; }
         #say:empty { display: none; }
+        /* a strip of tape holds it up, unless somebody is saying it */
+        #say::before { content: ''; position: absolute; left: calc(50% - 32px); top: -15px; width: 64px; height: 17px; rotate: -2deg; background: linear-gradient(#f6eac2 2px, #e6d5a2 2px); clip-path: polygon(0 0, 3% 25%, 0 50%, 3% 75%, 0 100%, 100% 100%, 97% 75%, 100% 50%, 97% 25%, 100% 0); }
+        .open #say::before { display: none; }
+        .shopping #say { left: 112px; right: 8px; margin: 0; max-width: none; text-align: left; } .shopping #say::before { left: -20px; top: 38%; width: 16px; height: 18px; rotate: none; background: #f8e8c6; clip-path: polygon(100% 0, 0 60%, 100% 100%); }
+        @media (min-width: 700px) and (min-height: 481px) { .shopping #say { left: calc(50% - 215px); right: auto; max-width: 560px; } }
         #say strong { display: block; font: 400 32px/1 HouseBig, Georgia, serif; color: #a81c38; }
         #say em { font-style: normal; color: #a81c38; }
         #say .pairs { margin: 2px 0 0; font-size: 16px; color: #75553f; }
         /* out on the table there is no card, only words */
-        .open #say { border-image: none; border-color: transparent; color: #fff3d6; font-size: 20px; top: calc(env(safe-area-inset-top) + 58px); text-shadow: 2px 0 #1d1220, -2px 0 #1d1220, 0 2px #1d1220, 0 -2px #1d1220, 2px 2px #1d1220, -2px 2px #1d1220, 2px -2px #1d1220, -2px -2px #1d1220, 0 4px #1d1220; }
-        .open #say strong { font-size: 40px; color: #ffce54; } .open #say em { color: #ffce54; } .open #say .pairs { color: #e6d6ec; }
+        .open #say { border-image: none; border-color: transparent; color: #fff3d6; font-size: 20px; top: calc(env(safe-area-inset-top) + 58px); text-shadow: 2px 0 #1d1216, -2px 0 #1d1216, 0 2px #1d1216, 0 -2px #1d1216, 2px 2px #1d1216, -2px 2px #1d1216, 2px -2px #1d1216, -2px -2px #1d1216, 0 4px #1d1216; }
+        .open #say strong { font-size: 40px; color: #ffce54; } .open #say em { color: #ffce54; } .open #say .pairs { color: #ecdfc4; }
 
         /* the buttons */
         #do { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; padding: 0 max(8px, 50% - 270px); pointer-events: none; }
@@ -78,17 +83,18 @@
         #do .stakes { order: -1; flex: 1 0 100%; text-align: left; border-image-source: var(--red); padding: 1px 8px 2px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; } #do .stakes.on { border-image-source: var(--green); }
         #do .stakes strong { font-weight: 400; font-size: 22px; color: #ffe08a; } #do .stakes span { grid-column: 1; font-size: 17px; } #do .stakes::after { content: ''; grid-area: 1 / 2 / 3; width: 18px; height: 18px; background: var(--i-up) center / 100% 100%; image-rendering: pixelated; rotate: 90deg; }
         #do .next { order: -1; flex: 1 0 100%; margin: 0; padding: 7px 14px; text-align: center; font-size: 18px; color: #ffe08a; border: 6px solid; border-image: var(--night-in) 24 fill / 6px; padding: 3px 10px !important; display: grid; place-content: center; text-wrap: balance; }
-        #do button[aria-pressed=true] { border-image-source: var(--paper-in); color: #1d1220; }
+        #do button[aria-pressed=true] { border-image-source: var(--paper-in); color: #1d1216; }
 
         #pockets button { position: fixed; border: 0; padding: 0; min-width: 0; min-height: 0; transform: none; filter: none; }
-        #pockets .spot { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; text-align: left; padding: 0 12px; color: #fff3d6; } #pockets .spot:disabled { color: #a99bb0; } .spot i { font-style: normal; font-size: 16px; } .spot .l0 { color: #ffe08a; } .spot .l1 { color: #ffb066; } .spot .l2 { color: #ff9d8a; } .spot b { font-weight: 400; font-size: 21px; line-height: 1; text-wrap: balance; } .spot span { font-size: 18px; color: #ffce54; } #pockets .spot.roomy { gap: 8px; } .spot.roomy i { font-size: 20px; } .spot.roomy b { font-size: 28px; } .spot.roomy span { font-size: 21px; } #pockets .spot.tall { justify-content: flex-start; align-items: center; text-align: center; }
+        #pockets .spot { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; text-align: left; padding: 0 12px; color: #fff3d6; } #pockets .spot:disabled { color: #b0a894; } .spot i { font-style: normal; font-size: 16px; } .spot .l0 { color: #ffe08a; } .spot .l1 { color: #ffb066; } .spot .l2 { color: #ff9d8a; } .spot b { font-weight: 400; font-size: 21px; line-height: 1; text-wrap: balance; } .spot span { font-size: 18px; color: #ffce54; } #pockets .spot.roomy { gap: 8px; } .spot.roomy i { font-size: 20px; } .spot.roomy b { font-size: 28px; } .spot.roomy span { font-size: 21px; } #pockets .spot.tall { justify-content: flex-start; align-items: center; text-align: center; }
         @media (min-width: 900px) and (min-height: 640px) { #do { padding: 0 calc(50% - 350px); } #do button { font-size: 22px; min-height: 50px; } #say { font-size: 21px; max-width: 700px; padding: 3px 16px 5px; } #say strong { font-size: 40px; } #say .pairs { font-size: 18px; } #do .next { font-size: 20px; } #do .stakes strong { font-size: 25px; } #do .stakes span { font-size: 20px; } }
         @media (max-width: 359px) { header { gap: 9px; padding-left: 8px; font-size: 21px; } #hearts i { width: 15px; height: 15px; } #say { font-size: 16px; } #say .pairs { font-size: 15px; } #do button:not(.big) { font-size: 18px; padding: 0 2px; } #pockets .spot { gap: 1px; } .spot i { font-size: 14px; } .spot b { font-size: 18px; } .spot span { font-size: 16px; } }
         /* a phone on its side: everything along the top is one row */
         @media (max-height: 480px) {
-            header { right: auto; width: max-content; min-width: 256px; padding-right: 12px !important; height: 40px; padding: 0 0 0 10px; gap: 10px; font-size: 20px; } #hearts i { width: 14px; height: 14px; } #mute, #stop { position: fixed; top: 0; right: 4px; } #credit { margin: 0; }
+            header { right: auto; width: max-content; min-width: 256px; padding-right: 12px !important; height: 40px; padding: 0 0 0 10px; gap: 10px; font-size: 20px; } #hearts i { width: 14px; height: 14px; } #mute, #stop { position: fixed; top: 0; right: 4px; } #credit { position: fixed; right: 8px; bottom: 0; margin: 0; }
             #road { top: 40px; right: auto; width: 256px; height: 7px; }
             #say { top: 4px; left: 262px; right: 52px; max-width: calc(100% - 316px); font-size: 16px; padding: 0 6px; } #say strong { display: inline; font-size: 23px; margin-right: 6px; } .open #say { top: 4px; } .open #say strong { font-size: 27px; } .open #say { font-size: 17px; } #say .pairs { font-size: 14px; margin: 0; }
+            #say::before { display: none; } .shopping #say { left: 340px; right: 52px; }
             .spot.tall b { font-size: 20px; } .spot.tall span { font-size: 16px; white-space: nowrap; }
             #do { bottom: 6px; padding: 0 10px; flex-wrap: nowrap; align-items: stretch; } #do:has(.next) { flex-wrap: wrap; } #do button { font-size: 18px; padding: 0 4px; flex: 0 1 auto; } #do:has(button:nth-child(7)) button { font-size: 16px; padding: 0 2px; } #do button.big { flex: 0 0 auto; min-width: 150px; min-height: 48px; font-size: 25px; white-space: nowrap; } #do .stakes { flex: 1 1 200px; } #do .stakes strong { font-size: 19px; } #do .stakes span { font-size: 15px; } #do .next { font-size: 16px; padding: 4px 12px; flex: 0 1 auto; }
         }
@@ -115,6 +121,7 @@
     <script src="house-edge-fx.js"></script>
     <script src="house-edge-fx2.js"></script>
     <script src="house-edge-music.js"></script>
+    <script src="house-edge-prints.js"></script>
     <script src="house-edge-art.js"></script>
     <script src="house-edge-charms.js"></script>
     <script src="house-edge-art2.js"></script>
@@ -129,6 +136,7 @@
     <script src="house-edge-end.js"></script>
     <script src="house-edge-sheet.js"></script>
     <script src="house-edge-room.js"></script>
+    <script src="house-edge-den.js"></script>
     <script src="house-edge-pause.js"></script>
     <script>
         'use strict';
@@ -142,7 +150,7 @@
         const chipIcon = (what = 'chip') => { const i = document.createElement('i'); i.className = what; i.setAttribute('role', 'img'); i.setAttribute('aria-label', what + 's'); return i; };
         const put1 = (el, key, ...parts) => { if (el.dataset.n !== key) { el.dataset.n = key; el.replaceChildren(...parts); } };
         function hud() {
-            const meta = META.includes(mode), run = g.wave > 0 && !meta, some = !run && taught(), money = String(run ? g.chips : some ? book.tickets - owed : ''); document.body.classList.toggle('open', OPEN.includes(mode)); $('hearts').parentNode.classList.toggle('playing', run || some);
+            const meta = META.includes(mode), run = g.wave > 0 && !meta, some = !run && taught(), money = String(run ? g.chips : some ? book.tickets - owed : ''); document.body.classList.toggle('open', OPEN.includes(mode)); document.body.classList.toggle('shopping', mode === 'shop' && !g.picking()); $('hearts').parentNode.classList.toggle('playing', run || some);
             const list = run || g.wave === 0 && mode === 'fight'; put1($('hearts'), list ? g.hearts + '/' + g.most : '', ...(list ? Array.from({ length: g.most }, (_, i) => { const h = document.createElement('i'); if (i >= g.hearts) h.className = 'gone'; return h; }) : [])); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts');
             const w = run ? 'Wave ' + g.wave : some ? 'Level ' + myLevel() : ''; if ($('wave').textContent !== w) $('wave').textContent = w; put1($('chips'), money && (run ? 'c' : 't') + money, money, ...(money ? [chipIcon(run ? 'chip' : 'ticket')] : []));
             const road = run && g.wave <= H.WIN, at = road ? g.wave + '/' + g.fighting : ''; if ($('road').hidden === road) $('road').hidden = !road; put1($('road'), at, ...(road ? Array.from({ length: H.WIN }, (_, i) => { const n = document.createElement('i'), on = g.fighting && i + 1 === g.wave; n.className = (H.bossOf(i + 1, g.tour) ? 'boss ' : '') + (on ? 'now' : i < g.wave ? 'done' : ''); return n; }) : []));
@@ -152,7 +160,6 @@
         let book = H.book(store(() => localStorage.getItem(SAVE))), zoom = null, leave = null;
         // Read again before every change, so two tabs do not wipe each other's cards.
         function keep(change) { const saved = store(() => localStorage.getItem(SAVE)); if (saved) book = H.book(saved); const r = change(book); store(() => localStorage.setItem(SAVE, JSON.stringify(book))); return r; }
-        const binderButton = back => ['Binder ' + H.found(book) + '/' + H.POCKETS(), () => openBinder(back)];
         const has = (k, f) => book.got[H.KEY(k, f)], best = k => { for (let f = 4; f >= 0; f--) if (has(k, f)) return f; return -1; };
         // On a phone held upright they would be too small all at once, so the binder has pages.
         let leaf = 0, leafAt = 0; const perLeaf = () => W > HH * 1.05 ? H.KINDS.length : 16, onLeaf = i => Math.floor(i / perLeaf()) === leaf;
@@ -169,8 +176,8 @@
         }
         function binderOver() {
             if (zoom) return;
-            H.KINDS.forEach((_, i) => { const [x, y, h] = pocket(i), none = best(i) < 0; o2.globalAlpha = 1; if (none) { const lock = lockOn('kinds', i), z = Math.round(h * (lock ? 0.16 : 0.34)); plank(o2, x - h * 0.36, y - h / 2, h * 0.72, h, ['#3a1c22', '#24100f', '#54292c'], 1); o2.fillStyle = lock ? '#a5777a' : '#7a4c50'; o2.textAlign = 'center'; o2.font = z + 'px HouseBig, Georgia'; if (lock) lock.tag.split(' ').forEach((t, k, a) => o2.fillText(t, x, y + (a.length > 1 ? k * (z + 1) - 1 : z * 0.35))); else o2.fillText('?', x, y + z * 0.32); }
-                const p = h > 130 ? 6 : 4; for (let f = 0; f < 5; f++) { o2.fillStyle = has(i, f) ? ['#fbf1dc', '#c5d3ff', '#8fe9ff', '#ffce54', '#ff7fe0'][f] : '#5a3034'; o2.fillRect(Math.round(x + (f - 2) * h * 0.125 - p / 2), Math.round(y + h * 0.5 + 5), p, p); } });
+            H.KINDS.forEach((_, i) => { const [x, y, h] = pocket(i), none = best(i) < 0; o2.globalAlpha = 1; if (none) { const lock = lockOn('kinds', i), z = Math.round(h * (lock ? 0.16 : 0.34)); plank(o2, x - h * 0.36, y - h / 2, h * 0.72, h, ['#33424a', '#1c272c', '#4c626c'], 1); o2.fillStyle = lock ? '#b0c4cc' : '#6f8892'; o2.textAlign = 'center'; o2.font = z + 'px HouseBig, Georgia'; if (lock) lock.tag.split(' ').forEach((t, k, a) => o2.fillText(t, x, y + (a.length > 1 ? k * (z + 1) - 1 : z * 0.35))); else o2.fillText('?', x, y + z * 0.32); }
+                const p = h > 130 ? 6 : 4; for (let f = 0; f < 5; f++) { o2.fillStyle = has(i, f) ? ['#fbf1dc', '#c5d3ff', '#8fe9ff', '#ffce54', '#ff7fe0'][f] : '#48585f'; o2.fillRect(Math.round(x + (f - 2) * h * 0.125 - p / 2), Math.round(y + h * 0.5 + 5), p, p); } });
         }
 
         let pack = null, shown = [], hand = [], held = null, hover = [0, 0];
@@ -184,11 +191,10 @@
             meetLatest();
             const saved = store(() => localStorage.getItem(RUN)); newRun(saved ? H.peek(saved, book.table) : {});
             if (saved && g.load(saved)) { size(); charmGlow = {}; hand = []; camp = false; lobby('Welcome back'); return; }
-            begin();
+            taught() ? basement() : begin();
         }
         // Whatever comes next before the first wave: another pack, a gift, or the fight.
-        const homeButtons = back => [...latestButton(), ...(H.found(book) && !latestButton().length ? [binderButton(() => showPack(back[0], back[1]))] : []), ...deckButton(), ...(taught() ? [daresButton(() => begin(g))] : []), ...(taught() ? [roomButton(() => begin(g)), treeButton(() => begin(g))] : []), ...(myLevel() >= H.DAILY_LEVEL || g.daily ? [g.daily ? ['Normal run', () => begin()] : ["Today's run", () => begin({ daily: today() })]] : []),
-            ...(book.table > 1 && !g.daily ? [['Table ' + g.table, () => { tableAt = g.table % book.table + 1; begin(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }]] : [])];
+        const homeButtons = () => taught() ? [['Main menu', basement]] : [];
         const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack(), deckOf(g.start).pack) : g.gift ? openGift() : fight();
         function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; pour = []; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; lookNow(); showPack(g.openPack(), deckOf(g.start).pack); }
         const describe = (c, fresh) => { say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c)); pairLine(c); };
@@ -210,7 +216,7 @@
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); lookNow(); buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), roomButton(() => end(record))); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); lookNow(); buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -260,7 +266,7 @@
         function ui(dt) {            // everything held up to the glass, in pixels from the middle
             const list = [], put = (x, y, z, more) => list.push({ p: [x - W / 2, HH / 2 - y, z], ...more }), k = 1 - Math.exp(-dt * 16);
             movePack(dt); if (mode === 'reveal') pileCards(put, dt);
-            if (mode === 'shop') shopCards(put, dt, k); if (mode === 'deck') deckCards(put, dt); if (mode === 'board') boardCards(put, dt); if (mode === 'over' || mode === 'lobby') endCards(put);
+            if (mode === 'shop') shopCards(put, dt, k); if (mode === 'deck') deckCards(put, dt); if (mode === 'board') boardCards(put, dt); if (mode === 'over') endCards(put); if (mode === 'lobby') denCards(put);
             if (mode === 'binder' && zoom) {
                 const z = zoom, h = Math.min(HH * (HH < 480 ? 0.56 : 0.46), W * 1.02, 440);
                 if (z.id == null) { const rest = Math.round(z.a / (Math.PI * 2)) * Math.PI * 2 + (calm.matches ? 0 : Math.sin(now * 1.1) * 0.22); z.va += ((rest - z.a) * 26 - z.va * 4.2) * dt; z.a += z.va * dt; z.vb += ((calm.matches ? 0 : Math.sin(now * 0.8) * 0.1) - z.b) * 40 * dt - z.vb * 7 * dt; z.b += z.vb * dt; } else z.va *= Math.exp(-dt * 9);
@@ -285,7 +291,7 @@
         // ---------- the loop
         function size() {
             W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
-            if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
         let last = 0, spare = 0;
@@ -294,11 +300,11 @@
             tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
             if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
-            watchDares(real); look(); const cards = ui(real); if (mode !== 'room') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = mode === 'pack' && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
+            watchDares(real); look(); const cards = ui(real); if (mode !== 'room') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig')]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); start(); build(); requestAnimationFrame(frame); });
+        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>

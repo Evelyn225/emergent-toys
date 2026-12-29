@@ -26,11 +26,11 @@ function ground(x, y) { const d = ray(x, y); if (d[1] > -0.12) d[1] = -0.12; con
 const ROT = 'vec3 rot(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n';
 const LIGHT = 'vec3 lit(vec3 c, vec3 n, vec3 v, float gloss){ vec3 l = normalize(vec3(-0.35, 1.0, 0.55)); float d = max(dot(n, l), 0.0); float s = pow(max(dot(n, normalize(l + v)), 0.0), 60.0); return c * (0.36 + 0.72 * d) + vec3(1.0, 0.93, 0.8) * s * gloss; }\nfloat far(float z){ return smoothstep(-34.0, -13.0, z); }\n';
 const SRC = {
-    solid: [ROT + `in vec3 at; in vec3 nor; in vec4 ps; in vec4 q; in vec4 col; in vec4 ex; uniform mat4 m; out vec3 L, N, P; out vec4 C, X;
-        void main(){ L = at; N = rot(q, nor); P = ps.xyz + rot(q, at * ps.w); C = col; X = ex; gl_Position = m * vec4(P, 1.0); }`,
-    LIGHT + `in vec3 L, N, P; in vec4 C, X; uniform vec3 eye; out vec4 o;
+    solid: [ROT + `in vec3 at; in vec3 nor; in vec4 ps; in vec4 q; in vec4 col; in vec4 ex; uniform mat4 m; uniform float hull; out vec3 L, N, P; out vec4 C, X;
+        void main(){ L = at; N = rot(q, nor); P = ps.xyz + rot(q, at * ps.w); C = col; X = ex; gl_Position = m * vec4(P, 1.0); if (hull > 0.0) gl_Position = m * vec4(P + N * hull * gl_Position.w, 1.0); }`,
+    LIGHT + `in vec3 L, N, P; in vec4 C, X; uniform vec3 eye; uniform float hull; out vec4 o;
         float dot2(vec2 p, vec2 c, float r){ float d = length(p - c), w = fwidth(d) + 0.001; return 1.0 - smoothstep(r - w, r + w, d); }
-        void main(){ vec3 a = abs(L), c = C.rgb, ink = X.w > 0.5 ? vec3(1.0, 0.78, 0.25) : vec3(0.09, 0.05, 0.07); float k = 0.0;
+        void main(){ if (hull > 0.0) { o = vec4(mix(vec3(0.09, 0.063, 0.055), vec3(0.075, 0.04, 0.05), far(P.z)), 1.0); return; } vec3 a = abs(L), c = C.rgb, ink = X.w > 0.5 ? vec3(1.0, 0.78, 0.25) : vec3(0.09, 0.05, 0.07); float k = 0.0;
             if (C.a < 0.5) { vec2 p; float n;
                 if (a.y > a.x && a.y > a.z) { p = L.xz; n = L.y > 0.0 ? 1.0 : 6.0; } else if (a.z > a.x) { p = L.xy; n = L.z > 0.0 ? 2.0 : 5.0; } else { p = L.zy; n = L.x > 0.0 ? 3.0 : 4.0; }
                 if (n == 2.0 && X.z > 0.5) {      // awake: the two is a pair of eyes
@@ -46,16 +46,13 @@ const SRC = {
             c = mix(c, ink, clamp(k, 0.0, 1.0)); vec3 v = normalize(eye - P), n = normalize(N); if (C.a > 0.1 && C.a < 0.5) c *= 0.72 + 0.55 * pow(0.5 + 0.5 * sin(n.y * 5.0 + n.x * 4.0 + P.x * 1.5 + P.z), 2.0); vec3 r = lit(c, n, v, C.a > 0.1 && C.a < 0.5 ? 1.0 : 0.55);
             float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
             r = mix(r, vec3(0.45, 0.85, 1.0) * (0.55 + 0.5 * rim) + r * 0.35 + rim * 0.5, max(X.y, 0.0) * 0.8); r = mix(r, r * vec3(0.55, 0.95, 0.25) + vec3(0.04, 0.16, 0.0), max(-X.y, 0.0)); r += rim * vec3(0.2, 0.32, 0.3);
-            r = mix(r, vec3(1.0), X.x * 0.85); r = mix(vec3(0.11, 0.063, 0.15), r, far(P.z)); o = vec4(r, 1.0); }`],
+            r = mix(r, vec3(1.0), X.x * 0.85); r = mix(vec3(0.09, 0.063, 0.055), r, far(P.z)); o = vec4(r, 1.0); }`],
     card: [ROT + `in vec2 at; uniform mat4 m; uniform vec3 pos, eye; uniform vec4 q, crop; uniform vec2 size; out vec2 uv; out vec3 V, N, P;
         void main(){ vec2 t = mix(crop.xy, crop.zw, at); uv = t; vec3 l = vec3((t.x - 0.5) * size.x, (0.5 - t.y) * size.y, 0.0); P = pos + rot(q, l); N = rot(q, vec3(0, 0, 1)); V = rot(vec4(-q.xyz, q.w), normalize(eye - P)); gl_Position = m * vec4(P, 1.0); }`,
     LIGHT + `const vec2 SHEET = vec2(${COLS}.0, ${ROWS}.0); const float SIGNS = ${SIGN_AT}.0; in vec2 uv; in vec3 V, N, P; uniform sampler2D art, mask; uniform float cell, back, finish, time, glow, alpha, ui, sign; out vec4 o;
         vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-        // Wallpaper, a pixel at a time: a lattice with a suit in every other square.
-        vec3 paper(float k){ vec2 s = floor((gl_FragCoord.xy + vec2(time * 6.0 * finish, 0.0)) / back), c = floor(s / 26.0), p = mod(s, 26.0) - 12.5; vec3 lo, hi; if (k < 1.5) { lo = vec3(0.075, 0.27, 0.21); hi = vec3(0.10, 0.33, 0.25); } else if (k < 2.5) { lo = vec3(0.10, 0.21, 0.33); hi = vec3(0.125, 0.255, 0.39); } else if (k < 3.5) { lo = vec3(0.33, 0.075, 0.14); hi = vec3(0.40, 0.10, 0.17); } else if (k < 4.5) { lo = vec3(0.19, 0.125, 0.29); hi = vec3(0.235, 0.16, 0.35); } else if (k < 5.5) { lo = vec3(0.07, 0.25, 0.28); hi = vec3(0.09, 0.305, 0.34); } else { lo = vec3(0.21, 0.09, 0.09); hi = vec3(0.235, 0.105, 0.10); }
-            if (k > 5.5) return mod(s.x + s.y, 4.0) < 1.0 ? hi : lo; float m = mod(c.x + c.y, 2.0), a = abs(p.x), d = m < 0.5 ? step(a + abs(p.y) * 0.8, 6.0) : max(step(length(vec2(a - 3.0, p.y - 2.0)), 3.4), step(-5.5, p.y) * step(p.y, 2.0) * step(a, (p.y + 6.5) * 0.76)); return mix(lo, hi, d); }
-        void main(){ if (glow < -10.0) { o = vec4(paper(-glow - 10.0), 1.0) * alpha; return; } vec2 t = uv; float id = cell; bool front = V.z > 0.0; if (!front) { id = back; t.x = 1.0 - t.x; }
+        void main(){ vec2 t = uv; float id = cell; bool front = V.z > 0.0; if (!front) { id = back; t.x = 1.0 - t.x; }
             vec2 b = abs(t - 0.5) * vec2(0.72, 1.0), e = b - vec2(0.36, 0.5) + 0.045; if (length(max(e, 0.0)) > 0.045) discard;
             vec2 sheet = (vec2(mod(id, SHEET.x), floor(id / SHEET.x)) + clamp(t, 0.004, 0.996)) / SHEET; vec4 a = texture(art, sheet); if (front && sign > 0.5 && t.y > 113.2 / 139.0 && t.y < 134.0 / 139.0 && t.x > 0.045 && t.x < 0.955) a = textureLod(art, (vec2(mod(SIGNS + floor(id / 6.0), SHEET.x), floor((SIGNS + floor(id / 6.0)) / SHEET.x)) + vec2(t.x, (t.y * 139.0 - 113.0 + mod(id, 6.0) * 22.0) / 139.0)) / SHEET, max(0.0, log2(3.0 * fwidth(t.y) * 139.0))); if (a.a < 0.5) discard; vec3 c = a.rgb, m = texture(mask, sheet).rgb; float lum = dot(c, vec3(0.3, 0.6, 0.1)); vec2 s = V.xy;
             // The mask says what is frame (r), background (g) and subject (b). Foil goes on the first two and leaves the subject alone.
@@ -66,14 +63,14 @@ const SRC = {
                 else { vec2 p = t - vec2(0.5, 0.48); float an = atan(p.y * 1.39, p.x), r = length(p), w = an * 0.955 + r * 2.0 + s.x * 2.0 - s.y * 2.0 + time * 0.12; vec3 f = hue(w); float ra = pow(0.5 + 0.5 * sin(an * 14.0 + s.x * 12.0), 5.0), st = step(0.972, h2(px)) * pow(0.5 + 0.5 * sin(time * 4.0 + h2(px + 3.0) * 60.0 + s.x * 9.0), 3.0), ring = smoothstep(0.03, 0.0, abs(fract(r * 5.0 - time * 0.15 + s.x) - 0.5) - 0.02);
                     c = mix(c, f * (0.42 + lum * 0.6) + ra * 0.4 * f + ring * 0.16 + st, m.g); c = mix(c, f + 0.18, m.r * bright * 0.8); c = mix(c, c * 1.08 + f * 0.1, m.b); }
             }
-            vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.11, 0.063, 0.15), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
+            vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.09, 0.063, 0.055), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
     flat: [`in vec2 at; in vec4 box; in vec4 tone; uniform mat4 m; out vec2 u; out vec3 P; out vec4 T; void main(){ u = at * 2.0 - 1.0; T = tone; P = vec3(box.x + u.x * box.z, tone.w, box.y + u.y * box.w); gl_Position = m * vec4(P, 1.0); }`,
     `in vec2 u; in vec3 P; in vec4 T; uniform sampler2D art; uniform float table, wide, mood, time; uniform vec3 cloth, print, wood; out vec4 o; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
         void main(){ if (table < 0.5) { float d = length(u);
             if (T.y > 0.5) {      // a slick of oil, or a burning one
                 float an = atan(u.y, u.x); d *= 1.06 + 0.07 * sin(an * 3.0 + T.y * 5.0) + 0.05 * sin(an * 5.0 - T.y * 9.0); float e = T.x * (1.0 - smoothstep(0.93, 0.98, d)); vec3 sheen = 0.5 + 0.5 * cos(6.2832 * (d * 1.7 + u.x * 0.4 + time * 0.08 + vec3(0.0, 0.33, 0.67)));
                 vec3 c = vec3(0.025, 0.02, 0.035) + sheen * 0.2 * smoothstep(0.25, 0.85, d) + pow(max(0.0, 1.0 - length(u - vec2(-0.35, -0.3)) * 2.4), 2.0) * 0.3; float f = h(floor(u * 9.0) + floor(time * 14.0)); c = mix(c, mix(vec3(0.95, 0.2, 0.02), vec3(1.0, 0.86, 0.3), f * (1.2 - d)), T.z); o = vec4(c * e, e); return; } o = vec4(0.0, 0.0, 0.0, T.x * smoothstep(1.0, 0.15, d)); return; }
-            float k = smoothstep(-34.0, -13.0, P.z), edge = abs(P.x) - wide; vec3 bg = vec3(0.11, 0.063, 0.15);
+            float k = smoothstep(-34.0, -13.0, P.z), edge = abs(P.x) - wide; vec3 bg = vec3(0.09, 0.063, 0.055);
             if (edge > 0.55 || P.z < -24.0 || P.z > 7.0) discard;
             vec3 c; if (edge > 0.0) { float r = edge / 0.55; c = mix(wood, wood * 0.36, abs(r - 0.35) * 1.4); c += pow(1.0 - abs(r - 0.35), 10.0) * 0.22; }
             else { float n = h(floor(P.xz * 46.0)); vec3 felt = cloth * (0.88 + 0.2 * n); vec4 a = texture(art, vec2(P.x / wide * 0.5 + 0.5, (P.z + 24.0) / 30.0)); felt = mix(felt, print, a.a * 0.62); float pool = exp(-dot(P.xz - vec2(0.0, -4.0), P.xz - vec2(0.0, -4.0)) * vec2(0.012, 0.012).x); c = felt * (0.42 + 0.95 * pool); c = mix(c, (c * vec3(1.35, 0.62, 0.55) + vec3(0.05, 0.0, 0.0)) * (0.62 + 0.5 * pool + 0.05 * sin(time * 2.2)), mood); c *= 0.55 + 0.45 * smoothstep(0.0, -0.5, edge);
@@ -139,6 +136,7 @@ function drawFelt() {
     return f;
 }
 function build() {
+    forgetPlaces();
     for (const k in SRC) prog[k] = program(k);
     solids = { die: solidMesh(...cube()), chip: solidMesh(...disc()), saw: solidMesh(...disc(true)), ball: solidMesh(...ballMesh()) };
     const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -159,12 +157,12 @@ function cards(list, ui) {
 }
 const TINT = { die: [0.98, 0.94, 0.86], chip: [0.85, 0.16, 0.2], big: [0.93, 0.3, 0.22], boss: [0.1, 0.08, 0.13], steel: [0.36, 0.43, 0.54], split: [0.98, 0.56, 0.16], gold: [1, 0.76, 0.2], twin: [0.42, 0.06, 0.2], house: [0.09, 0.2, 0.17], bomb: [0.15, 0.13, 0.19], hop: [1, 0.5, 0.74], bouncer: [0.2, 0.22, 0.3], magician: [0.25, 0.09, 0.5], shark: [0.1, 0.24, 0.38] }, METAL = { steel: 0.25, gold: 0.25 }, CHIPS = [[0.85, 0.16, 0.2], [0.15, 0.35, 0.85], [0.16, 0.16, 0.2], [0.55, 0.2, 0.7]];
 const tintOf = e => e.gilt ? TINT.gold : e.type === 'chip' ? CHIPS[e.id % 4] : e.type === 'bomb' && !e.dead ? TINT.bomb.map((n, i) => mix(n, [1, 0.3, 0.1][i], 0.12 + 0.4 * Math.max(0, Math.sin(now * 7 + e.id)) ** 3)) : TINT[e.type];
-let behind = 0, hung = 1;
-const wallpaper = (k, alpha) => cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, back: Math.max(2, Math.round(3 * canvas.width / W)), finish: calm.matches ? 0 : 1, glow: -10 - k, alpha }], 1);
+let behind = 0, hung = 'den';
 function draw(ui) {
-    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.11, 0.063, 0.15, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.09, 0.063, 0.055, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // Once a menu's wall is all the way in, nothing behind it can be seen, so none of it is drawn.
-    if (mode === 'binder' || WALLS[mode] && behind >= 1) { hung = WALLS[mode]; gl.disable(gl.DEPTH_TEST); wallpaper(hung, 1); cards(ui, 1); if (mode !== 'binder') drawFoil(); return; }
+    const wall = placeNow(); if (wall) hung = wall; if (mode === 'binder' || wall && behind >= 1) { behind = 1; gl.disable(gl.DEPTH_TEST); placeDraw(hung, 1); cards(ui, 1); if (mode !== 'binder') drawFoil(); return; }
+    small(); gl.disable(gl.DEPTH_TEST); hang('far', 1); gl.enable(gl.DEPTH_TEST);
     flats([0, -9, 9, 18, 0, 0, 0, 0], 1);
     const shade = []; for (const s of g.slicks) { const k = Math.min(1, s.t * 5), a = clamp((s.life - s.t) * 1.6, 0, 1); shade.push(s.p[0], s.p[2], s.r * k, s.r * k, a * 0.94, 1 + s.seed * 0.1, s.fire ? 1 : 0, 0.011); } for (const r of g.rocks) if (!r.done && r.t > 0) { const k = r.t / r.life; shade.push(r.p[0], r.p[2], r.size * 0.6 * (1.5 - k * 0.6), r.size * 0.6 * (1.5 - k * 0.6), 0.75 * k, 0, 0, 0.013); } for (const e of g.enemies) if (Math.abs(e.p[0]) < g.wide && e.p[1] > 0) { const r = e.h * (1.5 + e.p[1] * 0.12) * (1 - e.gone * 0.5); shade.push(e.p[0] + e.p[1] * 0.12, e.p[2] - e.p[1] * 0.1, r, r, 0.55 / (1 + Math.max(0, e.p[1] - e.h) * 0.7) * (1 - e.gone), 0, 0, 0.012); }
     for (const c of g.cards) if (Math.abs(c.p[0]) < g.wide && c.p[1] > 0) shade.push(c.p[0], c.p[2], 0.6, 0.6, 0.4 / (1 + c.p[1] * 0.6), 0, 0, 0.014);
@@ -172,16 +170,16 @@ function draw(ui) {
     const sets = { die: [], chip: [], saw: [], ball: [] }; for (const b of g.balls) sets.ball.push(b.p[0], b.r * 0.96, b.p[2], b.r, ...qx(-b.turn), 0.9, 0.95, 1, 2, 0, 0, 0, 0); for (const s of g.saws) sets.saw.push(s.p[0], s.r * 0.45, s.p[2], s.r * 1.25, ...qm(qy(Math.PI / 2 - 0.75), qz(s.t * 22)), 0.62, 0.68, 0.76, 1, 0, 0, 0, 0);
     for (const e of g.enemies) { const s = e.h * (1 - clamp(e.gone, 0, 1)) * (1 + e.flash * 0.12); sets[e.type === 'chip' ? 'chip' : 'die'].push(...e.p, s, ...e.q, ...tintOf(e), e.type === 'chip' ? 1 : e.gilt || e.type === 'bouncer' && e.armour > 0 ? 0.25 : METAL[e.type] || 0, e.dead ? Math.max(0, 0.6 - e.age * 5) : e.flash, e.ice > 0 ? 1 : e.sick ? -1 : 0, e.dead ? 0 : 1, e.boss ? 1 : 0); }
     hats(sets); towerDraw(sets); const P = prog.solid; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform3fv(P.u.eye, cam.eye);
-    for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); }
+    for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(P.u.hull, 1.7 * Math.max(1, grain9() * 0.62) / HH / cam.f * 2); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); gl.disable(gl.CULL_FACE); gl.uniform1f(P.u.hull, 0); }
     const props = [];           // walls of three big cards, and the one coming down from the ceiling
     for (const w of g.walls) { const drop = w.fall ? Math.min(1, (w.fall / 0.2) ** 2) : 0, up = w.fall ? 1 : Math.min(1, w.t * 7) * Math.min(1, (w.life - w.t) * 4), sz = w.w * 2 / 3 / 0.72; for (const i of [-1, 0, 1]) props.push({ p: [w.p[0] + i * w.w * 2 / 3, Math.max(0.06, sz * 0.5 * up * Math.cos(drop * 1.57)), w.p[2] + (1 - up) * 0.6 - Math.sin(drop * 1.57) * sz * 0.5], q: qx(-(1 - up) * 1.5 - drop * 1.57 + (w.bump || 0) * 0.07 * Math.sin(now * 40 + i)), h: sz * (0.98 + drop * 0.5), cell: 10, finish: w.finish, alpha: w.fall ? clamp((w.life - w.t) * 5, 0, 1) : 1 }); }
     for (const s of g.traps) props.push({ p: [s.p[0], 0.05 + s.snap * 0.5, s.p[2]], q: qm(qx(-Math.PI / 2 + s.snap * 0.7), qz(s.p[0])), h: 1.9 * s.size * Math.min(1, s.t * 6), cell: 19, finish: s.finish, glow: s.snap * 0.5 });
     for (const r of g.rocks) if (r.light && r.t < 0) continue; else if (!r.done) { const k = r.t / r.life; props.push({ p: [r.p[0], 0.2 + 13 * (1 - k * k), r.p[2]], q: qm(qx(-1.4), qz(r.t * 9)), h: r.size, cell: r.light ? 27 : 12, finish: r.finish }); } else props.push({ p: [r.p[0], 0.05, r.p[2]], q: qm(qx(-Math.PI / 2), qz(r.life * 9)), h: r.size, cell: r.light ? 27 : 12, finish: r.finish, alpha: clamp((r.life + 0.5 - r.t) * 2, 0, 1) });
     cards(props, 0);
     cards(g.cards.flatMap(c => c.dove && !c.down ? doveCards(c) : ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? H.AIMED.includes(c.kind) ? 1.9 : 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
-    gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    large(); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     // A menu has a wall of its own, over the table. The end of a run only dims it.
-    const wall = WALLS[mode]; if (wall) hung = wall; behind = clamp(behind + (wall ? 0.14 : -0.14), 0, 1); if (behind > 0) wallpaper(hung, behind);
+    behind = clamp(behind + (wall ? 0.14 : -0.14), 0, 1); if (behind > 0) placeDraw(hung, behind); else hungAt = '';
     dim += ((mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01 && !behind) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);
     cards(ui, 1); drawFoil();
 }

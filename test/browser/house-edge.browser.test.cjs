@@ -14,6 +14,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
     const context = await harness.browser.newContext(options), page = await context.newPage(), errors = [];
     page.setDefaultTimeout(10000);
     page.on('pageerror', e => errors.push(String(e)));
+    const spotted = id => page.click(`[data-spot=${id}]`);      // something in the basement
     try {
       await page.goto(helper.BASE + '/house-edge.html');
       await page.waitForFunction(() => pack && last > 0);
@@ -110,16 +111,16 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#pockets button[aria-label^="Sixth heart"]'); await page.click('#do button:has-text("Get it, 8")');
       await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Play again")');
       assert.strictEqual(await page.evaluate(() => g.hearts), 6);
-      await page.click('#do button:has-text("Upgrades")'); await page.click('#do button:text-is("Back")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'nothing is left lying over the pack');
+      await page.click('#do button:text-is("Main menu")'); await spotted('tree'); await page.click('#do button:text-is("Back")'); assert.strictEqual(await page.evaluate(() => mode), 'lobby'); assert.strictEqual(await page.locator('[data-spot=today]').count(), 0, 'not for a beginner'); await page.click('#do button:text-is("Play")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'nothing is left lying over the pack');
       // A run left in the store is still there after a reload.
       await page.evaluate(() => { g.wave = 4; g.stock(); g.chips = 77; shop(); }); await page.reload(); await page.waitForFunction(() => last > 0);
       await page.click('#do button:text-is("Carry on")'); assert.deepStrictEqual(await page.evaluate(() => [mode, g.wave, g.chips]), ['shop', 4, 77]);
       await page.reload(); await page.waitForFunction(() => last > 0); await page.click('#do button:text-is("End run")'); await page.click('#do button:text-is("End it")'); await page.waitForFunction(() => mode === 'over'); assert.strictEqual(await page.evaluate(() => localStorage.getItem('house-edge-run')), null); await page.click('#do button:text-is("Play again")');
-      assert.strictEqual(await page.locator('#do button:text-is("Today\'s run")').count(), 0, 'not for a beginner'); await page.evaluate(() => { keep(b => { b.xp = 700; }); begin(); });
+      await page.evaluate(() => { keep(b => { b.xp = 700; }); basement(); });
       // A deck to start with. Ones that are not open yet cannot be picked.
-      await page.click('#do button:text-is("House deck")'); for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height <= d.y, 'the decks fit'); }
+      await spotted('deck'); for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height <= d.y, 'the decks fit'); }
       await page.click('#pockets button[aria-label^="Short deck"]'); assert.match(await page.textContent('#say'), /Opens at level 12/); assert.strictEqual(await page.locator('#do button').count(), 1);
-      await page.click('#pockets button[aria-label^="Cold deck"]'); await page.click('#do button:text-is("Play the Cold deck")'); assert.deepStrictEqual(await page.evaluate(() => [g.start, book.deck, mode, pack.id]), ['COLD', 'COLD', 'pack', 'COLD']);
+      await page.click('#pockets button[aria-label^="Cold deck"]'); await page.click('#do button:text-is("Use the Cold deck")'); assert.strictEqual(await page.getAttribute('[data-spot=deck]', 'aria-label'), 'Cold deck'); await page.click('#do button:text-is("Play")'); assert.deepStrictEqual(await page.evaluate(() => [g.start, book.deck, mode, pack.id]), ['COLD', 'COLD', 'pack', 'COLD']);
       // Three the same in the deck make one.
       await page.evaluate(() => { g.deck = [0, 0, 0, 1, 2, 3, 4].map(k => g.make(k)); g.wave = 3; g.stock(); shop(); }); await page.click('#do button:text-is("Deck 7, merge")'); await page.click('#pockets button[aria-label="Slice, can be merged"] >> nth=0'); await page.click('#do button:text-is("Merge three into one foil")'); await page.waitForFunction(() => !melt && document.querySelectorAll('#do button').length); assert.deepStrictEqual(await page.evaluate(() => [g.deck.length, g.deck.filter(c => c.kind === 0).map(c => c.finish)]), [5, [1]]); await page.evaluate(() => { dropRun(); begin(); });
       // Music: one tune all the way through, only brighter or darker. The note button turns it off before it turns the sounds off.
@@ -127,7 +128,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { g.wave = 4; mode = 'fight'; }); await page.waitForFunction(() => tuneTone.frequency.value > 2400); assert.deepStrictEqual(await page.evaluate(() => { g.wave = 5; const n = bright(); dropRun(); begin(); return [n, tune]; }), [650, 0]);
       await page.click('#mute'); await page.waitForFunction(() => player.paused); assert.deepStrictEqual(await music(), [true, false, true]); await page.click('#mute'); assert.deepStrictEqual(await music(), [true, true, true]); await page.click('#mute'); await page.waitForFunction(() => !player.paused); assert.deepStrictEqual(await music(), [false, false, false]);
       // The back room. Everything is worked by dragging it, with real pointer events.
-      await page.evaluate(() => { keep(b => { b.runs = 3; b.tickets = 200; b.tokens = 1; b.toy = ''; b.dark = false; }); begin(); }); await page.click('#do button:text-is("Back room")');
+      await page.evaluate(() => { keep(b => { b.runs = 3; b.tickets = 200; b.tokens = 1; b.toy = ''; b.dark = false; }); basement(); }); await spotted('room');
       const spot = (id, x, y) => page.evaluate(a => roomSpot(...a), [id, x, y]), drag = async (id, from, ...to) => { await page.mouse.move(...await spot(id, ...from)); await page.mouse.down(); for (const p of to) await page.mouse.move(...await spot(id, ...p), { steps: 6 }); };
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height <= d.y, 'the shelf fits'); }
       await page.click('#pockets button[aria-label^="Desk lamp"]'); await page.click('#do button:text-is("Buy it for 10 tickets")'); await drag('LAMP', [0, -60], [20, -85], [45, -105]); await page.mouse.up(); await page.waitForFunction(() => room.sheets[1] === null); assert.strictEqual(await page.evaluate(() => book.tickets), 190);
@@ -139,17 +140,17 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await drag('CRADLE', [31, -41], [55, -50], [70, -60]); await page.mouse.up(); await drag('BOBBLE', [0, -62], [20, -80], [30, -90]); await page.mouse.up();
       const purse = await page.evaluate(() => book.tickets); await drag('SLOT', [37, -70], [37, -45], [37, -10]); await page.mouse.up(); await page.waitForFunction(() => /Tear off/.test(document.getElementById('say').textContent)); assert.ok(await page.evaluate(() => owed > 0 && book.tokens === 0)); await page.waitForTimeout(700);
       await drag('SLOT', [-6, -18], [-6, 0], [-6, 16]); await page.mouse.up(); assert.strictEqual(await page.evaluate(() => owed), 0); assert.ok(await page.evaluate(() => book.tickets) > purse);
-      await page.click('#do button:text-is("Back")'); assert.deepStrictEqual(await page.evaluate(() => [mode, g.toy, room]), ['pack', 'LAMP', null]); await page.evaluate(() => { keep(b => { b.toy = ''; b.tickets = 0; }); begin(); });
+      await page.click('#do button:text-is("Back")'); assert.deepStrictEqual(await page.evaluate(() => [mode, book.toy, room]), ['lobby', 'LAMP', null]); await page.click('#do button:text-is("Play")'); assert.strictEqual(await page.evaluate(() => g.toy), 'LAMP'); await page.evaluate(() => { keep(b => { b.toy = ''; b.tickets = 0; }); basement(); });
       // Today's run pays a bonus once, and a win opens the next table.
-      await page.click('#do button:text-is("Today\'s run")'); assert.deepStrictEqual(await page.evaluate(() => [g.daily === today(), g.hearts === 5 - (H.DECKS[today() % H.DECKS.length].fewer || 0)]), [true, true]);
+      await spotted('today'); assert.deepStrictEqual(await page.evaluate(() => [g.daily === today(), g.hearts === 5 - (H.DECKS[today() % H.DECKS.length].fewer || 0)]), [true, true]);
       assert.ok(await page.evaluate(() => { const n = book.tickets; g.wave = 3; g.over = true; lost(); const a = book.tickets - n; begin({ daily: today() }); g.wave = 3; g.over = true; lost(); return a > book.tickets - n - a && book.dayBest === 3; }));
       await page.evaluate(() => { begin(); g.wave = 15; g.stock(); beaten(); }); assert.strictEqual(await page.evaluate(() => mode), 'finale'); await page.click('#do button:text-is("Skip")'); assert.match(await page.textContent('#say'), /Table 2 is open/);
-      await page.click('#do button:text-is("See what you unlocked")'); assert.ok(await page.locator('#pockets button').count() > 1); await page.click('#pockets button >> nth=0'); await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("New run")'); assert.strictEqual(await page.locator('#pockets button').count(), 0); assert.strictEqual(await page.evaluate(() => g.table), 2); await page.click('#do button:text-is("Table 2")'); assert.strictEqual(await page.evaluate(() => g.table), 1);
+      await page.click('#do button:text-is("See what you unlocked")'); assert.ok(await page.locator('#pockets button').count() > 1); await page.click('#pockets button >> nth=0'); await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("New run")'); assert.strictEqual(await page.locator('#pockets button').count(), 0); assert.strictEqual(await page.evaluate(() => g.table), 2); await page.click('#do button:text-is("Main menu")'); assert.strictEqual(await page.getAttribute('[data-spot=level]', 'aria-label'), 'Table 2'); await spotted('level'); assert.strictEqual(await page.evaluate(() => g.table), 1);
       // The binder outlives the page, opens a card, and lets a swipe turn it.
       await page.reload();
-      await page.waitForFunction(() => pack && last > 0);
+      await page.waitForFunction(() => mode === 'lobby' && last > 0);
       const kept = await page.evaluate(() => H.found(book)); assert.ok(kept >= found);  assert.strictEqual(await page.locator('#do button:text-is("New in the game")').count(), 0, 'it is all new to a new player');
-      await page.click('#do button:text-is("Binder ' + kept + '/160")');
+      assert.strictEqual(await page.getAttribute('[data-spot=binder]', 'aria-label'), 'Binder ' + kept + '/160'); await spotted('binder');
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < options.viewport.height - 55, 'the page fits'); assert.ok(r.width >= 40 || r.height >= 40); }
       await page.click('#pockets button:enabled >> nth=0');
       await page.waitForFunction(() => zoom && Math.abs(zoom.va) < 0.6);
@@ -158,7 +159,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       assert.ok(Math.abs(await page.evaluate(() => zoom.a) - before) > 0.6, 'it turns');
       await page.mouse.up();
       await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Close")');
-      assert.strictEqual(await page.evaluate(() => mode), 'pack');
+      assert.strictEqual(await page.evaluate(() => mode), 'lobby');
       await page.evaluate(() => localStorage.setItem('house-edge-v1', '{"got":"<img>","best":[]}'));
       await page.reload(); await page.waitForFunction(() => pack && last > 0);
       assert.strictEqual(await page.evaluate(() => H.found(book)), 0);
@@ -172,18 +173,18 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
     const context = await harness.browser.newContext(options), page = await context.newPage(), errors = [], { width, height } = options.viewport;
     page.setDefaultTimeout(10000); page.on('pageerror', e => errors.push(String(e)));
     const fits = async what => { const d = await page.locator('#do').boundingBox(); assert.ok(d.y + d.height <= height + 1, what); for (const sel of ['#pockets button', '#do button']) for (const b of await page.locator(sel).all()) { const r = await b.boundingBox(); assert.ok(r.x >= -1 && r.x + r.width <= width + 1 && r.y >= 0 && r.y + r.height <= (sel[1] === 'p' ? d.y + 2 : height + 1), what + ' fits'); assert.ok(Math.min(r.width, r.height) >= 36, what + ' can be tapped'); } };
-    const press = text => page.click(`#do button:has-text("${text}")`);
+    const spotted = id => page.click(`[data-spot=${id}]`), press = text => page.click(`#do button:has-text("${text}")`);
     try {
       // Somebody from before all this, with a lot of XP behind them.
       await page.addInitScript(() => { if (!localStorage.getItem('house-edge-v1')) localStorage.setItem('house-edge-v1', JSON.stringify({ v: 1, xp: 6000, runs: 30, wins: 1, got: [3], tickets: 0 })); });
-      await page.goto(helper.BASE + '/house-edge.html'); await page.waitForFunction(() => pack && last > 0); await fits('the first screen');
+      await page.goto(helper.BASE + '/house-edge.html'); await page.waitForFunction(() => mode === 'lobby' && last > 0); await fits('the first screen'); assert.ok(await page.isVisible('#credit'));
       await press('New in the game'); await page.waitForFunction(() => document.querySelectorAll('#pockets button').length === 12); await fits('what is new'); await press('And 4 more'); await page.waitForFunction(() => document.querySelectorAll('#pockets button').length === 4); await press('Play');
       assert.strictEqual(await page.locator('#do button:has-text("New in the game")').count(), 0, 'only once');
       // The win from before counts: collect it, wear the back it pays.
-      await page.waitForFunction(() => book.met.includes('WIN')); await press('Dares'); await fits('the dares'); await page.click('#pockets button[aria-label*="Done, tap to collect"]'); await press('Use it now');
+      await page.waitForFunction(() => book.met.includes('WIN')); await press('Main menu'); await fits('the main menu'); await spotted('dares'); await fits('the dares'); await page.click('#pockets button[aria-label*="Done, tap to collect"]'); await press('Use it now');
       assert.deepStrictEqual(await page.evaluate(() => { const b = H.book(localStorage.getItem('house-edge-v1')); return [b.back, b.dares, b.met]; }), ['GOLD', ['WIN'], []]);
       const pages = await page.evaluate(() => dareGrid().pages), seen = new Set(); for (let i = 0; i < pages; i++) { await fits('dares page ' + i); for (const b of await page.locator('#pockets button').all()) seen.add((await b.getAttribute('aria-label')).split('.')[0]); if (pages > 1) await press('More dares'); } assert.strictEqual(seen.size, 24);
-      await press('Card backs'); await fits('the backs'); assert.strictEqual(await page.locator('#pockets button').count(), 10); await page.click('#pockets button >> nth=0'); await press('Use this back'); assert.strictEqual(await page.evaluate(() => book.back), 'HOUSE'); await page.click('#pockets button >> nth=2'); assert.match(await page.textContent('#say'), /prize for a dare/); assert.strictEqual(await page.locator('#do button').count(), 1); for (let i = 0; i < 2; i++) await page.click('#do button:text-is("Back")'); assert.strictEqual(await page.evaluate(() => mode), 'pack');
+      await press('Card backs'); await fits('the backs'); assert.strictEqual(await page.locator('#pockets button').count(), 10); await page.click('#pockets button >> nth=0'); await press('Use this back'); assert.strictEqual(await page.evaluate(() => book.back), 'HOUSE'); await page.click('#pockets button >> nth=2'); assert.match(await page.textContent('#say'), /prize for a dare/); assert.strictEqual(await page.locator('#do button').count(), 1); for (let i = 0; i < 2; i++) await page.click('#do button:text-is("Back")'); assert.strictEqual(await page.evaluate(() => mode), 'lobby');
       // One managed in the middle of a run is written down there and then, and waits.
       await page.evaluate(() => { g.wave = 3; g.top = 30; mode = 'fight'; g.startWave(); }); await page.waitForFunction(() => H.book(localStorage.getItem('house-edge-v1')).met.includes('ROLL')); await page.evaluate(() => { g.over = true; lost(); }); await press('Collect'); await fits('from the end screen'); await page.click('#pockets button[aria-label*="Done, tap to collect"] >> nth=0'); await page.waitForFunction(() => book.dares.includes('ROLL')); assert.ok(await page.evaluate(() => mine().kinds.includes(27)));
       // A long swipe that carries the card right over a die at the red line still hits it.
@@ -192,7 +193,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { begin(); size(); pack = null; g.deck = [0, 1, 2, 3, 4].map(k => g.make(k)); g.wave = 4; fight(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; g.enemies = []; for (let i = 0; i < 4; i++) g.spawn('die', i - 1.5, -9); });
       const where = () => page.evaluate(() => [g.wave, g.hearts, g.chips, g.time, g.enemies.map(e => e.p[2])]); await page.click('#stop'); assert.ok(await page.isVisible('#pause')); const box = await page.locator('#pause').boundingBox(); assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, 'the pause menu fits');
       const at = await where(); await page.keyboard.press('1'); await page.waitForTimeout(300); assert.deepStrictEqual(await where(), at, 'nothing moves'); await page.click('#sound'); assert.match(await page.textContent('#sound'), /no music/); await page.click('#sound'); await page.click('#sound'); assert.match(await page.textContent('#sound'), /: on/);
-      await page.click('#leave'); await fits('the lobby'); for (const b of ['Back room', 'Upgrades', 'Dares', 'Binder']) { await press(b); await page.click(`#do button:text-is("${b === 'Binder' ? 'Close' : 'Back'}")`); assert.strictEqual(await page.evaluate(() => mode), 'lobby', b); } await press('End run'); await press('Keep it'); assert.deepStrictEqual(await where(), at, 'just as it was');
+      await page.click('#leave'); await fits('the lobby'); for (const b of ['room', 'tree', 'dares', 'binder']) { await spotted(b); await page.click(`#do button:text-is("${b === 'binder' ? 'Close' : 'Back'}")`); assert.strictEqual(await page.evaluate(() => mode), 'lobby', b); } await press('End run'); await press('Keep it'); assert.deepStrictEqual(await where(), at, 'just as it was');
       await press('Carry on'); await page.waitForFunction(t => mode === 'fight' && g.time > t, at[3]); await page.keyboard.press('Escape'); assert.ok(await page.isVisible('#pause')); await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#pause')); await page.waitForFunction(t => g.time > t, (await where())[3]);
       await page.evaluate(() => { g.fighting = false; g.queue = []; g.enemies = []; g.wave = 6; g.shelf = []; g.stock(); shop(); }); await page.click('#stop'); await page.click('#leave'); await press('Carry on'); assert.strictEqual(await page.evaluate(() => mode), 'shop');
       // Looking at prizes, news, upgrades or the back room after a win never costs you the run.
