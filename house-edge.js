@@ -81,10 +81,11 @@ const HouseEdge = (() => {
   const PACE = { refill: 1.8, settle: 0.7, boss: 0.7, gap: 0.2 };
   // Money. upgrade: what plain, foil, holo and gold cards cost to make one step shinier, before the wave is added. rush: every upgrade makes the
   // next one this much dearer, until the store next opens. card: a single card in the store, by finish.
+  // out: how many cards you can throw out for nothing after buying a card or a pack, so that a new one need not water down the deck.
   // pack and packBy: a House pack, and how much more it costs for each wave. heat: how fast prices climb each wave after
   // the first store. shinier: how much more often packs and the store have shiny cards, for each wave played. chip: what a chip pays. off: what a die that
   // falls off the table pays, as nobody sees which way up it lands.
-  const MONEY = { upgrade: [25, 45, 80, 150], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3 };
+  const MONEY = { upgrade: [25, 45, 80, 150], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
   // Waves. first, each and curve: how many dice, as first + each * wave + curve * wave squared. faster: how much speed each wave adds. extra: how much
   // likelier each wave makes it that a die takes an extra hit. late: from this wave on they toughen up for real, by lateBy hits a wave.
   // boss: how many more hits a boss takes for each wave.
@@ -308,7 +309,7 @@ const HouseEdge = (() => {
     let luck = random;      // what turns up, as opposed to how things bounce
     const fate = tag => { if (daily) luck = seeded(Math.imul(daily, 31) + tag * 7919); };
     const perk = id => perks.includes(id), heartsFor = s => Math.max(1, HEARTS + (perk('MORE') ? 1 : 0) - (table > 3 ? 1 : 0) - (s.fewer || 0)); let most = heartsFor(style);
-    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: (perk('MONEY') ? 20 : 0) + (style.chips || 0) + small.CHIPS * 2, start: style.id, toy: TOYS.some(t => t.id === toy) ? toy : '', feat: { n: 0, kind: 0, finish: 0 }, pulled: {}, xpaid: 0, fed: 0, tour, tally: { ...TALLY }, crowns: 0, counted: 0, clock: 0, ticks: 0, balls: [], bossAt: 0, lost: 0, first: false, packs: (style.packs || 1) + (perk('SECOND') ? 1 : 0), gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], took: [], enemies: [], cards: [], wells: [], fuses: [], walls: [], traps: [], rocks: [], slicks: [], saws: [], echo: 0, last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, top: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], pairs: {}, cuts: 0, ups: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
+    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: (perk('MONEY') ? 20 : 0) + (style.chips || 0) + small.CHIPS * 2, start: style.id, toy: TOYS.some(t => t.id === toy) ? toy : '', feat: { n: 0, kind: 0, finish: 0 }, pulled: {}, xpaid: 0, fed: 0, tour, tally: { ...TALLY }, crowns: 0, counted: 0, clock: 0, ticks: 0, balls: [], bossAt: 0, lost: 0, first: false, packs: (style.packs || 1) + (perk('SECOND') ? 1 : 0), gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], took: [], enemies: [], cards: [], wells: [], fuses: [], walls: [], traps: [], rocks: [], slicks: [], saws: [], echo: 0, last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, top: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], pairs: {}, cuts: 0, ups: 0, outs: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
     const say = (what, more) => g.events.push({ what, ...more });
     const pick = a => a[Math.floor(random() * a.length)];
     const own = id => g.charms.includes(id);
@@ -718,7 +719,9 @@ const HouseEdge = (() => {
     function stock() {
       fate(5000 + g.wave * 100 + g.rolls); const packs = PACKS.filter(sells), pack = () => ({ what: 'pack', id: packs.splice(Math.floor(luck() * packs.length), 1)[0].id });
       const bet = BETS[Math.floor(luck() * BETS.length)].id; if (!g.bet) g.offer = bet;      // new stock does not change a bet already made
-      const single = () => ({ what: 'card', card: make(kinds[Math.floor(luck() * kinds.length)], finishRoll(FOIL, ripe())) });
+      // The first single card goes with something you have: the same kind, or the other half of a combo.
+      const have = new Set(g.deck.map(c => c.kind)), fits = kinds.filter(k => have.has(k) || partners(k).some(p => have.has(p)));
+      const single = (_, i) => { const from = i || !fits.length ? kinds : fits; return { what: 'card', card: make(from[Math.floor(luck() * from.length)], finishRoll(FOIL, ripe())) }; };
       const charms = someCharms(g.charms.length < g.slots ? 2 : 1).map(id => ({ what: 'charm', id }));      // no room for more of them, so there is a second card instead
       g.shelf = [...charms, pack(), pack(), ...Array.from({ length: 3 - charms.length }, single), { what: 'heart' }];
     }
@@ -740,20 +743,20 @@ const HouseEdge = (() => {
       if (!g.shelf.includes(item) || !canBuy(item)) return null;
       if (item.what === 'pack') return buy(item.id);
       if (!item.free) g.tally.bought++; g.chips -= cost(item); item.sold = true; if (item.free) settled();
-      if (item.what === 'card') { g.deck.push(item.card); return [item.card]; }
+      if (item.what === 'card') { g.deck.push(item.card); if (!item.free) g.outs += MONEY.out; return [item.card]; }
       if (item.what === 'chips') g.chips += item.n; else if (item.what === 'heart') g.hearts++; else g.charms.push(item.id);
       return [];
     }
     const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5 * warm());
     function sell(id) { const i = g.charms.indexOf(id); if (i < 0 || g.fighting) return false; g.tally.charmed = 1; g.chips += worthOf(id); g.charms.splice(i, 1); return true; }
     // Work on the deck itself: throw a card out, or make it one step shinier.
-    const cutCost = () => Math.round((6 + g.cuts * 5) * dear() / warm()), polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
+    const cutCost = () => g.outs ? 0 : Math.round((6 + g.cuts * 5) * dear() / warm()), polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
     const canCut = () => !g.fighting && g.deck.length > MIN_DECK && g.chips >= cutCost(), canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
-    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.chips -= cutCost(); g.deck.splice(i, 1); g.cuts++; return true; }
+    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.chips -= cutCost(); g.deck.splice(i, 1); if (g.outs) g.outs--; else g.cuts++; return true; }
     function polish(card) { if (!g.deck.includes(card) || !canPolish(card)) return false; g.tally.bought++; g.chips -= polishCost(card); card.finish++; g.ups++; return true; }
     const rerollCost = () => perk('REGULAR') ? (g.rolls ? Math.round((1 + g.rolls * 4) * heat()) : 0) : Math.round((5 + g.rolls * 4) * heat());
     function reroll() { if (g.fighting || picking() || g.chips < rerollCost()) return false; if (rerollCost()) g.tally.bought++; g.chips -= rerollCost(); g.rolls++; stock(); return true; }
-    const buy = (id = 'ANY') => { if (g.chips < price(id)) return null; g.tally.bought++; g.chips -= price(id); return openPack(id); };
+    const buy = (id = 'ANY') => { if (g.chips < price(id)) return null; g.tally.bought++; g.chips -= price(id); g.outs += MONEY.out; return openPack(id); };
     // Three the same can be made into one of the next finish up.
     const alike = card => g.deck.filter(c => c.kind === card.kind && c.finish === card.finish), canMerge = card => !g.fighting && card.finish < PRISM && g.deck.length - 2 >= MIN_DECK && alike(card).length > 2;
     const merges = () => { const m = {}; for (const c of g.deck) if (c.finish < PRISM) m[KEY(c.kind, c.finish)] = (m[KEY(c.kind, c.finish)] || 0) + 1; return g.fighting || g.deck.length - 2 < MIN_DECK ? 0 : Object.values(m).filter(n => n > 2).length; };
@@ -772,7 +775,7 @@ const HouseEdge = (() => {
 
     // ---------- keeping a run. It is only ever saved in the store, so there is no fight to put back.
     const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms', 'table', 'daily', 'paid', 'dealt', 'top'];
-    function save() { return JSON.stringify({ v: 1, ...Object.fromEntries(KEEP.map(k => [k, g[k]])), start: g.start, toy: g.toy, perks, xpaid: g.xpaid, ups: g.ups, fed: g.fed, tour: g.tour, crowns: g.crowns, counted: g.counted, tally: g.tally, feat: [g.feat.n, g.feat.kind, g.feat.finish], pulled: g.pulled, offer: g.offer, stake: g.bet ? g.bet.stake : 0, level: g.bet ? g.bet.level : 0, deck: g.deck.map(c => [c.kind, c.finish]), shelf: g.shelf.map(s => ({ what: s.what, sold: !!s.sold, free: !!s.free, n: s.n, id: s.id, card: s.card && [s.card.kind, s.card.finish] })) }); }
+    function save() { return JSON.stringify({ v: 1, ...Object.fromEntries(KEEP.map(k => [k, g[k]])), start: g.start, toy: g.toy, perks, xpaid: g.xpaid, ups: g.ups, outs: g.outs, fed: g.fed, tour: g.tour, crowns: g.crowns, counted: g.counted, tally: g.tally, feat: [g.feat.n, g.feat.kind, g.feat.finish], pulled: g.pulled, offer: g.offer, stake: g.bet ? g.bet.stake : 0, level: g.bet ? g.bet.level : 0, deck: g.deck.map(c => [c.kind, c.finish]), shelf: g.shelf.map(s => ({ what: s.what, sold: !!s.sold, free: !!s.free, n: s.n, id: s.id, card: s.card && [s.card.kind, s.card.finish] })) }); }
     // Storage is not trusted: anything odd and there is no run to go back to.
     function load(text) {
       let d = null; try { d = JSON.parse(text); } catch (e) {}
@@ -786,7 +789,7 @@ const HouseEdge = (() => {
       most = g.most = heartsFor(DECKS.find(x => x.id === d.start) || {}); g.hearts = Math.min(g.hearts, most); g.charms = d.charms.slice(0, g.slots); g.packs = 0; g.gift = null; g.deck = d.deck.map(c => make(c[0], c[1]));
       g.shelf = d.shelf.map(s => ({ what: s.what, sold: !!s.sold, ...(s.free === true ? { free: true } : {}), ...(s.what === 'chips' ? { n: s.n } : s.what === 'pack' ? { id: PACKS.some(p => p.id === s.id) ? s.id : 'ANY' } : s.what === 'charm' ? { id: s.id } : s.what === 'card' ? { card: make(s.card[0], s.card[1]) } : {}) }));
       // These came later, so a run without them is still a good run.
-      g.start = DECKS.some(x => x.id === d.start) ? d.start : 'HOUSE'; g.xpaid = int(d.xpaid, 0, 1e7) ? d.xpaid : 0; g.fed = int(d.fed, 0, 99) ? d.fed : 0; g.ups = int(d.ups, 0, 9999) ? d.ups : 0; const f = d.feat; g.feat = Array.isArray(f) && int(f[0], 0, 1e4) && card([f[1], f[2]]) ? { n: f[0], kind: f[1], finish: f[2] } : { n: 0, kind: 0, finish: 0 };
+      g.start = DECKS.some(x => x.id === d.start) ? d.start : 'HOUSE'; g.xpaid = int(d.xpaid, 0, 1e7) ? d.xpaid : 0; g.fed = int(d.fed, 0, 99) ? d.fed : 0; g.ups = int(d.ups, 0, 9999) ? d.ups : 0; g.outs = int(d.outs, 0, 9999) ? d.outs : 0; const f = d.feat; g.feat = Array.isArray(f) && int(f[0], 0, 1e4) && card([f[1], f[2]]) ? { n: f[0], kind: f[1], finish: f[2] } : { n: 0, kind: 0, finish: 0 };
       g.toy = TOYS.some(t => t.id === d.toy) ? d.toy : ''; g.tour = int(d.tour, 0, TOURS - 1) ? d.tour : 0; g.crowns = int(d.crowns, 0, 999) ? d.crowns : 0; g.counted = int(d.counted, 0, g.kills) ? d.counted : 0;
       // A run from before it was counted may have paid for things, and carried charms.
       const odd = !d.tally || typeof d.tally !== 'object'; g.tally = { ...TALLY, bought: 1, charmed: 1 }; if (!odd) for (const k in TALLY) g.tally[k] = int(d.tally[k], 0, 1e6) ? d.tally[k] : g.tally[k];
