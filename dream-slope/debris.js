@@ -33,7 +33,7 @@ export class Doll {
     const rest = this.rest = skeleton(kind); this.kind = kind; this.p = rest.map(() => V3()); this.q = rest.map(() => V3()); this.len = STICKS.map(([a, b]) => rest[a].distanceTo(rest[b])); this.gap = APART.map(([a, b, k]) => rest[a].distanceTo(rest[b]) * k); this.age = 99; this.s = 1; this.turn = BONES.map(() => new THREE.Quaternion());
     this.dirs = BONES.map(([, a, b]) => a === b ? null : rest[b].clone().sub(rest[a]).normalize()); if (!geometry) return;
     const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geometry.attributes[k]); g.setIndex(geometry.index); const P = g.attributes.position, W = new Float32Array(P.count * 4); for (let i = 0; i < P.count; i++) W.set(weigh(kind, rest, P.getX(i), P.getY(i), P.getZ(i)), i * 4); g.setAttribute('skin', new THREE.BufferAttribute(W, 4));
-    this.material = solidMaterial({ joints: true, keep: true, wear: true }); this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.visible = false; this.bones = this.material.uniforms.uB.value; this.depth = jointDepthMaterial(this.material.uniforms.uB);
+    this.material = solidMaterial({ joints: true, keep: true, sheet: true, wear: true }); this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.visible = false; this.bones = this.material.uniforms.uB.value; this.depth = jointDepthMaterial(this.material.uniforms.uB);
   }
   // v: how fast they are sent, x and z along the ground and y up. low: how much of it catches the legs first
   fly(o, v, side = 1) {

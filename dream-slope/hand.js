@@ -59,10 +59,14 @@ const BACK = REST.flatMap(c => [0, 1, 2].map(k => frame(new THREE.Matrix4(), c.p
 // how much air there is between two bones' flesh, a to b and c to d
 const apart = (a, b, c, d) => { const u = sub(b, a), v = sub(d, c), w = sub(a, c), A = dot(u, u), B = dot(u, v), C = dot(v, v), D = dot(u, w), E = dot(v, w), q = A * C - B * B; let s = q > 1e-12 ? clamp((B * E - C * D) / q) : 0; const t = clamp((B * s + E) / C); s = clamp((B * t - D) / A); return Math.hypot(...sub(along(a, u, s), along(c, v, t))); };
 const TENDON = .66;
+const GLOVE = [[.150, .098, .205], [.40, .345, .27], [.040, .036, .050], [.060, .052, .074]]; export const MITT = { glove: GLOVE[0], cuff: GLOVE[1], strap: GLOVE[2], tab: GLOVE[3], palm: [.128, .086, .138] };
 export class Hand {
   constructor(caps) { // caps: [vec4 xyz + radius] x 32, shared with whatever is held, so fingers darken what they are near
-    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build({ glove: [.150, .098, .205], cuff: [.40, .345, .27], strap: [.040, .036, .050], tab: [.060, .052, .074] }), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.th = null; this.chains = REST;
+    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build(MITT), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.th = null; this.chains = REST;
   }
+  // another pair: glove, cuff, strap, tab, and the leather of the palm. What each point is made of can be told from the colour it was given
+  wear(c) { const C = this.node.geometry.attributes.color, was = this.was ??= C.array.slice(), to = [c.glove, c.cuff, c.strap, c.tab], unit_ = q => { const l = Math.hypot(...q); return q.map(v => v / l); }, from = GLOVE.map(unit_); this.mat.uniforms.uLea.value.set(...c.palm);
+    this.kind ??= Uint8Array.from({ length: C.count }, (_, i) => { const q = unit_([was[i * 4], was[i * 4 + 1], was[i * 4 + 2]]); let k = 0, e = -1; from.forEach((f, j) => { const d = dot(f, q); if (d > e && (was[i * 4 + 3] < .95) === !j) { e = d; k = j; } }); return k; }); for (let i = 0; i < C.count; i++) { const k = this.kind[i], v = was[i * 4] / GLOVE[k][0]; for (let j = 0; j < 3; j++) C.array[i * 4 + j] = to[k][j] * v; } C.needsUpdate = true; }
   // hold: how far each finger wants to close, 0 to 1. touch(p): distance to what is held, in the hand's space
   solve(dt, hold, tip, touch, splay = 1, lock = null) { // lock: exact bends for the first finger, when something is worn on it
     const free = (ch, from, i, pad = 1) => { for (let k = from; k < 3; k++) { const r = radius(i, k + 1) * (i === 4 ? .90 : .97) * pad, a = ch.p[k], b = ch.p[k + 1]; for (const t of k ? [.25, .5, .75, 1] : [.62, .8, 1]) if (touch([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]) < r) return false; } return true; };

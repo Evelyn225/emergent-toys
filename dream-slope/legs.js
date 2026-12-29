@@ -12,7 +12,7 @@ const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p, CROTCH = -.170;
 export const CUT = { rise: -.050, foot: -TH - SH - .018 }, tall = (o = CUT) => o.foot + HIP[1] - o.rise;
 // one half. a: 0 the front seam, .25 the outside of the leg, .5 the back seam, .75 the inside. t: 0 the waist, 1 the hem
 export function half(o = {}) {
-  const { rise = CUT.rise, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080 } = o;
+  const { rise = CUT.rise, foot = CUT.foot, waist = [.100, .112, .140], seat = [.112, .140, .168], thigh = .100, knee = .080, calf = .088, hem = .106, hz = HIP[2], side = 1, slouch = 1, drape = 1, over = .10, stack = .080, pinch = .17 } = o;
   const F = foot + HIP[1], K = -TH + HIP[1], H = through([[rise, ...waist], [rise - .030, lerp(waist[0], seat[0], .55), lerp(waist[1], seat[1], .55), lerp(waist[2], seat[2], .60)], [-.135, ...seat], [-.190, seat[0] * .97, seat[1] * .94, seat[2]], [-.30, thigh, thigh, hz + thigh]]), R = through([[.02, thigh * 1.02], [-.16, thigh * 1.03], [-.30, thigh * .97], [K + .05, knee * 1.05], [K - .03, knee], [K - .15, calf], [F + .10, lerp(calf, hem, .7)], [F, hem]]), k3 = side * 7 + 2;
   const at = (t, a) => { a -= Math.floor(a);
     const y = lerp(rise, F, t), q = a * TAU, c = Math.cos(q), d = Math.sin(q), k = smooth(-.080, -.235, y), n = noise(c * 1.1 + k3, y * 6 + d), n2 = noise(d * 1.3 + 5, y * 11 + c + k3), low = smooth(K, F, y);
@@ -22,10 +22,10 @@ export function half(o = {}) {
     f += (ridge(y * 26 - q * .5 + n * 2.4) * .021 + soft(y * 58 + q * 1.5 + n2 * 2) * .005) * gauss(y - F - stack, .070) * slouch;
     f += (fold_(q * 1.5 + y * 9.5 + n * 1.5 + k3) * .0230 * smooth(-.18, -.30, y) * (1 - .55 * gauss(y - K, .09)) + fold_(q * 1.5 - y * 8 + n * 1.8 + 1) * .0150 * low + n * .004 + n2 * .002) * drape;
     f *= 1 - .7 * smooth(F + .16, F + .05, y) * Math.max(0, -c); f += .014 * gauss(y - K - .012, .075) * Math.max(0, c) ** 1.5; // the kneecap keeps it full in front when the leg bends
-    const [hf, hb, hs] = H(y), [r0] = R(y), r = r0 * (1 - .17 * smooth(F + .20, F + .06, y) * Math.max(0, -c) ** .8) /* flat against the back of the binding */, inner = a > .5, g = f * smooth(rise - .01, rise - .07, y);
+    const [hf, hb, hs] = H(y), [r0] = R(y), r = r0 * (1 - pinch * smooth(F + .20, F + .06, y) * Math.max(0, -c) ** .8) /* flat against the back of the binding */, inner = a > .5, g = f * smooth(rise - .01, rise - .07, y);
     const x0 = (.004 + .010 * low) * k, lx = x0 + c * (r + f), lz = hz + d * (r + f) * .98; let hx, hz_;
     if (inner) { hx = lerp(-hb, hf, (a - .5) * 2); hz_ = 0; } else { hx = pw(c, .94) * ((c > 0 ? hf : hb) + g); hz_ = pw(Math.max(0, d), .90) * (hs + g); }
-    let z = lerp(hz_, lz, k); if (inner || z < .03) z = Math.max(z, .006 * smooth(CROTCH, CROTCH - .06, y)); if (inner && y > CROTCH) z = 0; else if (inner) z *= smooth(CROTCH, CROTCH - .05, y);
+    let z = lerp(hz_, lz, k); { const rise_ = smooth(CROTCH - .045, CROTCH + .015, y), m = Math.min(a, Math.abs(a - .5)); if (!inner && rise_ > 0) z *= lerp(1, Math.sin(smooth(0, .13, m) * PI / 2), rise_); } /* down to the crotch the halves meet at the seam */ if (inner || z < .03) z = Math.max(z, .006 * smooth(CROTCH, CROTCH - .06, y)); if (inner && y > CROTCH) z = 0; else if (inner) z *= smooth(CROTCH, CROTCH - .05, y);
     return V(lerp(hx, lx, k), y + (t > .955 ? over * Math.max(0, c * r) * (t - .955) / .045 : 0), z);
   };
   const L = LEG + (side > 0 ? 2 : 0), own = p => { const z = Math.abs(p.z), u = p.y - HIP[1] - .34 * p.x; return smooth(.045, -.135, u) * Math.max(smooth(0, .070, z), smooth(CROTCH + .005, CROTCH - .085, p.y)); }, w = .080;
