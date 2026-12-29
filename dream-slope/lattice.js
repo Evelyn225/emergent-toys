@@ -21,7 +21,7 @@ export class Lattice {
   *build() { let i = 0; for (let w = 0; w < 3; w++) { for (const k of ['h', 'v']) for (let v = 0; v < VAR; v++) { for (let l = 0; l < LODS; l++) this.geo[`${w}${k}${v}${l}`] = segment(w, k, v, l); yield ++i / 24; } } for (let w = 0; w < 3; w++) for (const k of PIECES[w]) for (let l = 0; l < 2; l++) this.geo[`${w}${k}${l}`] = k === 'f0' ? fractalPart(w, l) : piece(w, k, l); }
   make() { return { group: new THREE.Group(), sets: {} }; }
   set(T, key, cap) {
-    let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key.replace('~', '')], key.at(-1) === '~' ? this.fading : this.mat, cap); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
+    let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key.replace('~', '')], key.at(-1) === '~' ? this.fading : this.mat, cap); m.frustumCulled = false; m.count = 0; m.renderOrder = .1 + (/^\d[hv]\d/.test(key) ? +key.replace('~', '').at(-1) : key.at(-1) === '0' ? 2 : 4) * .1; /* after the hill, nearest first: whatever is hidden is then never painted */ m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
     return s;
   }
   // every shape in every town, once, so the graphics card has them all before you set off

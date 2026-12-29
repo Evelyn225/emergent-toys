@@ -26,8 +26,8 @@ float sunlight(vec3 P, vec3 N) {
   float k = 1. - max(dot(N, uSun), 0.);
   vec3 a = (uSM0 * vec4(P + N * (.03 + .07 * k), 1.)).xyz, b = (uSM1 * vec4(P + N * (.2 + .5 * k), 1.)).xyz, c = (uSM2 * vec4(P + N * (1. + 2.6 * k), 1.)).xyz;
   float s = 1.;
-  if (all(lessThan(abs(c.xy - .5), vec2(.495))) && c.z < 1.) s = tap(uShadow2, c, 1. / 2048.);
   if (all(lessThan(abs(b.xy - .5), vec2(.49))) && b.z < 1.) s = tap(uShadow1, b, 1. / 2048.);
+  else if (all(lessThan(abs(c.xy - .5), vec2(.495))) && c.z < 1.) s = tap(uShadow2, c, 1. / 2048.);
   vec2 e = abs(a.xy - .5); if (all(lessThan(e, vec2(.49))) && a.z < 1.) s = min(s, mix(tap(uShadow0, a, 1. / 2048.), 1., smoothstep(.4, .49, max(e.x, e.y))));
   return s;
 }

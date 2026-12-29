@@ -75,7 +75,10 @@ export class Post {
         if (kind == 3) c = mix(cassette(Q, res), vec3(.96), white * .9);
         if (cell > 0.) c = floor(clamp(c, 0., 1.) * shades + bayer(floor(q * res / cell))) / shades; /* big square dots, and as many colours as an old console could manage */ gl_FragColor = vec4(c, 1.); }`);
   }
+  // how many of the screen's pixels across one of the old console's dots is
+  cells(h) { return this.look === 'ps1' ? Math.max(2, Math.round(h / 270)) : this.look === 'ps1 light' ? Math.max(1.5, Math.round(h / 270) / 2) : 0; }
   size(w, h, samples) {
+    const c = this.cells(h), k = c ? Math.min(1, (samples ? 1.4 : 1) / c) : 1; w = Math.round(w * k); h = Math.round(h * k); this.dots = c * k; // little is worked out that the dots would hide
     for (const t of this.all || []) { t.depthTexture?.dispose(); t.dispose(); } const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.scene = mk(w, h, { depthBuffer: true, samples, depthTexture: d }); this.a = mk(w, h); this.occ = mk(w, h, { type: THREE.UnsignedByteType }); this.hist = [mk(w, h), mk(w, h)]; this.shaft = mk(w >> 2, h >> 2); this.lensT = null; this.chain = [1, 2, 3, 4, 5].map(i => mk(w >> i, h >> i)); this.all = [this.scene, this.a, this.occ, ...this.hist, this.shaft, ...this.chain]; this.w = w; this.h = h;
   }
@@ -91,7 +94,7 @@ export class Post {
       if (!this.lensT) { const mk = (a, b) => { const t = new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: THREE.HalfFloatType, depthBuffer: false }); this.all.push(t); return t; }; this.lensT = [mk(this.w >> 1, this.h >> 1), mk(this.w >> 1, this.h >> 1), mk(this.w, this.h)]; } const [p, g, out] = this.lensT, A = this.lensA.uniforms, B = this.lensB.uniforms, C = this.lensC.uniforms;
       for (const u of [A, C]) { u.dep.value = this.scene.depthTexture; u.proj.value.copy(o.proj); u.lens.value.set(F.r, F.a, F.b, F.near); u.tex.value = this.a.texture; } A.px.value.set(...px); fullscreen(r, this.lensA, p); B.tex.value = p.texture; B.h.value = p.height; B.taps.value = o.taps || 34; B.px.value.set(1 / p.width, 1 / p.height); fullscreen(r, this.lensB, g); C.wide.value = g.texture; C.h.value = this.h; C.px.value.set(.5 / g.width, .5 / g.height); fullscreen(r, this.lensC, out); pic = out;
     }
-    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.film.value = this.look === 'film' ? .055 : 0; f.tick.value = Math.floor((o.clock || 0) * 24) % 4096; f.night.value = U.uNight.value; f.cell.value = this.look?.includes('ps1') ? this.look === 'ps1' ? Math.max(2, Math.round(this.h / 270)) : Math.max(1.5, Math.round(this.h / 270) / 2) : 0; f.shades.value = this.look === 'ps1' ? 23 : 40; f.kind.value = KIND[this.look] || 0; f.time.value = (o.clock || 0) % 600; f.asp.value = this.w / this.h;
+    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.film.value = this.look === 'film' ? .055 : 0; f.tick.value = Math.floor((o.clock || 0) * 24) % 4096; f.night.value = U.uNight.value; f.cell.value = this.dots; f.shades.value = this.look === 'ps1' ? 23 : 40; f.kind.value = KIND[this.look] || 0; f.time.value = (o.clock || 0) % 600; f.asp.value = this.w / this.h;
     fullscreen(r, this.final, null); r.autoClear = ac;
   }
 }
