@@ -122,6 +122,7 @@ function pileDown(e) {
     const s = front(); if (!s || s.auto) return; if (Math.abs(x - s.x) > s.h * 0.45 || Math.abs(y - s.y) > s.h * 0.6) return; pile.grab = { id: e.pointerId, x, y, x0: s.x - x, y0: s.y - y, sx: x, sy: y, path: [[x, y, e.timeStamp]], gy: clamp((y - s.y) / s.h, -0.5, 0.5), tick: Math.round(s.face * 12), from: s.face }; hiss(2600, 3800, 0.04, 0.25, 2); buzz(5);
 }
 function pileMove(e) {
+    if (pile && pile.done) { if (e.pointerType === 'touch') return; const s = shown.find(s => Math.abs(e.clientX - s.tx) < s.th * 0.36 && Math.abs(e.clientY - s.ty) < s.th * 0.5); if (s) peek(s, () => describe(s.card, s.isNew)); else unpeek(); return; }
     const q = pile && pile.grab, s = front(); if (!q || !s || q.id !== e.pointerId) return; q.x = e.clientX; q.y = e.clientY; q.path.push([q.x, q.y, e.timeStamp]); while (q.path.length > 2 && e.timeStamp - q.path[0][2] > 90) q.path.shift(); if (s.up) return;
     // Turned by hand, with a click for every notch of the way.
     q.way ||= Math.sign(q.x - q.sx); s.way = q.way || 1; s.face = clamp(q.from + (q.x - q.sx) * s.way / (s.h * 0.62), 0, 1); const n = Math.floor(s.face * 12); if (n !== q.tick) { q.tick = n; tone(420 + n * 60, 440 + n * 60, 0.03, 0.12, 'square'); buzz(5 + n); } if (s.face > 0.8) { pile.grab = null; shone(s); }

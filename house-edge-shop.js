@@ -7,9 +7,15 @@ const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
 const full = it => it.what === 'charm' && g.charms.length >= g.slots;
 
+// With a mouse, or the Tab key, the sign says what something does as soon as you are on it, and goes back to what it said when you leave.
+// A finger has nothing to point with, so there it takes a tap.
+let peeked = null, peeking = false;
+function unpeek() { if (!peeked) return; const { was } = peeked; peeked = null; $('say').replaceChildren(...was); }
+function peek(id, tell) { if (peeked && peeked.id === id) return; const was = peeked ? peeked.was : [...$('say').childNodes]; peeking = true; tell(); peeking = false; peeked = { id, was }; }
+function peeks(b, id, tell) { b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') peek(id, tell); }); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) peek(id, tell); }); for (const k of ['pointerleave', 'blur']) b.addEventListener(k, () => { if (peeked && peeked.id === id) unpeek(); }); }
 // Real buttons laid over what is drawn, so taps, keys and screen readers all work.
 function layButtons(list) {
-    $('pockets').replaceChildren(...list.map(([x, y, h, label, act, off]) => { const b = document.createElement('button'); b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.setAttribute('aria-label', label); b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
+    unpeek(); $('pockets').replaceChildren(...list.map(([x, y, h, label, act, off, tell]) => { const b = document.createElement('button'); b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.setAttribute('aria-label', label); b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); if (tell) peeks(b, label + x, tell); return b; }));
 }
 function shelfAt(i) {
     const n = g.picking() ? 3 : 6, low = HH < 480, wide = W > HH * 1.05, cols = wide ? n : 3, rows = n / cols, slim = HH >= 480 && W < 700, top = low ? n === 3 ? 100 : 84 : underSign() + (n === 3 ? 36 : slim ? -14 : 4), bot = shelfBot + (slim ? 44 : 10), cw = Math.min(W - (low ? 100 : 16), n === 3 ? 780 : 1080) / cols, rh = Math.min((HH - top - bot) / rows, 330), h = Math.min(rh * (n === 3 ? 0.84 : 0.8), n === 3 ? 330 : rh - 36, cw * 0.92 / 0.72);
@@ -35,8 +41,9 @@ function shopButtons() {
     list.push(...more, ['Leave the store', () => breather(), 'big']);
     buttons(...list); keepRun();
 }
-function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : it.free ? ', free' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold])); }
-function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); say(nameOf(it), full(it) ? doesOf(it) + ' You can only carry ' + g.slots + '. Sell one first.' : doesOf(it)); if (it.what === 'card') pairLine(it.card); shopButtons(); }
+function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : it.free ? ', free' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold, () => tellOf(it)])); }
+function tellOf(it) { say(nameOf(it), full(it) ? doesOf(it) + ' You can only carry ' + g.slots + '. Sell one first.' : doesOf(it)); if (it.what === 'card') pairLine(it.card); }
+function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); tellOf(it); shopButtons(); }
 function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 6; i++) soldAt[i] = { in: 0.06 * i + 0.25 }; say('New stock', 'Tap one to see what it does.'); fitShop(); }
 function purchase(i) {
     const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
@@ -120,7 +127,7 @@ const home = note => camp ? breather(note) : shop(note);
 function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'It costs ' + g.cutCost() + ' chips, and more each time.'); else say('Your deck', g.deck.length + ' cards. ' + (g.merges() ? 'Three the same can be merged into a shinier one.' : 'Tap one to change it.')); layDeck(); }
 function layDeck() {
     if (deckBack === 'charms') return layCharms(); if (camp) { const more = Math.ceil(deckRows().length / (deckGrid(deckRows().length).cols * deckGrid(deckRows().length).rows)) > 1; campButtons(more); campBot = Math.max($('do').offsetHeight + (HH < 480 ? 12 : 30), HH >= 480 && W < 700 ? 238 : 0); if (landing && !landing.t) { const all = deckRows(), G = deckGrid(all.length); deckPage = Math.max(0, Math.floor(all.findIndex(d => d.card === landing.card) / (G.cols * G.rows))); } } const { pages, list } = deckSpots();
-    layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (g.canMerge(d.card) ? ', can be merged' : ''), () => work(d)]));
+    layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (g.canMerge(d.card) ? ', can be merged' : ''), () => work(d), false, () => describe(d.card)]));
     if (camp) campButtons(pages > 1); else buttons(...(pages > 1 ? [moreCards] : []), ['Back', () => shop(), true]);
 }
 const moreCards = ['More cards', () => { deckPage++; const n = deckRows().length, G = deckGrid(n); deckPage %= Math.ceil(n / (G.cols * G.rows)); layDeck(); }];
@@ -141,7 +148,7 @@ function shine(d) {
 function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', 'You can carry ' + g.slots + '. Tap one to read it or sell it.'); layCharms(); }
 const charmSpots = () => { const ids = g.gift || g.charms, n = ids.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 74 : underSign(), room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return ids.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
 function layCharms() {
-    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell for ' + g.worthOf(d.id) + '{c}', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }]));
+    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell for ' + g.worthOf(d.id) + '{c}', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }, false, () => say(charmOf(d.id).name, charmOf(d.id).does)]));
     if (!g.gift) buttons(['Back', () => home(), true]);
 }
 function deckCards(put, dt) { if (melt) return meltCards(put, dt); if (deckBack === 'charms') { charmSpots().forEach((d, i) => { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : 0)), h: d.h, cell: charmCell(d.id) }); }); return; } if (camp) flyBy(put, dt); if (landing && (landing.t += dt / 0.5) >= 1) { const at = deckSpots().list.find(d => d.card === landing.card); landing = null; if (at) { clay(1, 0.8); thunk(0.5); buzz(18); screenBurst(at.x, at.y, 16, COLOR[at.card.kind], 260); } }

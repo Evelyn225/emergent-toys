@@ -14,7 +14,8 @@ function boardAt(i) {
     const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h];
 }
 function openBoard(items, words, ask) { mode = 'board'; shown = []; pack = null; pile = null; hover = [-999, -999]; board = { items, on: -1, ask, words }; say(...words); ask(null); layBoard(); }
-function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', locked. ' + it.lock.text : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); say(it.name, it.lock ? it.lock.text : it.does); if (it.kind != null) pairLine({ kind: it.kind }); board.ask(it); }])); }
+function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', locked. ' + it.lock.text : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); boardTell(it); board.ask(it); }, false, () => boardTell(it)])); }
+function boardTell(it) { say(it.name, it.lock ? it.lock.text : it.does); if (it.kind != null) pairLine({ kind: it.kind }); }
 function boardCards(put, dt) {
     board.items.forEach((it, i) => {
         const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0;
