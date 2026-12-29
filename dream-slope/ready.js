@@ -23,15 +23,19 @@ export class Ready {
     const gl = this.r.getContext(), f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!f) return; gl.flush();
     for (const t = performance.now(); performance.now() - t < most && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED;) await breathe(4); gl.deleteSync(f);
   }
+  dot(list, cam, on) {
+    const r = this.r, clear = r.autoClear; on.scissor.set(0, 0, 1, 1); on.scissorTest = true; r.setRenderTarget(on); r.autoClear = false; this.one.children = list; r.render(this.one, cam);
+    r.autoClear = clear; on.scissorTest = false; on.scissor.set(0, 0, on.width, on.height); r.setRenderTarget(null); this.one.children = [];
+  }
+  // send one thing over, wherever it is and whether or not it can be seen
+  send(m, cam, on) { const cull = m.frustumCulled; m.frustumCulled = false; if (m.matrixWorldNeedsUpdate) m.updateMatrixWorld(); this.dot([m], cam, on); m.frustumCulled = cull; }
   // draw what is showing in here a few things at a time, on to a single dot: sending it all is the point, not the picture. to: what to
   // draw on, asked every time because the window may change size in between
   async draw(scene, cam, to, say) {
-    const r = this.r, all = [], clear = r.autoClear; scene.updateMatrixWorld(); scene.traverseVisible(o => { if (o.isMesh || o.isPoints) all.push(o); });
+    const all = []; scene.updateMatrixWorld(); scene.traverseVisible(o => { if (o.isMesh || o.isPoints) all.push(o); });
     for (let i = 0, n = 4; i < all.length;) { // as many at a time as fit in a frame or so
-      const t = performance.now(), on = to(); on.scissor.set(0, 0, 1, 1); on.scissorTest = true; r.setRenderTarget(on); r.autoClear = false; this.one.children = all.slice(i, i += n); r.render(this.one, cam);
-      r.autoClear = clear; on.scissorTest = false; on.scissor.set(0, 0, on.width, on.height); r.setRenderTarget(null); await this.caught(); say(Math.min(1, i / all.length));
+      const t = performance.now(); this.dot(all.slice(i, i += n), cam, to()); await this.caught(); say(Math.min(1, i / all.length));
       const ms = performance.now() - t; n = ms < 20 ? n * 2 : ms > 45 ? Math.max(1, n >> 1) : n;
     }
-    this.one.children = [];
   }
 }
