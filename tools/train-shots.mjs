@@ -19,11 +19,11 @@ await page.evaluate(async () => {
   window.go = (at, eye) => { D.view = null; const goal = at === 'in' ? n.from + 26 : at === 'out' ? n.to - 4 : n.near + (n.far - n.near) * at + 60, was = performance.now(); let c = 0, mounts = 0;
     for (; c < 90 && !(T.line && T.tail + L >= goal); c += dt) { const lead = T.line ? T.tail + L - 20 - S.t : 9; S.v = S.roof ? S.v : lead > 30 ? 26 : lead < -10 ? 12 : 19; if (eye === 'roof') { if (!S.roof && mounts < 60) { mounts++; up(); } } else { S.roof = null; S.x = P.centre(S.t) + 2; S.dir = S.th = P.heading(S.t); S.y = P.height(S.x, S.t); S.air = 0; S.grind = 0; S.way = null; } S.safe = 0; D.step(dt); }
     if (eye === 'roof' && !S.roof) { up(); for (let i = 0; i < 12; i++) D.step(dt); } D.run(.04, .02); return { ms: performance.now() - was | 0, c: +c.toFixed(1), tail: T.tail | 0, v: +T.v.toFixed(1), S: S.t | 0, on: !!S.roof }; };
-  window.take = (hour, look, eye) => { D.at(hour); const b = document.getElementById('look'); for (let i = 0; i < 6 && D.post.look !== look; i++) b.onclick(); if (Array.isArray(eye)) aim(eye); else D.view = null; D.step(1 / 600); if (Array.isArray(eye)) aim(eye); return D.shot(1 / 600); };
+  window.take = (hour, look, eye) => { D.at(hour); const b = document.getElementById('look'); for (let i = 0; i < 6 && D.post.look !== look; i++) b.onclick(); if (Array.isArray(eye)) aim(eye); else D.view = null; D.step(1 / 600); if (Array.isArray(eye)) aim(eye); const i = D.shot(1 / 600); return { ...i, png: document.querySelector('canvas').toDataURL('image/png') }; };
 }); tell('set up');
 let last = '';
 for (const [name, hour, look, at, eye] of SETS[SET]) { try {
     const k = at + (Array.isArray(eye) ? '' : eye); if (k !== last) tell('to', k, JSON.stringify(await page.evaluate(([a, e]) => go(a, e), [at, eye]))); last = k;
-    stats[name] = await page.evaluate(a => take(...a), [hour, look, eye]); await page.screenshot({ path: `${OUT}/${name}.png` }); tell(name, JSON.stringify(stats[name]));
+    const { png, ...i } = await page.evaluate(a => take(...a), [hour, look, eye]); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(png.split(',')[1], 'base64')); stats[name] = i; tell(name, JSON.stringify(stats[name]));
   } catch (e) { tell('FAILED', name, e.message.slice(0, 600)); } }
 fs.writeFileSync(`${OUT}/${SET}.json`, JSON.stringify(stats)); await b.close(); srv.close();
