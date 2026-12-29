@@ -76,7 +76,7 @@ export class Swing {
   constructor(l = .15) { this.l = l; this.p = new THREE.Vector3(0, -l, 0); this.v = new THREE.Vector3(); this.from = new THREE.Vector3(1e9, 0, 0); this.d = new THREE.Vector3(); this.m = new THREE.Matrix4(); this.x = new THREE.Vector3(); this.z = new THREE.Vector3(); }
   step(dt, at, push, solid) {
     const { p, v, d, l } = this; if (this.from.distanceToSquared(at) > .25) { p.copy(at).addScaledVector(push, l / (push.length() || 1)); v.set(0, 0, 0); } this.from.copy(at); const n = Math.max(1, Math.ceil(dt / .008)), h = dt / n;
-    for (let i = 0; i < n && h > 0; i++) { v.addScaledVector(push, h).multiplyScalar(Math.exp(-1.9 * h)); d.copy(p); p.addScaledVector(v, h).sub(at).setLength(l).add(at); if (solid) clear(p, solid, .030).sub(at).setLength(l).add(at); v.subVectors(p, d).divideScalar(h).clampLength(0, 3.2); }
+    for (let i = 0; i < n && h > 0; i++) { v.addScaledVector(push, h).multiplyScalar(Math.exp(-1.9 * h)); d.copy(p); p.addScaledVector(v, h).sub(at).setLength(l).add(at); if (solid) for (let k = 0; k < 4; k++) clear(p, solid, .034).sub(at).setLength(l).add(at); v.subVectors(p, d).divideScalar(h).clampLength(0, 3.2); }
   }
   // where the thing on the end of it is drawn: hung from at, turned to face front
   pose(at, front) { const { d, x, z, m, p } = this; d.subVectors(at, p).normalize(); x.copy(front).addScaledVector(d, -front.dot(d)); if (x.lengthSq() < 1e-6) x.set(d.y, -d.x, 0); x.normalize(); z.crossVectors(x, d); return m.makeBasis(x, d, z).setPosition(at); }
