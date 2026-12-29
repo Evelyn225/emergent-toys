@@ -125,10 +125,46 @@ test('you land the way you were pointing, and stay that way until you say', asyn
   const { Ride } = await load('ride.js'), { height } = await load('path.js'), go = (S, n, input = {}, opt = {}) => { for (let i = 0; i < n; i++) S.step(1 / 90, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0, ...input }, opt); };
   const drop = spin => { const S = new Ride(300); S.v = 20; S.y = height(S.x, S.t) + .02; S.air = 1; S.vy = -7; S.spin = spin; go(S, 2); assert.equal(S.air, 0, 'landed'); return S; };
   let S = drop(Math.PI); go(S, 120); assert.ok(Math.abs(Math.abs(S.spun) - Math.PI) < .02, 'a 180 leaves you riding backwards'); assert.ok(S.v > 10, 'and still going');
-  go(S, 60, { d: 1 }); assert.ok(Math.abs(S.spun) < .1, 'the brakes swing you round');
+  go(S, 60, { d: 1 }); go(S, 60); assert.ok(Math.abs(Math.abs(S.spun) - Math.PI) < .02, 'the brakes alone leave you that way');
   S = drop(2 * Math.PI); go(S, 60); assert.ok(Math.abs(S.spun) < .01, 'a 360 leaves you as you were');
   const straight = drop(0), off = drop(-.7); go(straight, 20); go(off, 20); assert.ok(off.dir > straight.dir + .2, 'landing crooked carries you off that way');
   S = drop(Math.PI); go(S, 60, {}, { auto: true }); assert.ok(Math.abs(S.spun) < .1, 'on its own it always faces the way it is going');
+});
+
+test('hold the brakes and steer to turn round: chest first to the left, back first to the right, once a push, and smoothly', async () => {
+  const { Ride, BRAKE } = await load('ride.js'), { heading } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, near = (a, b) => Math.abs(Math.cos(a) - Math.cos(b)) < .01;
+  const ride = (back = 0, v = 22) => { const S = new Ride(300); S.v = v; if (back) S.face = S.spun = Math.PI; S.turns = 0; S.on = w => { if (w === 'revert') S.turns++; }; return S; }, board = S => S.spin + S.spun + S.twist;
+  const go = (S, secs, input = {}, { mirror = false, fps = 90 } = {}) => { let fast = 0, eyes = 0, was = board(S), body = S.spun; const wrap = a => Math.abs(a - Math.round(a / 2 / Math.PI) * 2 * Math.PI) * fps; for (let i = 0; i < secs * fps; i++) { S.step(1 / fps, { ...idle, ...input }, { mirror }); fast = Math.max(fast, wrap(board(S) - was)); eyes = Math.max(eyes, wrap(S.spun - body)); was = board(S); body = S.spun; } return { fast, eyes }; };
+  // straight on the brakes: across the hill on your heels, facing down it, and back the way you came. However long you hold them
+  for (const back of [0, 1]) { const S = ride(back); go(S, .5, { d: 1 }); assert.ok(Math.sin(board(S)) > .9, 'facing down the hill'); go(S, 4, { d: 1 }); assert.equal(S.turns, 0); assert.ok(S.v < .1, 'stopped'); go(S, .6); assert.ok(near(board(S), back * Math.PI) && !!S.face === !!back, 'as you were'); }
+  // left goes round chest first, right goes round with your back to the hill, from either stance, at any speed, by key, stick or phone
+  for (const fps of [40, 90, 144]) for (const back of [0, 1]) for (const [push, chest] of [[{ l: 1 }, 1], [{ r: 1 }, -1], [{ axis: -.45 }, 1], [{ axis: .45 }, -1]]) for (const v of [.3, 9, 22, 40]) {
+    const S = ride(back, v), name = `${back ? 'switch ' : ''}${JSON.stringify(push)} at ${v}, ${fps} fps`; const a = go(S, .3, { ...push, d: 1 }, { fps }); assert.equal(S.turns, 0, `${name}: a dab of the brakes in a turn is only that`); assert.ok(Math.sin(board(S)) * chest * (back ? -1 : 1) > .8, `${name}: on the edge that goes that way`);
+    const b = go(S, .6, { ...push, d: 1 }, { fps }); assert.equal(S.turns, 1, name); assert.ok(!!S.face !== !!back); const c = go(S, 1.6, {}, { fps }), speed = S.v, off = S.dir - heading(S.t); for (let i = 0; i < 6 && S.air; i++) go(S, .5, {}, { fps }); if (S.score) continue; /* very fast, the ground can drop away */ assert.ok(near(board(S), back ? 0 : Math.PI) && near(S.spun, board(S)), `${name}: all the way round, and you with it`); assert.equal(S.score, 0, 'it is not a trick');
+    for (const q of [a, b, c]) assert.ok(q.fast < 11 && q.eyes < 6.5, `${name}: board ${q.fast.toFixed(1)}, you ${q.eyes.toFixed(1)} rad/s`); assert.ok(v < 20 || speed > v * .6 && Math.abs(off) < .9, `${name}: still going, ${speed.toFixed(0)} m/s, ${off.toFixed(2)} off`);
+  }
+  // one push, one turn: it waits there on the brakes. Let go of the side and push again for another
+  { const S = ride(); go(S, 5, { d: 1, l: 1 }); assert.equal(S.turns, 1); assert.ok(S.v < .1, 'it was braking all along'); go(S, .1, { d: 1 }); go(S, 1.2, { d: 1, r: 1 }); assert.equal(S.turns, 2); assert.equal(S.face, 0, 'and back the same way'); }
+  // on your heels first and then the other way: through straight, without a snap
+  { const S = ride(); go(S, .6, { d: 1 }); const q = go(S, 1.3, { d: 1, r: 1 }); assert.equal(S.turns, 1); assert.ok(q.fast < 10, `${q.fast.toFixed(1)} rad/s`); }
+  // either way from wherever the board is, and about as quickly: from the brakes alone, from half way round the other way, and back again from nearly all the way round
+  for (const back of [0, 1]) for (const [first, secs] of [[{}, .5], [{ l: 1 }, .3], [{ r: 1 }, .3], [{ l: 1 }, 1], [{ r: 1 }, 1]]) for (const key of ['l', 'r']) { if (first[key]) continue; const S = ride(back), name = `${back ? 'switch, ' : ''}${JSON.stringify(first)} for ${secs} s, then ${key}`; go(S, secs, { d: 1, ...first }); const had = S.turns, from = board(S); let c = 0, went = 0, was = from; for (; c < 1.5 && S.turns === had; c += 1 / 90) { S.step(1 / 90, { ...idle, d: 1, [key]: 1 }); const d = board(S) - was; went += d - Math.round(d / 2 / Math.PI) * 2 * Math.PI; was = board(S); }
+    assert.ok(went * (key === 'l' ? 1 : -1) > .2, `${name}: swings that way, ${went.toFixed(2)}`); assert.ok(c < .6, `${name}: round in ${c.toFixed(2)} s`); const q = go(S, 1.6); assert.ok(near(board(S), S.face) && q.fast < 11, name); assert.equal(!!S.face, (back + S.turns) % 2 === 1, name); }
+  // already leaning on your toes when you brake: those are what you brake on
+  { const S = ride(); go(S, .4, { r: 1 }); go(S, .03, {}); go(S, .4, { d: 1 }); assert.ok(Math.sin(board(S)) < -.9); }
+  // through your own eyes left is always round to the left, though riding backwards the line is steered from the other side
+  { const S = ride(1); go(S, .8, { d: 1, l: 1 }, { mirror: true }); assert.equal(S.turns, 1); assert.equal(S.face, 0); go(S, 1.2, {}, { mirror: true }); assert.ok(near(board(S), 0)); }
+  assert.ok(BRAKE.across < BRAKE.over && BRAKE.over < Math.PI - BRAKE.rest);
+});
+
+test('a turn on the brakes never becomes a trick, and what you do next is named for the way you now ride', async () => {
+  const { Ride } = await load('ride.js'), { rail } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const wait of [0, .1, .25, .6]) { const S = new Ride(300); let land = null; S.v = 24; S.on = (w, q) => { if (w === 'land') land ||= q; }; const go = (secs, input) => { for (let i = 0; i < secs * 90; i++) S.step(1 / 90, { ...idle, ...input }); };
+    go(.75, { d: 1, l: 1 }); assert.ok(S.face); go(wait, {}); S.step(1 / 90, { ...idle, pop: 1 }); S.y += 2.5; assert.ok(S.air); const face = S.face; for (let i = 0; i < 400 && !land; i++) S.step(1 / 90, idle); // jumping off in the middle of it
+    assert.ok(land && !land.bad && !land.half, `after ${wait} s: ${JSON.stringify(land)}`); assert.equal(Math.abs(S.face), Math.abs(face)); assert.ok(!/180|cab/.test(land.words.join(' ')), land.words.join(' ')); }
+  { const S = new Ride(300); let land = null; S.v = 24; S.on = (w, q) => { if (w === 'land') land ||= q; }; for (let i = 0; i < 70; i++) S.step(1 / 90, { ...idle, d: 1, l: 1 }); for (let i = 0; i < 60; i++) S.step(1 / 90, idle); S.leave(0); S.y += 1; S.vy = 4; for (let i = 0; i < 400 && !land; i++) S.step(1 / 90, { ...idle, r: Math.abs(S.spin) < 1.6 ? 1 : 0 }); assert.match(land.words.join(' '), /half cab/); assert.equal(land.half, 1); assert.equal(S.face, 0, 'and that brings you back'); }
+  // on a rail the brakes don't turn you
+  let t = 400; while (!rail(t) || rail(t).tube || rail(t).wide) t += 5; const r = rail(t), { centre, railTop } = await load('path.js'), S = new Ride(r.from + 6); S.x = centre(S.t) + r.off; S.y = railTop(S.t, r); S.v = 20; S.grip(0); for (let i = 0; i < 20 && S.grind; i++) S.step(1 / 90, { ...idle, d: 1, l: i < 5 ? 1 : 0 }); assert.equal(S.face, 0); assert.equal(S.skew, 0);
 });
 
 test('running into things: they give way, it costs you speed and never your line', async () => {
@@ -271,7 +307,7 @@ test('no finger goes through anything in any animation but for a blink in a spin
 test('a rider stays in one piece whatever they do', async () => {
   const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.you), at = (b, y) => new THREE.Vector3(0, y, 0).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
   for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 19 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
-  const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
+  const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: .4, skid: -1, way: -1.32 }, { crouch: .5, lean: 1, skid: -1, way: 1.82 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
   for (const o of poses) for (let n = 0; n < 90; n++) { r.pose(1 / 60, { lean: 0, speed: 20, ...o }); const name = JSON.stringify(o);
     for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite), name);
     for (const i of [0, 1]) { const upper = at(9 + i * 2, -.435), lower = at(10 + i * 2, -.435), foot = at(10 + i * 2, -.855); assert.ok(upper.distanceTo(lower) < .002, `${name} knee comes apart`); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${name} foot leaves the board`); assert.ok(at(3 + i * 2, -.285).distanceTo(at(4 + i * 2, -.285)) < .002, `${name} elbow`); }
