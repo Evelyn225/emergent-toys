@@ -701,14 +701,14 @@ export const steamMaterial = () => new THREE.ShaderMaterial({ uniforms: U, trans
   vertexShader: `attribute vec2 corner; varying vec2 q; varying vec3 vP; flat varying vec3 vA, vB; flat varying mat2 vR; void main() { mat4 m = instanceMatrix; vA = m[0].xyz; vB = m[1].xyz; q = corner; vec4 w = modelMatrix * vec4(m[3].xyz, 1.); mat3 e = transpose(mat3(viewMatrix)); w.xyz += (e[0] * corner.x + e[1] * corner.y) * vA.x; vP = w.xyz;
     float a = vA.y * 40. + vA.z * (fract(vA.y * 7.) - .5) * 1.8; vR = mat2(cos(a), sin(a), -sin(a), cos(a)); gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: `${LIGHT} varying vec2 q; varying vec3 vP; flat varying vec3 vA, vB; flat varying mat2 vR;
-float lumps(vec2 p) { vec2 u = vR * p * .17 + vA.y * vec2(3.7, 9.1); return texture(uNoise, u + vec2(0., -vA.z * .11)).r * .58 + texture(uNoise, u * 2.3 + vec2(vA.z * .16, .3)).b * .30 + texture(uNoise, u * 3.1 - .2).g * .22; }
+float lumps(vec2 p) { vec2 u = vR * p * .17 + vA.y * vec2(3.7, 9.1); return texture(uNoise, u + vec2(0., -vA.z * .11)).r * .74 + texture(uNoise, u * 2.3 + vec2(vA.z * .16, .3)).b * .24 + texture(uNoise, u * 3.1 - .2).g * .10; }
 void main() {
   float r = length(q); if (r > 1.) discard; vec3 V = cameraPosition - vP; float dist = length(V); V /= max(dist, 1e-4);
   float n = lumps(q), in_ = 1. - r + (n - .52) * 1.15, thr = mix(.10, .62, vA.z * vA.z), a = smoothstep(thr, thr + mix(.20, .55, vA.z), in_) * smoothstep(1., .80, r) * vB.x; a *= smoothstep(vA.x * .35 + .3, vA.x * 1.6 + 1.2, dist); if (a < .008) discard; // it thins out as you go into it, and you never see that it is flat
-  vec2 e = vec2(.16, 0.), g = vec2(lumps(q + e) - n, lumps(q + e.yx) - n) / e.x; vec3 N = normalize(vec3(q * .95 - g * 1.05, sqrt(max(1. - r * r, 0.)) * .85 + .22)) * mat3(viewMatrix);
+  vec2 e = vec2(.16, 0.), g = vec2(lumps(q + e) - n, lumps(q + e.yx) - n) / e.x; vec3 N = normalize(vec3(q - g * .8, sqrt(max(1. - r * r, 0.)) * .85 + .22)) * mat3(viewMatrix);
   float sh = sunlight(vP, N), to = dot(N, uSun) * .5 + .5, deep = smoothstep(.25, .72, n), thru = pow(facing(-V, uSun), 5.) * (1. - .75 * a);
   vec3 alb = mix(vec3(.94, .95, .97), vec3(.33, .31, .33), vB.y * (1.15 - .55 * n)); // white steam, greyer the more smoke is in it
-  vec3 c = alb * (uSunCol * sh * (.10 + .80 * to * to + thru * 1.1) + mix(uBounce, uSkyCol, N.y * .5 + .5) * (.78 + .30 * deep)) * mix(.72, 1.04, deep);
+  vec3 c = alb * (uSunCol * sh * (.06 + .80 * to * to * to + thru * .8) * mix(.72, 1., smoothstep(-.7, .5, q.y)) + mix(uBounce, uSkyCol, N.y * .5 + .5) * (.78 + .30 * deep)) * mix(.72, 1.04, deep);
   c += vec3(1., .42, .12) * vB.z * (.10 + 1.3 * uNight) * (1. - .6 * r) * (1.2 - n); // lit from underneath, just out of the chimney
   gl_FragColor = vec4(air(c, vP), a); }` });
 
