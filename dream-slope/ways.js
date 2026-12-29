@@ -6,6 +6,9 @@ import { tram, siding, yarn, base, centre, heading, height, railTop, lead, CELL,
 import { clamp, smooth, hash2 } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
+export const ARC = .80, BEAD = .15; // how far round the chute goes, up each side, as an angle; and how thick the round lip along both edges of it is
+export const RIM = Math.sin(ARC) * (CUP + .1), RIMTOP = CUP - Math.cos(ARC) * (CUP + .1) + BEAD, EDGE = Math.asin(RIM / CUP); // the top of that lip, for grinding along: how far out, how far up, and the angle that is
+export const rimAt = q => RIMTOP / Math.sqrt(1 - Math.min(.8, q.g * q.g)); // straight up from the bottom of it, where it slopes. q: from at()
 export const WAVE = 52, HIGH = 3.0; // a switchback: how far it is from one top to the next, and how high they are
 export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
 export const SLIDES = .88; // of the places a slide could go, how many get one
