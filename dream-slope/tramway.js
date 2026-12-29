@@ -1,0 +1,41 @@
+// The little train that comes down beside the run. Where its line goes and what shape its roofs are, as plain numbers, so that it
+// can be ridden without a screen. The last wagon is a ramp trailing in the snow: you come up behind it, and up on to the roofs,
+// and along them as far as the tender, where there is another ramp and then nothing. tram.js draws it
+import { clamp, smooth, damp } from './util.js';
+import { base, centre, height, tram, TRAM, seed } from './path.js';
+
+export const HALF = 1.42, LIFT = .45; // half its width; how far the rails hang over the snow
+// from the back: what it is, where along the train it begins and ends, and how high the top of it is at each of those
+const kinds = [['ramp', 12], ['coach', 13], ['coach', 13], ['flat', 14], ['coach', 13], ['lamps', 13], ['flat', 14], ['coach', 13], ['tender', 7], ['engine', 10]], GAP_ = .9;
+export const ROOF = 3.35, FLOOR = 1.15;
+export const CARS = []; { let u = 0; for (const [kind, l] of kinds) { CARS.push({ kind, a: u, b: u + l }); u += l + GAP_; } }
+export const LONG_ = CARS.at(-1).b;
+// how high the top of it is above the rails, u metres from the back
+export function top(u) {
+  for (const { kind, a, b } of CARS) { if (u > b + GAP_ * .5) continue; const q = u - a;
+    if (kind === 'ramp') return Math.min(-LIFT + .12 + (ROOF + LIFT - .12) * smooth(-2, 12.5, q) , ROOF); if (kind === 'flat') return q < 7 ? FLOOR : FLOOR + (ROOF + .25 - FLOOR) * ((q - 7) / 7) ** 1.5;
+    if (kind === 'tender') return ROOF - .75 + 2.1 * Math.max(0, q / 7) ** 1.6; if (kind === 'engine') return 2.75; return ROOF; } return 2.75; }
+
+export class Tramway {
+  constructor(on = () => {}) { this.on = on; this.line = null; this.tail = 0; this.v = 0; this.known = new Map(); this.was = seed; }
+  // the way the line goes: evenly over the lumps, never into the snow, and off into the air at both ends
+  lay(n) {
+    const key = `${seed} ${n.n}`; if (this.known.has(key)) return this.known.get(key); if (this.known.size > 6) this.known.clear();
+    const S = 4, N = Math.ceil((n.to - n.from) / S) + 1, raw = [], hi = [], Y = new Float32Array(N); for (let i = 0; i < N; i++) { const t = n.from + i * S, x = this.across(n, t); raw.push(Math.max(height(x - 1.3, t), height(x, t), height(x + 1.3, t)) - base(t)); }
+    for (let i = 0; i < N; i++) hi.push(Math.max(...raw.slice(Math.max(0, i - 2), i + 3))); for (let i = 0; i < N; i++) { let y = 0, w = 0; for (let j = -4; j <= 4; j++) { const k = clamp(i + j, 0, N - 1), h = 5 - Math.abs(j); y += hi[k] * h; w += h; } Y[i] = y / w + LIFT; } // over and above the fall of the hill, or the highest would always be the one behind
+    const l = { ...n, Y, S }; this.known.set(key, l); return l;
+  }
+  away(n, t) { return Math.max(1 - smooth(n.from - 40, n.near, t), smooth(n.far, n.to + 40, t)); } // how far gone it is, at the ends
+  across(n, t) { return centre(t) - TRAM - 74 * this.away(n, t) ** 1.6; }
+  at(t, to = {}) { const l = this.line, y = u => { const f = clamp((u - l.from) / l.S, 0, l.Y.length - 1.001), i = Math.floor(f); return l.Y[i] + (l.Y[i + 1] - l.Y[i]) * (f - i) + base(u) + 46 * this.away(l, u) ** 1.7; }; to.x = this.across(l, t); to.y = y(t); to.a = Math.atan((this.across(l, t + 1) - this.across(l, t - 1)) / 2); to.g = (y(t + 1.5) - y(t - 1.5)) / 3; return to; }
+  // where you are on it: how far from the back, and how far to the right of the middle. Along the line is a little longer than along the hill
+  find(S, q = this.at(S.t, this.q ||= {})) { return { u: (S.t - this.tail) / Math.cos(q.a), l: (S.x - q.x) * Math.cos(q.a), q }; }
+  // it keeps by you until you are on it: just ahead, so that you catch it up; past you a little faster if you are alongside; and quickly by if you have got in front
+  update(dt, S) {
+    if (this.was !== seed) { this.was = seed; this.line = null; } const l = this.line;
+    if (!l) { const n = S.dream ? null : tram(S.t + 130); if (n && S.t < n.near - 60 && this.done !== `${seed} ${n.n}`) { this.line = this.lay(n); this.tail = n.from - LONG_ - 4; this.v = S.v + 3; this.on('tram'); } return; }
+    if (S.t > l.to + 60 || S.t < l.from - 400 || this.tail > l.to + 5) { this.line = null; this.done = `${seed} ${l.n}`; S.roof = null; return; }
+    const gap = this.tail - S.t, at = this.find(S), foot = at.u > -40 && at.u < 13 && Math.abs(at.l) < 3.5, want = S.roof || S.rode ? 23 : S.t < l.near - 10 ? S.v + clamp((34 - gap) * .5, -4, 14) : this.tail > l.far - 60 ? 27 : foot ? S.v - 5.5 : gap > 45 ? S.v - 9 : gap > 0 ? S.v - 5.5 : gap > -LONG_ ? S.v + 3 : S.v + 9;
+    this.v = damp(this.v, clamp(want, 9, 46), S.roof || S.rode ? 1.2 : 2.5, dt); this.tail += this.v * Math.cos(this.at(this.tail).a) * dt;
+  }
+}

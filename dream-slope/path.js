@@ -32,7 +32,13 @@ const flat = t => { const n = nave(t); return n && t > n.from - 70 && t < n.to +
 const drop = t => { const n = nave(t); return n && t > n.to ? 7 * smooth(n.to + 2, n.to + 42, t) * (1 - smooth(n.to + 100, n.to + 330, t)) : 0; }; // and it falls away outside, for the jump
 export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043) - drop(t);
 const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.to + 110 ? smooth(n.from - 170, n.from - 70, t) * (1 - smooth(n.to + 30, n.to + 110, t)) : 0; }; // and there is a way round it on both sides: a broad shelf, no cliff
-export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1) * (1 - .9 * round_(t)); // which way the ridge leans
+// In some stretches a little train comes down out of the sky on the uphill side, runs along beside you, and goes back up (tramway.js).
+// from, to: where its line is; near, far: the part of that which is down on the snow, TRAM metres to the left of the middle
+export const TRAM = 8.7;
+export const tram = t => { const n = Math.floor(t / ZONE), c = n * ZONE + CELL; return n >= 0 && hash2(n + seed * 101, 83) < .55 && t > c + 80 && t < c + 1300 ? { n, from: c + 110, near: c + 280, far: c + 1100, to: c + 1270 } : null; };
+const bed = t => { const n = tram(t); return n ? smooth(n.from - 30, n.near - 30, t) * (1 - smooth(n.far + 30, n.to + 30, t)) : 0; }; // it has a shelf cut for it, as the way round a cathedral has
+const ease = t => Math.max(round_(t), bed(t));
+export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1) * (1 - .9 * ease(t)); // which way the ridge leans
 export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
 
 // every so often there is either a jump, a smooth ramp with a sharp lip, or a rail beside the run. Never a jump that would
@@ -63,7 +69,7 @@ export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .80 && !(q && at > q.from - 95 && at < q.to + 110)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .80 && !(q && at > q.from - 95 && at < q.to + 110)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
@@ -80,7 +86,7 @@ export const railTop = (t, r) => { if (r.high) return base(t) + r.high; if (r.tu
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
 export function height(x, t) {
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
-  const past = round_(t); let y = base(t), e = Math.max(0, a - 3.5);
+  const past = ease(t); let y = base(t), e = Math.max(0, a - 3.5);
   const e2 = Math.min(e, 75);
   y += s * sg * .3 * e2 * e2 / (e2 + 12);
   y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) * (a > 5 && a < 20 ? 1 - .75 * lane(x, t) : 1) + fbm(x / 95, t / 95 + 40, 2) * 16 * (1 - .8 * past) * smooth(16, 70, a);
