@@ -36,7 +36,7 @@ function shop(note) {
 const keepRun = () => store(() => localStorage.setItem(RUN, g.save())), dropRun = () => store(() => localStorage.removeItem(RUN));
 function fitShop() { shopButtons(); if (picked < 0) shelfBot = $('do').offsetHeight + (HH < 480 ? 8 : 18) + (g.picking() && HH >= 480 ? 70 : 0); layShop(); }
 function shopButtons() {
-    const it = g.shelf[picked], list = [], more = [...(g.charms.length ? [['Charms ' + g.charms.length + '/' + g.slots, openCharms]] : []), ['Deck ' + g.deck.length + (g.merges() ? ', merge' : ''), openDeck, g.merges() ? 'price' : false]];
+    const it = g.shelf[picked], list = [], more = [...(g.charms.length ? [['Charms ' + g.charms.length + '/' + g.slots, openCharms]] : []), ['See your deck', openDeck, g.merges() ? 'price' : false]];
     if (g.picking()) { buttons(...(it ? [[full(it) ? 'No room for it' : 'Take it', () => purchase(picked), 'big', !g.canBuy(it)]] : []), ['Take none', () => { g.pass(); shop(); }], ...more); keepRun(); return; }
     if (it && !it.sold) list.push([it.what === 'heart' && g.hearts >= g.most ? 'Hearts are full' : full(it) ? 'No room for it' : 'Buy for ' + g.cost(it) + '{c}', () => purchase(picked), g.canBuy(it) ? 'big' : true, !g.canBuy(it)]);
     if (g.shelf.length && !(it && !it.sold)) list.push([g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove a card, ' + (cutFor('') || 'free'), () => openDeck(true), 'price', !g.canCut()]);
