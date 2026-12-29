@@ -303,7 +303,7 @@ test('each finish keeps what the ones before it did, however the card got there'
   const paid = [2, 3, 4].map(f => { const [g] = table([[0, -5, 'chip']]); toss(g, 'SLICE', f, [0, 0, -5]); run(g, 4); return g.chips / H.MONEY.chip; }); assert.deepStrictEqual(paid, [1, 2, 2]);
   const doves = f => { const [g] = table([[0, -12]]); g.hand[0] = g.make(KIND.DOVES, f); g.throwCard(0, [0, 4, 7], [0, 0, -12], 22); run(g, 0.3); return g.cards.filter(c => c.dove && !c.ghost).length; }; assert.deepStrictEqual([0, 1, 4].map(doves), [4, 6, 6]);
   const [g] = table([]); g.fighting = false; g.deck = Array.from({ length: 8 }, () => g.make(KIND.BLAST, 2)); assert.ok(g.merge(g.deck[0])); assert.strictEqual(g.deck[0].finish, 3);
-  assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 1 }), ''); assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 4 }), ' Also bounces, throws two copies and pays double.'); assert.strictEqual(H.keeps({ kind: KIND.ANVIL, finish: 2 }), ' Also hits harder.');
+  assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 1 }), ''); assert.strictEqual(H.keeps({ kind: KIND.BLAST, finish: 4 }), ' Also bounces, throws copies and pays double.'); assert.strictEqual(H.keeps({ kind: KIND.ANVIL, finish: 2 }), ' Also hits harder.');
 });
 
 test('every upgrade raises the price of the next one, until the store opens', () => {

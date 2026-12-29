@@ -58,7 +58,7 @@ const HouseEdge = (() => {
   const FOILED = { [ANVIL]: ['hits harder.', 'hits harder'], [RETURN]: ['hits harder.', 'hits harder'], [GHOST]: ['hits harder.', 'hits harder'], [DRILL]: ['drills three more times.', 'drills for longer'], [DOVES]: ['two more doves.', 'has two more doves'], [SNOWBALL]: ['starts off bigger.', 'starts off bigger'] };
   const finishDoes = (kind, f) => f === FOIL && FOILED[kind] ? 'Foil: ' + FOILED[kind][0] : f === PRISM && BIGGER[kind] ? 'Prism: ' + BIGGER[kind] : FINISHES[f].does;
   // What a card still does from the finishes before the one it has, and what the next one up would bring.
-  const keeps = card => { const all = [FOILED[card.kind] ? FOILED[card.kind][1] : 'bounces', 'throws two copies', 'pays double'].slice(0, Math.max(0, card.finish - 1)); return all.length ? ' Also ' + (all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' : '') + all[all.length - 1] + '.' : ''; };
+  const keeps = card => { const all = [FOILED[card.kind] ? FOILED[card.kind][1] : 'bounces', 'throws copies', 'pays double'].slice(0, Math.max(0, card.finish - 1)); return all.length ? ' Also ' + (all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' : '') + all[all.length - 1] + '.' : ''; };
   const upgradeDoes = card => card.finish >= PRISM ? '' : finishDoes(card.kind, card.finish + 1) + (card.finish ? ' Keeps everything it does now.' : '');
   // Cards that set each other up. Leave one on the table, then throw the other at it.
   const COMBOS = [
