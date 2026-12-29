@@ -94,7 +94,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#do button:text-is("Done")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), 12);
       await page.click('#do button:text-is("Leave the store")'); await page.click('#do button:text-is("Next wave")');
-      assert.match(await page.textContent('#wave'), /^Wave 3/);
+      await page.waitForFunction(() => /^Wave 3/.test(document.getElementById('wave').textContent));      // the bar is written with the next frame
       assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
       // A side bet can be placed and is shown in the wave.
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.fighting = false; g.chips = 300; g.stock(); shop(); });
