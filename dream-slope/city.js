@@ -67,6 +67,14 @@ export function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
   b.seed = r.int(0, 255);
   const gf = lod < 2 ? 4.2 : 0; if (gf) b.box(x0, x1, 0, gf, z0, z1, T.ground, w === 1 ? [1, 1, 1] : tint, { faces: 'lrkf', glow: w === 1 ? .6 : 0 });
   if (lod < 1) { b.box(x0 - .25, x1 + .25, gf - .25, gf + .15, z0 - .25, z1 + .25, L.concrete, T.trim, { faces: 'lrtkfb', raw: 1 }); }
+  if (lod === 0 && W > 5 && D > 4) {
+    // A sheltered shop bay: the fascia stands forward of the entrance, with cool snow light underneath.
+    const left = x0 + .45, right = Math.min(x1 - .45, left + 5.4);
+    b.box(left, right, 2.85, 3.14, z1, z1 + 1.1, L.concrete, T.trim, { faces: 'lrft', raw: 1, topSnow: .8 });
+    b.box(left, right, 2.81, 2.85, z1, z1 + 1.1, L.concrete, [.44, .53, .60], { faces: 'bf', raw: 1 });
+    for (const x of [left, right - .22]) b.box(x, x + .22, 0, 2.82, z1, z1 + .56, L.concrete, T.trim, { faces: 'lrf', raw: 1 });
+    b.box(left + .22, right - .22, 2.52, 2.81, z1, z1 + .035, L.concrete, [.31, .35, .39], { faces: 'f', raw: 1 });
+  }
   // they come in clusters, a few streets together, with dark between
   const e = b.mat.elements, patch = rng(Math.floor((x0 + 40) / 27) * 131 + Math.floor((e[13] + 99) / 31) * 17 + Math.floor((e[14] + 99) / 60) * 7 + w * 5 + b.town * 1013), hot = patch() < (w === 1 ? .34 : .17), rn = rng(seed + 7), hue = patch.int(0, 5), wears = lod < 3 && h > 7 && W > 5 && rn() < (hot ? .72 : w === 1 ? .05 : .015), own = rn() < .6 ? hue : rn.int(0, 5);
   b.box(x0, x1, gf, h, z0, z1, wall, tint, { faces: 'lrk' }); b.box(x0, x1, gf, h, z0, z1, wall, tint, { faces: 'f', glow: wears ? (own + 2.2) / 255 : 0 }); if (wears) neon(b, rn, w, x0, x1, z1, h, lod, own);
