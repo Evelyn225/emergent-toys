@@ -73,11 +73,11 @@ function finaleOver() {
     }
     if (w.stage >= 8 && w.t < 0.5) { o2.globalAlpha = (1 - w.t / 0.5) ** 2 * 0.9; o2.fillStyle = '#fff6dc'; o2.fillRect(0, 0, W, HH); }
 }
-function triumph() {
-    if (mode !== 'finale') return; mode = 'over'; tower = null; if (!calm.matches) while (pour.length < POUR) rainOne(); endScreen();
+function triumph(revisit = false) {
+    if (mode !== 'finale') return; mode = 'over'; tower = null; if (!calm.matches) while (pour.length < POUR) rainOne(); if (!revisit) endScreen();
     say('You beat the house', 'You earned ' + g.earned + ' tickets.' + tokensGot() + (g.opened ? ' Table ' + g.opened + ' is open: ' + H.TABLES[g.opened - 1].replace(/^./, c => c.toLowerCase()) : ''));
     lookNow(); if (firstLook(triumphed)) return; buttons(...newsButton(triumphed), ...collectButton(() => triumphed()), ['Keep going', () => { pour = []; shop(); }, !g.news.length && !waiting()], ['New run', () => begin()], treeButton(() => triumphed()), roomButton(() => triumphed()));
 }
 // Back at the end of a won run, after looking at something else.
-function triumphed() { mode = 'finale'; tower = null; triumph(); }
+function triumphed() { mode = 'finale'; tower = null; triumph(true); }
 const newsButton = back => g.news && g.news.length ? [['See what you unlocked', () => openNews(back), true]] : [];
