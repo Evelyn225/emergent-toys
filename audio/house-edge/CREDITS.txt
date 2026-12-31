@@ -4,9 +4,11 @@ House Edge: music composed by Elektrobear
 "Bobo B Sides" (bobo-b-sides.mp3): ordinary waves
 "Bobo C Sides to Be Honest" (bobo-c-sides.mp3): bosses
 "Fight with a Capricornian Foe" (capricornian-foe.mp3): the House
+"Crystallize" (crystallize.mp3): the store
 
-"Lobby Time" is from Elektrobear's 80 Songs Pack, and the others are from the 81 Song Pack. They are here for this game only, not to take and reuse.
+"Lobby Time" is from Elektrobear's 80 Songs Pack, and the next three are from the 81 Song Pack. They are here for this game only, not to take and reuse.
 
 Changed from the originals: volume evened out, the silence at the ends trimmed, and saved as smaller files. In "Lobby Time" the quiet
 opening and ending are louder too, and the first few seconds are cut.
+"Crystallize" was converted from Ogg Vorbis and lowered by 5.7 dB.
 The game also muffles the music between waves.

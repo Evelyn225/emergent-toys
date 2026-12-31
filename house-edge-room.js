@@ -87,7 +87,7 @@ const makeToy = {
         };
     },
     RADIO() {
-        const STEP = 0.24, MOST = 4.8, spot = i => 0.6 + i * 1.2, kx = 25, ky = -23; let a = spot(station), va = 0, held = null, notch = Math.round(a / STEP), beat = 0;
+        const STEP = 0.24, MOST = SONGS.length * 1.2, spot = i => 0.6 + i * 1.2, kx = 25, ky = -23; let a = spot(station), va = 0, held = null, notch = Math.round(a / STEP), beat = 0;
         return {
             draw(c) {
                 under(c, 46); put2(c, roomArt.radio, 0, -37); const live = !quiet && !muted, near = 1 - offAir; c.save(); c.beginPath(); c.rect(8, -58, 32, 14); c.clip(); c.fillStyle = `rgba(255,176,60,${live ? 0.35 + near * 0.55 : 0.12})`; c.fillRect(8, -58, 32, 14); c.fillStyle = '#5a2a10'; for (let i = 0; i < 16; i++) c.fillRect(10 + i * 1.9, -58, 0.8, i % 5 ? 3 : 6); for (let i = 0; i < SONGS.length; i++) { c.beginPath(); c.arc(10 + spot(i) / MOST * 28, -48, 1.7, 0, 7); c.fill(); } c.fillStyle = '#d8273a'; c.fillRect(9.4 + a / MOST * 28, -58, 1.4, 14); c.restore();
