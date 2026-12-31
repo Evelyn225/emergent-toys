@@ -33,3 +33,15 @@ test('bad or missing town downloads leave the procedural bake available', async 
     assert.equal(await loadTowns(), null);
   }
 });
+
+test('warm-up restores shared draw ranges even when a render fails', async () => {
+  const { Ready } = await import('../dream-slope/ready.js');
+  const ready = new Ready({}), geometry = { drawRange: { start: 6, count: Infinity } };
+  const tiny = { drawRange: { start: 0, count: 1 } };
+  assert.throws(() => ready.prime([{ geometry }, { geometry }, { geometry: tiny }], () => {
+    assert.deepEqual(geometry.drawRange, { start: 6, count: 3 });
+    assert.equal(tiny.drawRange.count, 1);
+    throw Error('lost context');
+  }), /lost context/);
+  assert.deepEqual(geometry.drawRange, { start: 6, count: Infinity });
+});

@@ -63,3 +63,14 @@ test('yarn stays inside each block and long strands terminate inside both walls'
     assert.ok(spans > 50);
   }
 });
+
+test('the crossing stays visible under the rider in chase view', async () => {
+  const { Barrier } = await import('../dream-slope/barrier.js');
+  const { Scene } = await import('../dream-slope/three.module.min.js');
+  const { U } = await import('../dream-slope/shaders.js');
+  const barrier = new Barrier(new Scene(), null, null, new Scene());
+  for (const m of [barrier.deck, barrier.rails]) {
+    assert.notEqual(m.material.uniforms.uClear, U.uClear);
+    assert.equal(m.material.uniforms.uClear.value, 0);
+  }
+});
