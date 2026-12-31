@@ -67,7 +67,7 @@ export function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
   b.seed = r.int(0, 255);
   const gf = lod < 2 ? 4.2 : 0; if (gf) b.box(x0, x1, 0, gf, z0, z1, T.ground, w === 1 ? [1, 1, 1] : tint, { faces: 'lrkf', glow: w === 1 ? .6 : 0 });
   if (lod < 1) { b.box(x0 - .25, x1 + .25, gf - .25, gf + .15, z0 - .25, z1 + .25, L.concrete, T.trim, { faces: 'lrtkfb', raw: 1 }); }
-  if (lod === 0 && W > 5 && D > 4) {
+  if (lod === 0 && T.ground === L.shops && W > 5 && D > 4) {
     // A sheltered shop bay: the fascia stands forward of the entrance, with cool snow light underneath.
     const left = x0 + .45, right = Math.min(x1 - .45, left + 5.4);
     b.box(left, right, 2.85, 3.14, z1, z1 + 1.1, L.concrete, T.trim, { faces: 'lrft', raw: 1, topSnow: .8 });
