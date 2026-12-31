@@ -29,13 +29,30 @@ function thread(l, pts, r, col, sides, glow = .85) { // a tube through these poi
 export function tangle(kind, lod) {
   const l = [], r = rng(9100 + kind * 71), thin = lod ? .10 : .055, sides = lod ? 3 : 4, W = FRONT + .7, low = (x, y) => Math.max(y, Math.abs(x) < 7 ? LOWEST : 3.2);
   const each = (n, f) => { for (let i = 0; i < n; i++) { const q = rng(kind * 1009 + n * 37 + i); if (!lod || q() < .62) f(q, i); } };
+  // Fold long throws back into this block, including the first and last block of the street.
+  // Bury both ends below the shortest eaves, leaving the loops in the middle loose.
+  const knots = [], fold = z => -.4 - Math.abs((Math.abs(z) + LEN - .8) % (2 * (LEN - .8)) - (LEN - .8));
+  const tie = pts => {
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], u = i / (pts.length - 1), k = smooth(0, .23, Math.min(u, 1 - u));
+      p.x = (1 - k) * (2 * u - 1) * W + k * p.x;
+      p.y = (1 - k) * Math.min(9.1, p.y) + k * p.y;
+      p.z = fold(p.z);
+      knots.push(p);
+    }
+    return pts;
+  };
+  const nearest = p => knots.reduce((a, b) => p.distanceToSquared(a) < p.distanceToSquared(b) ? a : b);
   each(96, q => { // right across, wall to wall, some a long way up or down the street from where they started
-    const a = V(-W, q.range(8.2, 13.8), -q() * LEN), b = V(W, q.range(8.2, 13.8), a.z + (q() - .5) * 26), sag = q.range(.3, 3.4) * (q() < .25 ? 1.6 : 1), n = lod ? 9 : 20, f = q.range(1, 3), m = q() < .3 ? .22 : .06, h = q() * 9, pts = []; for (let i = 0; i <= n; i++) { const u = i / n, x = a.x + (b.x - a.x) * u; pts.push(V(x, low(x, a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u) + m * Math.sin(u * 9 * f + h)), a.z + (b.z - a.z) * u + m * 3 * Math.sin(u * 7 * f + h * 2))); } thread(l, pts, thin * q.range(.7, 1.5), q.pick(WOOL), sides); });
+    const a = V(-W, q.range(8.2, 13.8), -q() * LEN), b = V(W, q.range(8.2, 13.8), a.z + (q() - .5) * 26), sag = q.range(.3, 3.4) * (q() < .25 ? 1.6 : 1), n = lod ? 9 : 20, f = q.range(1, 3), m = q() < .3 ? .22 : .06, h = q() * 9, pts = []; for (let i = 0; i <= n; i++) { const u = i / n, x = a.x + (b.x - a.x) * u; pts.push(V(x, low(x, a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u) + m * Math.sin(u * 9 * f + h)), a.z + (b.z - a.z) * u + m * 3 * Math.sin(u * 7 * f + h * 2))); } thread(l, tie(pts), thin * q.range(.7, 1.5), q.pick(WOOL), sides); });
   each(26, q => { // what came out of a can: it goes everywhere on its way over
-    const n = Math.round((lod ? 40 : 120) * q.range(.6, 1)), y0 = q.range(7.6, 11.5), z0 = -q() * LEN, dz = (q() - .5) * 18, A = q.range(.3, 1.1), w = [q.range(9, 22), q.range(13, 31), q.range(3, 7)], h = q() * 9, x0 = -W * q.range(.3, 1), x1 = W * q.range(.3, 1), pts = []; for (let i = 0; i <= n; i++) { const u = i / n, x = x0 + (x1 - x0) * u + A * Math.sin(u * w[1] + h); pts.push(V(x, low(x, y0 + .8 * Math.sin(u * w[2] + h) + A * .8 * Math.cos(u * w[0]) - 1.4 * 4 * u * (1 - u) * .5), z0 + dz * u + A * 1.4 * Math.sin(u * w[0] + h * 3))); } thread(l, pts, thin * 1.35, q.pick(WOOL), sides, .95); });
+    const n = Math.round((lod ? 40 : 120) * q.range(.6, 1)), y0 = q.range(7.6, 11.5), z0 = -q() * LEN, dz = (q() - .5) * 18, A = q.range(.3, 1.1), w = [q.range(9, 22), q.range(13, 31), q.range(3, 7)], h = q() * 9, x0 = -W * q.range(.3, 1), x1 = W * q.range(.3, 1), pts = []; for (let i = 0; i <= n; i++) { const u = i / n, x = x0 + (x1 - x0) * u + A * Math.sin(u * w[1] + h); pts.push(V(x, low(x, y0 + .8 * Math.sin(u * w[2] + h) + A * .8 * Math.cos(u * w[0]) - 1.4 * 4 * u * (1 - u) * .5), z0 + dz * u + A * 1.4 * Math.sin(u * w[0] + h * 3))); } thread(l, tie(pts), thin * 1.35, q.pick(WOOL), sides, .95); });
   each(30, q => { // ends left to hang, with a curl in them. Nearer the walls they come right down
-    const wall = q() < .6, x = wall ? (q() < .5 ? -1 : 1) * q.range(7.4, FRONT - .4) : q.range(-7, 7), z = -q() * LEN, y0 = q.range(8, 11), y1 = low(x, wall ? q.range(3.2, 7) : q.range(5.2, 7.4)), n = lod ? 7 : 26, R = q.range(.05, .3), w = q.range(3, 11), pts = []; for (let i = 0; i <= n; i++) { const u = i / n, k = R * u; pts.push(V(x + Math.cos(u * w * 3) * k, y0 + (y1 - y0) * u, z + Math.sin(u * w * 3) * k)); } thread(l, pts, thin, q.pick(WOOL), sides); });
-  each(14, (q, i) => { const x = q.range(-8, 8), y = q.range(6.8, 9.4); l.push(paint(new THREE.IcosahedronGeometry(.14, lod ? 0 : 1), LAMPS[i % 3], 3.6, new THREE.Matrix4().setPosition(x, y, -q() * LEN))); }); // and a few lamps lost in it
+    const wall = q() < .6, x = wall ? (q() < .5 ? -1 : 1) * q.range(7.4, FRONT - .4) : q.range(-7, 7), z = -q() * LEN, y0 = q.range(8, 11), y1 = low(x, wall ? q.range(3.2, 7) : q.range(5.2, 7.4)), n = lod ? 7 : 26, R = q.range(.05, .3), w = q.range(3, 11), pts = []; for (let i = 0; i <= n; i++) { const u = i / n, k = R * u; pts.push(V(x + Math.cos(u * w * 3) * k, y0 + (y1 - y0) * u, z + Math.sin(u * w * 3) * k)); } const start = nearest(V(x, y0, fold(z)));
+    for (const p of pts) p.z = fold(p.z);
+    pts[0] = start;
+    thread(l, pts, thin, q.pick(WOOL), sides); });
+  each(14, (q, i) => { const x = q.range(-8, 8), y = q.range(6.8, 9.4); l.push(paint(new THREE.IcosahedronGeometry(.14, lod ? 0 : 1), LAMPS[i % 3], 3.6, new THREE.Matrix4().setPosition(nearest(V(x, y, -q() * LEN))))); }); // and a few lamps lost in it
   for (const g of l) for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); return merge(l);
 }
 

@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { gzipSync } = require('node:zlib');
+
+test('the town cache has both mipmapped stacks and a complete set of distinct faces', async t => {
+  const { loadTowns } = await import('../dream-slope/bake.js');
+  const { VARIANTS } = await import('../dream-slope/city.js');
+  const bytes = fs.readFileSync(require.resolve('../dream-slope/towns.bin'));
+  t.mock.method(global, 'fetch', async () => new Response(bytes));
+  const stacks = await loadTowns();
+  assert.equal(stacks.length, 2);
+  for (const texture of stacks) {
+    const { data, width, height, depth } = texture.image;
+    assert.equal(depth, 24 * VARIANTS);
+    assert.equal(data.length, width * height * depth * 4);
+    assert.ok(texture.generateMipmaps);
+    const size = width * height * 4;
+    for (let i = 0; i < depth; i++) {
+      const layer = data.subarray(i * size, (i + 1) * size);
+      assert.ok(layer.some(v => v !== layer[0]));
+      if (i) assert.notDeepEqual(layer, data.subarray((i - 1) * size, i * size));
+    }
+  }
+});
+
+test('bad or missing town downloads leave the procedural bake available', async t => {
+  const { loadTowns } = await import('../dream-slope/bake.js');
+  const fetch = t.mock.method(global, 'fetch', async () => { throw Error('offline'); });
+  assert.equal(await loadTowns(), null);
+  for (const bytes of [Buffer.from('truncated'), gzipSync('wrong length')]) {
+    fetch.mock.mockImplementation(async () => new Response(bytes));
+    assert.equal(await loadTowns(), null);
+  }
+});
