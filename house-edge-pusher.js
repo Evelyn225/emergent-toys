@@ -27,7 +27,7 @@ function closePusher() { const p = pusher; keep(b => { b.bed = p.m.save(); b.sin
 function pusherButtons() {
     const p = pusher; if (!p) return; const f = pusherFit(), main = f.beside ? true : 'big'; document.body.classList.toggle('beside', !!f.beside && !p.list); document.body.style.setProperty('--half', Math.round(ORIGIN[0] * f.u + 22) + 'px'); if (p.egg) return buttons(p.egg.prize ? ['Take it', shutEgg, main] : ['Twist it', () => twist(0.36), main]); if (p.list) return buttons(['Close', () => { p.list = false; click(0.7); pusherSay(); pusherButtons(); }, true]);
     if (!book.shown) return buttons(['Pull the sheet off', () => p.sheet.pull(), main]);
-    const fresh = !wonSoFar(); buttons(book.caps ? ['Open a capsule', openEgg, main] : ['Drop a token', dropToken, main, !book.tokens], ...(fresh ? [] : [[untilShake() ? 'Shake in ' + untilShake() : 'Shake it', shakeIt, false, untilShake() > 0]]), ...(fresh ? [] : [['Prizes', () => { p.list = true; click(0.8); say('Prizes', wonSoFar() + ' of ' + H.BOOSTS.reduce((n, t) => n + t.most, 0) + ' won. They are permanent.'); pusherButtons(); }]]), ['Back', closePusher]);
+    const fresh = !wonSoFar(); buttons(book.caps ? ['Open a capsule', openEgg, main] : ['Drop a token', dropToken, main, !book.tokens], ...(fresh ? [] : [['Prizes', () => { p.list = true; click(0.8); say('Prizes', wonSoFar() + ' of ' + H.BOOSTS.reduce((n, t) => n + t.most, 0) + ' won. They are permanent.'); pusherButtons(); }]]), ['Back', closePusher]);
 }
 const wonSoFar = () => H.BOOSTS.reduce((n, t) => n + book.boosts[t.id], 0);
 // ---------- where it stands on the screen
