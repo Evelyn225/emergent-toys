@@ -65,7 +65,7 @@ test('on to a rail and off it again: what you did at each end is part of the nam
   const { Ride } = await load('ride.js'), P = await load('path.js'); let r, t = 100; while (!(r = P.rail(t)) || r.tube || r.wide) t += 5;
   const slide = (spin, off, back) => { const S = new Ride(r.from + 4); let land = null, let_go = 0; S.x = P.centre(S.t) + r.off; S.v = 20; if (back) S.face = S.spun = Math.PI; S.leave(0); S.y = P.railTop(S.t, r) + .2; S.air = .8; S.vy = -4; S.spin = spin; S.on = (k, o) => { if (k === 'land') land = o; };
     for (let i = 0; i < 900 && !land; i++) { const I = { ...idle }; if (off && S.grind > 1 && !let_go) { I.jump = 1; if (S.grind > 1.3) { I.jump = 0; I.pop = let_go = 1; } } if (off && let_go && S.air && S.air < .55) Object.assign(I, off); S.step(1 / 90, I); } return land; };
-  for (const [args, name] of [[[0], 'boardslide'], [[0, null, true], 'switch boardslide'], [[Math.PI], '180 on, boardslide'], [[2 * Math.PI, L], '360 on, boardslide, 360 off'], [[Math.PI, R], '180 on, boardslide, pretzel 360']]) assert.equal(slide(...args).words.join(' '), name);
+  for (const [args, name] of [[[0], '50-50'], [[0, null, true], 'switch 50-50'], [[Math.PI], '180 on, 50-50'], [[2 * Math.PI, L], '360 on, 50-50, 360 off'], [[Math.PI, R], '180 on, 50-50, pretzel 360']]) assert.equal(slide(...args).words.join(' '), name);
 });
 
 test('brake on a rail to lock a 50-50, then pop off and bank it once', async () => {
@@ -74,11 +74,12 @@ test('brake on a rail to lock a 50-50, then pop off and bank it once', async () 
     for (let t = 100; t < 50000; t += 2) { const r = P.rail(t); if (r && match(r)) return r; }
     assert.fail('no matching rail');
   };
-  const on = (r, back = false) => {
+  const on = (r, back = false, across = false) => {
     const S = new Ride(r.from + 4);
     S.x = P.centre(S.t) + r.off; S.y = P.railTop(S.t, r); S.v = 20;
     if (back) S.face = S.spun = Math.PI;
-    S.grip(0);
+    S.th = P.heading(S.t) + (across ? Math.PI / 2 : 0);
+    S.grip(0, 0, r.wide ? null : P.heading(S.t));
     return S;
   };
   const bar = find(r => !r.tube && !r.wide && !r.box);
@@ -88,7 +89,8 @@ test('brake on a rail to lock a 50-50, then pop off and bank it once', async () 
     assert.equal(S.log.surface, "fifty");
   }
   for (const back of [false, true]) {
-    const S = on(bar, back);
+    assert.equal(on(bar, back).fifty, true);
+    const S = on(bar, back, true);
     let land, locks = 0;
     S.on = (k, o) => { if (k === 'land') land = o; if (k === 'fifty') locks++; };
     S.step(1 / 90, { ...idle }); // begin sideways
