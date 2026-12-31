@@ -89,7 +89,7 @@ const HouseEdge = (() => {
   // pack and packBy: a House pack, and how much more it costs for each wave. heat: how fast prices climb each wave after
   // the first store. shinier: how much more often packs and the store have shiny cards, for each wave played. chip: what a chip pays. off: what a die that
   // falls off the table pays, as nobody sees which way up it lands.
-  const MONEY = { upgrade: [25, 45, 80, 150], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
+  const MONEY = { upgrade: [18, 32, 58, 110], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
   // How many chips you have to hold for each step of damage, for what grows with your chips.
   const RICHES = [150, 500, 1500];
   // Waves. first, each and curve: how many dice, as first + each * wave + curve * wave squared. faster: how much speed each wave adds. extra: how much
@@ -259,7 +259,7 @@ const HouseEdge = (() => {
     { id: 'BOW',     cost: 120, name: 'Top of the pack', does: 'The last card in every pack is at least holo.' },
     { id: 'MORE',    cost: 8,   name: 'Sixth heart',   does: 'Start with six hearts.' },
     { id: 'LONG',    cost: 35,  name: 'Longer table',  does: 'Dice start further away.' },
-    { id: 'AID',     cost: 60,  name: 'First aid',     does: 'Every fifth wave you clear heals a heart.' },
+    { id: 'AID',     cost: 60,  name: 'First aid',     does: 'Heal one extra heart after each boss wave.' },
     { id: 'WIND',    cost: 100, name: 'Second wind',   does: 'Once a run, losing your last heart blows the dice back and leaves you with one.' }
   ].map((p, i) => ({ ...p, branch: i >> 2, step: i % 4 }));
   const SPARE = [1, 2, 3, 5, 12];              // tickets for a spare card, by finish
@@ -711,7 +711,7 @@ const HouseEdge = (() => {
       crowd();
       g.enemies = g.enemies.filter(e => e.gone < 1);
       if (g.charms.length) g.tally.charmed = 1;
-      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.clock = 0; g.tally.clean = g.lost ? 0 : g.tally.clean + 1; if (g.hearts === 1 && g.wave > 5) g.tally.thread++; if (g.deck.length <= 8) g.tally.thin = g.wave; if (!g.lost && own('TIP')) { g.chips += 10 * g.wave; ring('TIP'); } g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(Math.round(25 * heat()), Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } if (perk('AID') && g.wave % 5 === 0 && g.hearts < most) { g.hearts++; say('heal', {}); } if (g.bet) settle(true); g.rolls = 0; if (storeIn() === 0) { g.packed = false; g.ups = 0; } offer(); say('clear', { n: g.wave, won: g.wave === WIN }); }
+      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.clock = 0; g.tally.clean = g.lost ? 0 : g.tally.clean + 1; if (g.hearts === 1 && g.wave > 5) g.tally.thread++; if (g.deck.length <= 8) g.tally.thin = g.wave; if (!g.lost && own('TIP')) { g.chips += 10 * g.wave; ring('TIP'); } g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(Math.round(25 * heat()), Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } if (g.wave % 5 === 0 && g.hearts < most) { g.hearts = Math.min(most, g.hearts + 1 + (perk('AID') ? 1 : 0)); say('heal', {}); } if (g.bet) settle(true); g.rolls = 0; if (storeIn() === 0) { g.packed = false; g.ups = 0; } offer(); say('clear', { n: g.wave, won: g.wave === WIN }); }
     }
     // The crowds get bigger every wave and so does what they pay, so after the first store prices climb to keep up. Small things climb slower.
     const heat = () => 1 + Math.max(0, g.wave - STORE) * MONEY.heat, warm = () => Math.sqrt(heat());
@@ -757,7 +757,7 @@ const HouseEdge = (() => {
     // Buys what is on the shelf, and gives back the cards that came with it.
     function take(item) {
       if (!g.shelf.includes(item) || !canBuy(item)) return null;
-      if (item.what === 'pack') return buy(item.id);
+      if (item.what === 'pack') { const cards = buy(item.id); if (cards) item.sold = true; return cards; }
       if (!item.free) g.tally.bought++; g.chips -= cost(item); item.sold = true; if (item.free) settled();
       if (item.what === 'card') { g.deck.push(item.card); if (!item.free) g.outs += MONEY.out; return [item.card]; }
       if (item.what === 'chips') g.chips += item.n; else if (item.what === 'heart') g.hearts++; else g.charms.push(item.id);
@@ -766,9 +766,9 @@ const HouseEdge = (() => {
     const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5 * warm());
     function sell(id) { const i = g.charms.indexOf(id); if (i < 0 || g.fighting) return false; g.tally.charmed = 1; g.chips += worthOf(id); g.charms.splice(i, 1); return true; }
     // Work on the deck itself: throw a card out, or make it one step shinier.
-    const cutCost = () => g.outs ? 0 : Math.round((6 + g.cuts * 5) * dear() / warm()), polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
+    const cutCost = () => 0, polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
     const canCut = () => !g.fighting && g.deck.length > MIN_DECK && g.chips >= cutCost(), canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
-    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.chips -= cutCost(); g.deck.splice(i, 1); if (g.outs) g.outs--; else g.cuts++; return true; }
+    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.deck.splice(i, 1); g.chips += Math.max(3, Math.round(4 * warm())); if (g.outs) g.outs--; else g.cuts++; return true; }
     function polish(card) { if (!g.deck.includes(card) || !canPolish(card)) return false; g.tally.bought++; g.chips -= polishCost(card); card.finish++; g.ups++; return true; }
     const rerollCost = () => perk('REGULAR') ? (g.rolls ? Math.round((1 + g.rolls * 4) * heat()) : 0) : Math.round((5 + g.rolls * 4) * heat());
     function reroll() { if (g.fighting || picking() || g.chips < rerollCost()) return false; if (rerollCost()) g.tally.bought++; g.chips -= rerollCost(); g.rolls++; stock(); return true; }
