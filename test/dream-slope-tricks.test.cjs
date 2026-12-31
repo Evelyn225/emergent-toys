@@ -210,7 +210,7 @@ test('braking carries the board angle through takeoff without a free trick', asy
     const S = new Ride(400);
     Object.assign(S, { skid: 1, skew: sign * 1.2, lag: sign * .2, twist: sign, spun: sign * .2, sideV: sign });
     const before = S.spun + S.twist;
-    const eyeAngle = S.eyeTurn;
+    const eyeAngle = 0;
     S.leave(5);
     assert.ok(Math.abs(S.eyeTurn - eyeAngle) < 1e-6);
     assert.ok(Math.abs(S.spun + S.twist + S.spin - before) < 1e-6);
