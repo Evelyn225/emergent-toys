@@ -25,7 +25,11 @@ function shop(b, x, w, z, wool, lod) {
   slab(-half, half, .15, 1.19, .36, paint, .25, L.planks);
   slab(-half-.06, half+.06, 1.12, 1.27, .51, cream, .23);
   slab(-half, half, 3.24, 3.84, .39, paint);
-  const reach = wool ? 1.34 : .77;
+  const reach = wool ? 1.43 : 1.16;
+  // A cool soffit over the window, with a darker strip where it meets the wall.
+  slab(-half, half, 2.98, 3.12, reach, [.53,.62,.69], .30);
+  slab(-half+.12, half-.12, 2.77, 2.98, .34, [.36,.38,.40], .31);
+  for (const side of [-half, half-.22]) slab(side, side+.22, .05, 3.05, .72, cream, .27);
   slab(-half, half, 3.12, 3.32, reach, paint, .29);
   slab(-half, half, 2.95, 3.13, reach+.03, paint, reach-.09);
   if (lod) return;
