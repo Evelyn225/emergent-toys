@@ -77,7 +77,7 @@ export class Log {
         if (S.rim) this.catch_('edge', `${S.way.k} ${S.rim}`, S.face);
         else this.catch_(r.tube ? 'tube' : r.wide ? 'duct' : 'rail', r.from, S.face);
       }
-      if (S.fifty && this.surface === 'rail') this.surface = this.slide.kind = 'fifty';
+      if (S.fifty && (this.surface === 'rail' || this.surface === 'edge')) this.surface = this.slide.kind = 'fifty';
       this.on = true; return;
     }
     this.on = false;

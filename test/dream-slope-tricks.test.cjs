@@ -82,6 +82,11 @@ test('brake on a rail to lock a 50-50, then pop off and bank it once', async () 
     return S;
   };
   const bar = find(r => !r.tube && !r.wide && !r.box);
+  for (const input of [{ u: 1 }, { d: 1 }]) {
+    const S = on(bar);
+    S.step(1 / 90, { ...idle, ...input });
+    assert.equal(S.log.surface, "fifty");
+  }
   for (const back of [false, true]) {
     const S = on(bar, back);
     let land, locks = 0;
@@ -179,4 +184,32 @@ test('comfy tricks: the edges go dark with how fast the view turns, softly, and 
   const { Comfy, COMFY } = await load('comfy.js'), dt = 1 / 60, run = (level, mine, plan) => { const c = new Comfy(); c.level = level; const out = []; for (const [sec, S] of plan) for (let i = 0; i < sec * 60; i++) { c.update(dt, S, mine); out.push(c.dark); } return out; }, up = (spinV, flipV) => ({ air: 1, spinV, flipV }), down = { air: 0, spinV: 0, flipV: 0 }, trick = [[1, down], [1.2, up(0, 6.6)], [1.5, down]];
   assert.equal(new Comfy().level, 'light'); for (const [level, q] of Object.entries(COMFY)) { const l = run(level, true, trick); assert.ok(l.slice(0, 60).every(v => v === 0), 'nothing on the snow'); assert.ok(Math.abs(Math.max(...l) - (q?.dark || 0)) < .01); assert.ok(l.at(-1) < .001, 'clear again'); for (let i = 1; i < l.length; i++) assert.ok(Math.abs(l[i] - l[i - 1]) < .05, `${level}: a jump of ${l[i] - l[i - 1]}`); }
   assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
+});
+
+test('braking carries the board angle through takeoff without a free trick', async () => {
+  const { Ride } = await load('ride.js');
+  for (const sign of [-1, 1]) {
+    const S = new Ride(400);
+    Object.assign(S, { skid: 1, skew: sign * 1.2, lag: sign * .2, twist: sign, spun: sign * .2, sideV: sign });
+    const before = S.spun + S.twist;
+    S.leave(5);
+    assert.ok(Math.abs(S.spun + S.twist + S.spin - before) < 1e-6);
+    assert.equal(S.spin, 0);
+    assert.equal(S.spinV, sign);
+  }
+});
+
+test('a moving train pushes a slow rider clear and carries a landing forward', async () => {
+  const { Ride } = await load('ride.js'), { HALF, LONG_, top } = await load('tramway.js');
+  const S = new Ride(400), q = { x: S.x, y: S.y, a: 0, g: 0 };
+  let u = LONG_ - .2;
+  S.tram = { v: 25, find: () => ({ q, l: S.x - q.x, u }) };
+  S.v = 6;
+  S.by = { u: LONG_ + .1, l: 0, up: -2 };
+  S.train(1 / 60, 0);
+  assert.ok(S.x > q.x + HALF && S.dir > 0 && !S.roof);
+  u = 18;
+  Object.assign(S, { air: .4, x: q.x, y: q.y + top(u) - .01, vy: -3, by: { u, l: 0, h: top(u), up: .05 } });
+  S.train(1 / 60, 0);
+  assert.ok(S.roof && S.v >= S.tram.v && S.dir === q.a);
 });
