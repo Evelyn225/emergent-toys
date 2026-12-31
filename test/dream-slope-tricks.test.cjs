@@ -16,6 +16,17 @@ async function fly(plan, { up = 9, high = 6, back = false } = {}) {
   assert.ok(land && !land.bad, 'lands'); return { ...land, name: land.words.join(' '), holds, S };
 }
 
+test('stadium lights and course flags can be knocked over', async () => {
+  const { Ride, touching } = await load('ride.js');
+  for (const kind of ['flood', 'flag0', 'flag1']) {
+    const S = new Ride(300), o = { kind, x: S.x, t: S.t + .3, y: S.y, s: 1, ry: 0, rad: .55 };
+    const q = touching(o, S.x, S.t, S.y);
+    assert.ok(q, `${kind}: collision geometry exists`);
+    S.dir = 0; S.v = 20; S.meet(o, { ...q, nx: 0, nt: -1 });
+    assert.equal(o.gone, true, `${kind}: collision knocks it over`);
+  }
+});
+
 test('turns are named by which way, how far, and whether you set off backwards', async () => {
   const low = { up: 4, high: 1 };
   for (const [plan, o, name] of [
