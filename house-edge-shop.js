@@ -7,8 +7,8 @@ const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(
 // What a charm that grows is giving right now.
 const growth = id => { const n = !g || !g.own(id) ? 0 : id === 'WALLET' ? g.purse() : id === 'ALBUM' ? Math.floor(g.variety() / 5) : id === 'SHAKER' ? g.shaken() : id === 'CROWN' ? g.crowns : 0; return n ? ' Now +' + n + '.' : ''; };
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
-// What it costs to throw a card out. The first one after buying a card or a pack is free.
-const cutFor = lead => '', freeCut = () => g.deck.length > H.MIN_DECK;
+// Removing a card now earns chips instead of costing them.
+const freeCut = () => g.deck.length > H.MIN_DECK;
 const full = it => it.what === 'charm' && g.charms.length >= g.slots;
 
 // With a mouse, or the Tab key, the sign says what something does as soon as you are on it, and goes back to what it said when you leave.
@@ -56,7 +56,7 @@ function purchase(i) {
     pay(cost); clay(5); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
     if (it.what === 'pack') return showPack(got, it.id);
     if (it.what === 'charm') flying.push({ cell: charmCell(it.id), id: it.id, x, y, h, t: 0 }); else if (it.what === 'heart') happen({ what: 'heal' }); else { keep(b => H.collect(b, got)); flying.push({ cell: it.card.kind, finish: it.card.finish, x, y, h, t: 0 }); }
-    picked = -1; say(nameOf(it), it.what === 'charm' ? 'Added to your charms.' : it.what === 'card' ? 'Added to your deck.' + (freeCut() ? ' You can remove a card for free.' : '') : 'You have ' + g.hearts + ' hearts.'); layShop(); shopButtons();
+    picked = -1; say(nameOf(it), it.what === 'charm' ? 'Added to your charms.' : it.what === 'card' ? 'Added to your deck.' : 'You have ' + g.hearts + ' hearts.'); layShop(); shopButtons();
 }
 function took(it, got, x, y, h) {
     [0, 5, 9].forEach((n, i) => tone(620 * 2 ** (n / 12), 622 * 2 ** (n / 12), 0.18, 0.14, 'triangle', i * 0.06)); hiss(1200, 4200, 0.12, 0.5); buzz([15, 25, 30]); screenBurst(x, y, 24, '#ffce54', 340);
