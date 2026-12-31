@@ -7,7 +7,7 @@ import { solidMaterial, jointDepthMaterial } from './shaders.js';
 
 const G = 9.8, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + (b - a) * Math.random(), UP = V3(0, 1, 0), LASTS = 9;
 // how long a thing is, and how fat at the foot and at the top, when it is lying down
-const ROD = { pine: [8.4, .5, .35], lamp: [4.8, .08, .1], vending: [1.8, .40, .40], phone: [2.3, .5, .5], chair: [.9, .22, .1], torii: [6, .3, .3], neon: [4.4, .1, .1], post: [2.1, .06, .15] };
+const ROD = { pine: [8.4, .5, .35], lamp: [4.8, .08, .1], flood: [17.2, .32, .42], flag: [2.2, .08, .12], vending: [1.8, .40, .40], phone: [2.3, .5, .5], chair: [.9, .22, .1], torii: [6, .3, .3], neon: [4.4, .1, .1], post: [2.1, .06, .15] };
 
 // ---- somebody's joints, where they are when they stand: hips, shoulders, neck, crown, then each arm and each leg. x < 0 first
 export function skeleton(kind) {
@@ -61,7 +61,7 @@ export class Debris {
   constructor(terrain) {
     const T = terrain, box = (w, h, d, c, a = .8) => paint(new THREE.BoxGeometry(w, h, d), c, a), solid = solidMaterial({ cap: .9 }), bare = T.sets.chair.material; this.group = T.group; this.kinds = {}; this.all = []; this.list = []; this.dolls = [];
     const add = (name, g, m, n) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; q.count = 0; q.visible = false; q.near = 1; this.group.add(q); this.all.push(q); (this.kinds[name] ??= []).push(q); };
-    for (const k of ['pine0', 'pine1', 'lamp', 'vending', 'phone', 'chair', 'torii', 'post', 'neon0', 'neon1', 'neon2', 'neon3']) add(k, T.sets[k].geometry, T.sets[k].material, k.startsWith('pine') ? 12 : 8); for (let i = 0; i < 4; i++) add('neon' + i, T.sets['tube' + i].geometry, T.sets['tube' + i].material, 8); T.boards.forEach((b, i) => add('board' + i, b.geometry, b.material, 4));
+    for (const k of ['pine0', 'pine1', 'lamp', 'flood', 'flag0', 'flag1', 'vending', 'phone', 'chair', 'torii', 'post', 'neon0', 'neon1', 'neon2', 'neon3']) add(k, T.sets[k].geometry, T.sets[k].material, k.startsWith('pine') ? 12 : 8); for (let i = 0; i < 4; i++) add('neon' + i, T.sets['tube' + i].geometry, T.sets['tube' + i].material, 8); T.boards.forEach((b, i) => add('board' + i, b.geometry, b.material, 4));
     for (const k of ['rock0', 'rock1']) add(k, T.sets[k].geometry, T.sets[k].material, 60); const W = [.34, .22, .14], can = c => merge([paint(new THREE.CylinderGeometry(.035, .035, .13, 10), c, .25), paint(new THREE.CylinderGeometry(.031, .031, .138, 10), [.8, .8, .82], .2)]);
     add('wood', merge([box(.62, .05, .10, W), box(.40, .045, .06, [.42, .28, .18]).applyMatrix4(new THREE.Matrix4().makeRotationY(.35).setPosition(.05, .04, .03))]), bare, 60); add('tile', box(.34, .035, .26, [.48, .17, .11]), bare, 40); add('slate', box(.34, .035, .26, [.20, .26, .32]), bare, 40); add('pane', box(.30, .40, .03, [1, .72, .36], 2.2), bare, 20); add('can', can([.85, .10, .08]), bare, 24); add('tin', can([.12, .42, .75]), bare, 24); add('block', box(.9, .6, .7, [.60, .55, .47], .9), solid, 60);
     for (let k = 0; k < 5; k++) for (let n = 0; n < 2; n++) { const d = new Doll(k, T.sets['who' + k].geometry); this.dolls.push(d); this.group.add(d.mesh); } this.puff = () => {}; this.off = V3();
