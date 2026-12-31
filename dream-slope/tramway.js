@@ -4,7 +4,7 @@
 import { clamp, smooth, damp } from './util.js';
 import { base, centre, hill, tram, siding, HOOD, FORK, BORE, seed } from './path.js';
 
-export const HALF = 1.42, LIFT = .45, SET = .10; // half its width; how far the rails hang over the snow, and over the floor of a tunnel
+export const HALF = 1.42, LIFT = .20, SET = .10; // half its width; how far the rails hang over the snow, and over the floor of a tunnel
 const BACK_ = 100, START = BORE + 90, IN = FORK + 46; // how much further than you can see into the hill the line goes; where you are when the train sets off, in metres short of where it comes out, and how far in the front of it is then
 // from the back: what it is, where along the train it begins and ends, and how high the top of it is at each of those
 const kinds = [['ramp', 12], ['coach', 13], ['coach', 13], ['flat', 14], ['coach', 13], ['lamps', 13], ['flat', 14], ['coach', 13], ['tender', 7], ['engine', 10]], GAP_ = .9;
