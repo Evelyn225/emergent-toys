@@ -1,17 +1,17 @@
-// House Edge: the music. The basement, ordinary waves, bosses and the House each have a song, and the game changes it when you get there.
-// Between waves the song carries on, quieter and muffled. How loud it all is, is up to the radio, and the jukebox plays any of the songs in the
+// House Edge: the music. The basement, ordinary waves, bosses, the shop and the House each have a song, and the game changes it when you get there.
+// Between waves outside the store the song carries on, quieter and muffled. How loud it all is, is up to the radio, and the jukebox plays any of the songs in the
 // basement. Nothing is fetched before your first tap, and then only the song you need and the ones coming up.
 // Composed by Elektrobear. The credit has to stay: audio/house-edge/CREDITS.txt, and the line on the first screen.
 // loop: the song runs straight back into its start after this many seconds, so it is decoded and joined up to the sample. The others die away
 // at the end, so an ordinary player will do, and minutes of sound stay out of memory. from: where a new boss starts it, past a slow start.
 const MENU = 0, WAVES = 1, BOSS = 2, HOUSE = 3, LOUDEST = 0.32;
-// The store has no song of its own, so the waves carry on in there. To give it one, add the song to SONGS and put its number here.
-const STORE = WAVES;
+const STORE = 4;
 const SONGS = [
     { file: 'lobby-time', name: 'Lobby Time', rise: 1.8 },
     { file: 'bobo-b-sides', name: 'Bobo B Sides', rise: 1.8 },
     { file: 'bobo-c-sides', name: 'Bobo C Sides to Be Honest', from: 5.16, rise: 0.3 },
-    { file: 'capricornian-foe', name: 'Fight with a Capricornian Foe', loop: 96, rise: 0.05 }
+    { file: 'capricornian-foe', name: 'Fight with a Capricornian Foe', loop: 96, rise: 0.05 },
+    { file: 'crystallize', name: 'Crystallize', rise: 1.2 }
 ];
 let quiet = false, tuneGain = null, tuneTone = null, fuzz = null, tune = -1, station = MENU, offAir = 0;
 try { quiet = localStorage.getItem('house-edge-music') === '0'; } catch (e) {}
@@ -19,7 +19,9 @@ const hushed = () => quiet || muted, inMenus = () => META.includes(mode);
 // The song for right now. The end of a run keeps the one it ended with.
 function songNow() {
     if (inMenus()) return station; station = MENU; if (mode === 'over' || mode === 'finale') return tune < 0 ? WAVES : tune;
-    return mode === 'fight' ? songFor(g.wave) : mode === 'shop' && !g.picking() || tune === STORE ? STORE : WAVES;
+    if (mode === 'fight') return songFor(g.wave);
+    if (mode === 'shop') return g.picking() ? WAVES : STORE;
+    return g.wave && tune === STORE ? STORE : WAVES;  // keep the store music through its deck and packs
 }
 function songFor(wave) { const boss = H.bossOf(wave, g.tour); return !boss ? WAVES : boss[0] === 'house' ? HOUSE : BOSS; }
 function fetchSong(s) {
@@ -56,8 +58,8 @@ function pickSong() {
     if (!s.stuck) playSong(s); if (!sounds(s)) return s;
     if (inMenus()) fetchSong(SONGS[WAVES]); else for (const w of [1, 2]) fetchSong(SONGS[songFor(g.wave + w)]); return s;
 }
-// Open in the basement and in a fight. Muffled and further back while you read and shop.
-const inFront = () => inMenus() || mode === 'fight' || mode === 'finale' || STORE !== WAVES && tune === STORE, bright = () => inFront() ? 20000 : 1500, howFar = () => inFront() ? 1 : 0.7;
+// Open in the basement, in a fight and in the store. Muffled during rewards.
+const inFront = () => inMenus() || mode === 'fight' || mode === 'finale' || tune === STORE, bright = () => inFront() ? 20000 : 1500, howFar = () => inFront() ? 1 : 0.7;
 let push = 1;
 function moveMusic(dt) {
     if (!tuneTone) return; const off = hushed(), on = off ? null : pickSong(), k = 1 - Math.exp(-dt * 1.6), here = on && sounds(on);

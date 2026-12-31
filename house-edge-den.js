@@ -58,7 +58,7 @@ const BITS = {posts: [0, 0, 70, 480], saw: [71, 0, 66, 150], pilea: [138, 0, 110
 const SHOT = { w: {room: [28, 216, 107, 184], dares: [141, 216, 128, 86], today: [274, 254, 40, 50], binder: [321, 240, 122, 61], tree: [473, 215, 132, 88], table: [402, 585, 0], bulb: [380, 189], chips: [[500, 240], [499, 276], [528, 240], [527, 276], [556, 240], [555, 276], [585, 240], [583, 276]], cal: [275, 256, 38, 46], cr: [8]},
     p: {room: [49, 323, 72, 158], dares: [54, 214, 107, 76], today: [182, 226, 35, 48], binder: [129, 309, 107, 58], tree: [239, 214, 107, 76], table: [476, 373, 0], bulb: [200, 181], chips: [[260, 235], [260, 266], [282, 235], [282, 266], [304, 235], [304, 266], [326, 235], [326, 266]], cal: [183, 229, 33, 42], cr: [7]} };         // where things ended up in the picture
 // The shopkeeper is got ready a little at a time once the picture is in, so that no one frame waits for it.
-const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); if (name === 'keeper') [() => readHeads(i), ...[-0.5, 0, 0.5].flatMap(v => ['ahead', 'left', 'right'].map(k => () => bentHead(k, v, v)))].forEach((f, n) => setTimeout(f, n * 30)); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
+const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); if (name === 'keeper') Object.keys(HEADS).forEach((pose, n) => setTimeout(() => surface(pose), n * 30)); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
 const shape9 = () => W > HH * 0.95 ? 'w' : 'p', NEEDS = { den: () => ['den-' + shape9(), 'loose-' + shape9()], far: () => ['far-' + shape9()] };
 // Lay a material over an area. Every other piece is turned over, so the edges meet.
 function lay(c, name, x, y, w, h, flip = true) {
@@ -191,41 +191,66 @@ function watching(z) {
     const at = picked >= 0 && !matchMedia('(hover: hover)').matches ? shelfAt(picked) : gaze; if (!at) return [0.1, 0.35];
     return [clamp((at[0] - z.x - 3 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
 }
-// A head turned a little further than it was drawn. What is closest to you, the snout above all, moves furthest, and the ears hardly at all.
-// How far each point goes is worked out once for each way of facing, and each head is read from the picture once, so a new turn is only looking things up.
-const bent = new Map(), CHIN9 = 66, bends = {}; let bentFrom = null, headsAt = null, bentOn = null, bentTo = '';
-function bendOf(side) {
-    if (bends[side]) return bends[side]; const n = KEEP * CHIN9, f = [new Float32Array(n), new Float32Array(n)];
-    for (let y = 0, i = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++, i++) {
-        if (side) { const t = clamp((x - 51) * side / 31, -0.6, 1.15); f[0][i] = Math.max(0, t) * 7; f[1][i] = 1 + t * 6; continue; }
-        const z = Math.sqrt(Math.max(0, 1 - ((x - 51) / 27) ** 2 - ((y - 34) / 25) ** 2)), s = Math.exp(-((x - 56) ** 2 + (y - 41) ** 2) / 150); f[0][i] = 6.5 * z + 4.5 * s + 0.8; f[1][i] = (4.2 * z + 3.6 * s + 1.2) * (1 - 0.35 * clamp((y - 50) / 6, 0, 1));
-    } return bends[side] = f;
+// The three renders cover different parts of the turn. Give the front views a shallow
+// rounded skull and a projecting muzzle, then rotate their surface about the neck.
+// In profile the nod is already in the picture plane, so rotate the whole silhouette.
+const MIDDLE = 100, CHIN9 = 72, faces = new Map(), turns = new Map();
+const headCanvas = document.createElement('canvas');
+headCanvas.width = KEEP; headCanvas.height = CHIN9;
+const headCtx = headCanvas.getContext('2d', { willReadFrequently: true });
+function surface(name) {
+    if (faces.has(name)) return faces.get(name);
+    headCtx.clearRect(0, 0, KEEP, CHIN9);
+    headCtx.drawImage(shot('keeper'), HEADS[name] * KEEP, 0, KEEP, CHIN9, 0, 0, KEEP, CHIN9);
+    const pixels = new Uint32Array(headCtx.getImageData(0, 0, KEEP, CHIN9).data.buffer);
+    const points = [], colors = [], side = name === 'left' || name === 'right';
+    // Sample inside each texel so rotation leaves no gaps between neighbouring pixels.
+    for (let i = 0; i < pixels.length; i++) if (pixels[i]) {
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+            const x = i % KEEP - 50 + a / 3, y = Math.floor(i / KEEP) - 37 + b / 3;
+            const skull = Math.max(0, 1 - (x / 29) ** 2 - (y / 28) ** 2);
+            const muzzle = Math.exp(-((x - 6) ** 2 + (y - 5) ** 2) / 180);
+            points.push(x, y, side ? 12 * skull + 14 * Math.exp(-((Math.abs(x) - 28) ** 2 + (y - 5) ** 2) / 300) : 18 * skull + 14 * muzzle);
+            colors.push(pixels[i]);
+        }
+    }
+    const mesh = { xyz: new Float32Array(points), colors: new Uint32Array(colors) };
+    faces.set(name, mesh); return mesh;
 }
-function readHeads(art) {
-    if (bentFrom === art) return; bentFrom = art; bent.clear(); bentTo = ''; bentOn = document.createElement('canvas'); bentOn.width = KEEP; bentOn.height = CHIN9; const c = document.createElement('canvas'); c.width = art.width; c.height = CHIN9; const d = c.getContext('2d', { willReadFrequently: true }); d.drawImage(art, 0, 0); headsAt = new Uint32Array(d.getImageData(0, 0, c.width, CHIN9).data.buffer);
-}
-// The heads that face you were drawn with the snout a little to the right of the middle, FRONT is how far they turn to undo that, and flip is
-// the same head the other way round, for looking left.
-const FRONT = 0.85, MIDDLE = 100;
-function bentHead(name, yaw, pitch, flip = false) {
-    const art = shot('keeper'); if (!art) return null;
-    readHeads(art); yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6; const key = name + yaw + '/' + pitch + flip; if (key === bentTo) return bentOn; let out = bent.get(key); const c = bentOn.getContext('2d', { willReadFrequently: true });
-    if (!out) {
-        bent.set(key, out = c.createImageData(KEEP, CHIN9)); const to = new Uint32Array(out.data.buffer), [across, down] = bendOf(name === 'left' ? -1 : name === 'right' ? 1 : 0), wide = art.width, from = HEADS[name] * KEEP;
-        for (let y = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; const put = flip ? MIDDLE - x : x; for (let i = 0; i < 4; i++) { const at = (b < 0 ? 0 : b > CHIN9 - 1 ? CHIN9 - 1 : b + 0.5 | 0) * KEEP + (a < 0 ? 0 : a > KEEP - 1 ? KEEP - 1 : a + 0.5 | 0); a = x - yaw * across[at]; b = y - pitch * down[at]; } a = Math.round(a); b = Math.round(b); if (put >= 0 && a >= 0 && b >= 0 && a < KEEP && b < CHIN9) to[y * KEEP + put] = headsAt[b * wide + from + a]; }
-    } c.putImageData(out, 0, 0); bentTo = key; return bentOn;
+function turnedHead(name, yaw, pitch, flip = false) {
+    const side = name === 'left' ? -1 : name === 'right' ? 1 : 0;
+    const turn = Math.round(yaw * 24) / 24, nod = Math.round(pitch * 6) / 6 * 0.19;
+    const key = [name, turn, nod, flip].join('/');
+    let frame = turns.get(key);
+    if (!frame) {
+        const { xyz, colors } = surface(name);
+        frame = headCtx.createImageData(KEEP, CHIN9);
+        const to = new Uint32Array(frame.data.buffer), depth = new Float32Array(to.length).fill(-Infinity);
+        const c = Math.cos(turn), s = Math.sin(turn), cp = Math.cos(nod), sp = Math.sin(nod);
+        for (let i = 0, j = 0; i < colors.length; i++, j += 3) {
+            const x = xyz[j], y = xyz[j + 1], z = xyz[j + 2];
+            const u = c * x + s * z, w = c * z - s * x;
+            const px = Math.round(MIDDLE / 2 + (flip ? -1 : 1) * (side ? cp * u - side * sp * y : u));
+            const py = Math.round(37 + cp * y + sp * (side ? side * u : w));
+            const d = cp * w - sp * y, at = py * KEEP + px;
+            if (px >= 0 && px < KEEP && d >= depth[at]) { depth[at] = d; to[at] = colors[i]; }
+        }
+        if (turns.size >= 96) turns.delete(turns.keys().next().value);
+        turns.set(key, frame);
+    }
+    headCtx.putImageData(frame, 0, 0); return headCanvas;
 }
 function keeperFace(dt, z) {
     const k = keeper, [x, y] = watching(z), e = 1 - Math.exp(-dt * 11); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (x - k.look[0]) * e; k.look[1] += (y - k.look[1]) * e;
     // It takes a bit more to turn all the way round than to stay there, or they would flicker between the two.
-    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.56 : 0.48; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (1 - Math.abs(u)) * 1.7 * -Math.sign(u), v];
-    if (Math.abs(u) > 0.04) k.flip = u < 0; return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', Math.abs(u) / 0.56 * (1 + FRONT) - FRONT, v, k.flip];
+    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.69 : 0.61; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (Math.abs(u) - 1) * Math.sign(u), v];
+    if (Math.abs(u) > 0.04) k.flip = u < 0; return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', Math.abs(u) * 0.95 - 0.27, v, k.flip];
 }
 function keeperOver(dt) {
     const z = keeperAt(), art = shot('keeper'), was = o2.imageSmoothingEnabled, face = keeperFace(Math.min(dt, 0.05), z), x = Math.round(z.x - 47 * z.k), top = z.y - SILL * z.k; o2.imageSmoothingEnabled = false; o2.globalAlpha = 1;
     if (art && z.k > 0.35) {
         const take = keeper.reach > 0.25, cell = (take ? TAKE : 0) * KEEP, bob = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 - keeper.mood * 2), part = (a, b, w, h) => o2.drawImage(art, cell + a, b, w, h, x + a * z.k, top + b * z.k, w * z.k, h * z.k);
-        part(0, 0, KEEP, SILL); if (!take) { const h = bentHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
+        part(0, 0, KEEP, SILL); if (!take) { const h = turnedHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
         for (const a of take ? [10] : [10, 71]) { o2.fillStyle = '#0c060470'; o2.fillRect(x + (a + 2) * z.k, top + 94 * z.k, 16 * z.k, 2 * z.k); part(a, SILL, 19, 4); }
     } o2.imageSmoothingEnabled = was;
     for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 31 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 30 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
