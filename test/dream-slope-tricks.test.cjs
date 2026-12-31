@@ -188,6 +188,19 @@ test('comfy tricks: the edges go dark with how fast the view turns, softly, and 
   assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
 });
 
+test('brake-jump camera does not unwind left or right while airborne', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const side of [-1, 1]) {
+    const S = new Ride(300);
+    S.spun = side * .6; S.skid = 1; S.skew = side * 1.2; S.lag = side * .15; S.sideV = side * 1.5;
+    S.leave(5); S.y += 80; S.vy = 12;
+    const before = S.eyeTurn;
+    for (let i = 0; i < 35; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.eyeTurn - before) < .02, `brake edge ${side}: camera stays steady in the air`);
+    assert.ok(Math.abs(S.spin) < .02, `brake edge ${side}: no unsolicited airborne spin`);
+  }
+});
+
 test('brake-jump takeoff preserves the camera heading on either brake edge', async () => {
   const { Ride } = await load('ride.js');
   for (const side of [-1, 1]) {
