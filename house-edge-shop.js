@@ -78,7 +78,6 @@ function flyBy(put, dt) {
 }
 function shopOver(real) {
     if (!g.picking()) keeperOver(real);
-    g.shelf.forEach((it, i) => { if (it.what !== 'charm' || it.sold || soldAt[i] || picked === i || !g.goes(it.id)) return; const [x, y, h] = shelfAt(i); tag('Deck fit', x + h * 0.2, y - h * 0.46, clamp(h * 0.1, 15, 22), 'mint'); });
     g.shelf.forEach((it, i) => { if (it.what !== 'card' || it.sold || soldAt[i] || picked === i) return; const have = new Set(g.deck.map(c => c.kind)); if (it.card.finish < 4 && g.alike(it.card).length > 1) { const [x, y, h] = shelfAt(i); tag('Makes 3', x + h * 0.14, y - h * 0.54, clamp(h * 0.1, 15, 22), 'mint'); } else if (H.partners(it.card.kind).some(k => have.has(k))) { const [x, y, h] = shelfAt(i); tag('Combo', x + h * 0.18, y - h * 0.54, clamp(h * 0.1, 15, 22), 'sky'); } });
     storeTrack(); if (g.picking()) { g.shelf.forEach((it, i) => { if (it.what !== 'chips') return; const [x, y, h] = shelfAt(i), z = h * 0.16; label('+' + it.n, x, y - h * 0.26, Math.max(18, z), 'gold', { chip: 'chip' }); }); return; }
     g.shelf.forEach((it, i) => {
