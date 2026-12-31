@@ -188,6 +188,24 @@ test('comfy tricks: the edges go dark with how fast the view turns, softly, and 
   assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
 });
 
+test('held steering starts an airborne spin immediately and releasing stops the turn', async () => {
+  const { Ride } = await load('ride.js');
+  for (const key of ['l', 'r']) {
+    const S = new Ride(300), dt = 1 / 90;
+    for (let i = 0; i < 30; i++) S.step(dt, { ...idle, [key]: 1 });
+    S.leave(0); S.y += 30; S.vy = 8;
+    for (let i = 0; i < 12; i++) S.step(dt, { ...idle, [key]: 1 });
+    const started = S.spin;
+    assert.ok(Math.abs(started) > .015, `${key}: holding through takeoff should spin`);
+    assert.equal(Math.sign(started), key === 'l' ? 1 : -1);
+    for (let i = 0; i < 25; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.spinV) < .03, `${key}: released steering should stop spinning`);
+    const stopped = S.spin;
+    for (let i = 0; i < 15; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.spin - stopped) < .005, `${key}: no continued turn after release`);
+  }
+});
+
 test('brake jumps charge until release and a quick tap still pops', async () => {
   const { Ride } = await load('ride.js');
   const loads = [];
