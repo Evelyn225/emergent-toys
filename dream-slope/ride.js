@@ -63,7 +63,7 @@ export class Ride {
     if (auto && !S.air) { const w = centre(S.t + 13) + 1.7 * Math.sin(S.t * .052) * smooth(0, 60, S.t); s = clamp((heading(S.t + 7) + Math.atan((w - S.x - (centre(S.t + 13) - centre(S.t))) / 15) - S.th) * 2.6, -1, 1); }
     if (S.face && !S.air) { if (mirror) s = -s; if (auto || input.turn && !S.meant) { S.face = 0; S.on('revert'); } } input.turn = 0;
     { const w = auto ? 11 : 19, d = S.lean - s, q = ((S.leanV || 0) + w * d) * dt, e = Math.exp(-w * dt); S.leanV = (S.leanV - w * q) * e || 0; S.lean = s + (d + q) * e; } /* your weight goes over and arrives; it never starts at once */ S.safe -= dt; if (S.graze > 0) { S.graze -= dt; if (!S.air && Math.abs(s) < .3) S.th += (S.grain - S.th) * (1 - Math.exp(-8 * dt)); } /* off a wall with another across from it, and not steering: you straighten up along them */ S.late += dt; S.early += dt;
-    if (S.air) S.eyeCatchup = damp(S.eyeCatchup, 0, 5, dt);
+    if (!S.air) S.eyeCatchup = damp(S.eyeCatchup, 0, 5, dt); // don't unwind brake-camera compensation mid-jump
     if (input.pop) { S.early = 0; input.pop = 0; S.popLoad = Math.max(S.load, .35); }
     if ((S.chain -= dt) <= 0 && S.combo) { S.combo = 0; S.on('chain'); }
     S.boosting = damp(S.boosting, !auto && input.boost && S.boost > 0 ? 1 : 0, 8, dt); if (!auto && input.boost && S.boost > 0) S.boost = Math.max(0, S.boost - dt * .22);
@@ -202,7 +202,7 @@ export class Ride {
       // Move the board angle into the airborne pose without counting a ground turn as a trick.
       S.eyeCatchup += S.skew - S.lag; // offset only the board's new rotation, preserving the view's heading at takeoff
       S.spun += S.skew;
-      S.spinV += clamp(S.sideV * S.skid, -3, 3);
+      // Brake rotation belongs to the board pose, not an unsolicited airborne spin.
       this.square();
       S.skid = S.skidV = 0;
     }

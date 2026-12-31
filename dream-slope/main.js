@@ -353,7 +353,7 @@ async function start() {
     if (any) { input.at = clock; if (!started && (x || now.some(Boolean))) wake(); }
     if (clock > P.hum) { P.hum = clock + .1; if (S.grind) rumble(.35, .12, 130); else if (S.skid > .3 && !S.air) rumble(.22 * S.skid, .16 * S.skid * Math.min(1, S.v / 20), 130); else if (S.boosting > .5 && !S.air) rumble(.12, .05, 130); } P.was = now;
   }
-  const look_ = () => { chase = !chase; fresh = true; settle = 20; $('view-mode').lastElementChild.textContent = chase ? 'third person' : 'first person'; }; $('view-mode').onclick = look_; if (Q.get('view') === 'chase') look_();
+  const look_ = () => { chase = !chase; fresh = true; settle = 20; $('view-mode').lastElementChild.textContent = chase ? 'third person' : 'first person'; }; $('view-mode').onclick = look_; if (Q.get('view') !== 'first') look_(); // third person by default; ?view=first opts into first person
   // ---- stopping the clock
   const move = d => { const l = [...menu.querySelectorAll('button, input')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('input')) { const was = b.value; if (d > 0) b.stepUp(); else b.stepDown(); if (b.value !== was) for (const e of ['input', 'change']) b.dispatchEvent(new Event(e)); } else if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
   const menu = $('pause'), clear = () => { input.l = input.r = input.u = input.d = input.jump = input.axis = input.pitch = input.boost = input.pop = 0; fingers.clear(); };
