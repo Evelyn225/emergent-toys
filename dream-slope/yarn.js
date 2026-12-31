@@ -12,11 +12,48 @@ const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const WOOL = [[.88, .10, .16], [.96, .42, .06], [.98, .76, .10], [.16, .62, .30], [.05, .52, .66], [.16, .24, .74], [.52, .16, .62], [.96, .34, .56], [.94, .90, .80], [.40, .80, .74]];
 const LAMPS = [[1, .72, .34], [1, .42, .52], [.42, 1, .74]];
 
+// Both distances share the shop silhouette, painted fascia and window light.
+// The small joinery and spools disappear together at the street's LOD transition.
+function shop(b, x, w, z, wool, lod) {
+  const edge = [.19,.15,.22], cream = [.99,.85,.59];
+  const paint = wool ? [.12,.68,.64] : [.72,.21,.16];
+  const half = w * .45;
+  const slab = (l, r, low, high, front, colour, back = .02, layer = L.concrete) =>
+    b.box(x+l, x+r, low, high, z+back, z+front, layer, colour, { raw: 1, faces: 'lrftb', topSnow: .45 });
+  slab(-half, half, -.6, 3.96, .26, edge);
+  slab(-half+.12, half-.12, 1.22, 3.18, .31, cream, .26, wool ? L.shops : L.corrugated);
+  slab(-half, half, .15, 1.19, .36, paint, .25, L.planks);
+  slab(-half-.06, half+.06, 1.12, 1.27, .51, cream, .23);
+  slab(-half, half, 3.24, 3.84, .39, paint);
+  const reach = wool ? 1.34 : .77;
+  slab(-half, half, 3.12, 3.32, reach, paint, .29);
+  slab(-half, half, 2.95, 3.13, reach+.03, paint, reach-.09);
+  if (lod) return;
+  for (let j = 1; j < 10; j += 2) {
+    const a = half * (j / 5 - 1);
+    slab(a, a+half*.19, 2.94, 3.14, reach+.05, cream, reach);
+  }
+  for (const a of [-half+.08, 0, half-.08]) slab(a-.065, a+.065, 1.25, 3.14, .43, edge, .3);
+  if (!wool) {
+    for (let j = 0; j < 6; j++) slab(-half+.15, half-.15, 1.4+j*.28, 1.45+j*.28, .37, [.32,.45,.61], .31);
+    return;
+  }
+  for (const [a, h, tint] of [[-.68, .61, WOOL[0]], [-.36, .43, WOOL[2]], [.51, .72, WOOL[4]]]) {
+    const u = a * half;
+    slab(u-.16, u+.16, 1.27, 1.27+h, .53, tint, .33);
+    for (const y of [1.27, 1.27+h]) slab(u-.21, u+.21, y, y+.055, .56, cream, .31);
+  }
+}
+
 // both sides of 16 m of it. z runs back up the hill
 export function street(kind, lod) {
   const b = new Builder(), r = rng(700 + kind * 53), deep = BACK - FRONT;
   for (const s of [-1, 1]) { b.push(new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(s * FRONT, -.6, -LEN / 2)); let x = -LEN / 2, i = 0; // x along the street, z out of the front of the house
-    while (x < LEN / 2 - .1) { let w = r.range(4.2, 7.4); if (LEN / 2 - x - w < 4) w = LEN / 2 - x; if (w > 8.4) w /= 2; const h = r.range(10.5, 17.5), T = DISTRICTS[0][[1, 1, 0, 3][(kind + i) % 4]], back = r.range(0, .5); b.box(x, x + w, -9, .1, -deep, -back, L.masonry, [.62, .58, .54], { faces: 'lrkf' }); house(b, 5000 + kind * 97 + i * 13 + (s > 0 ? 41 : 0), T, 0, x + .06, x + w - .06, -deep, -back, h, lod); x += w; i++; } b.pop(); }
+    while (x < LEN / 2 - .1) { let w = r.range(4.2, 7.4); if (LEN / 2 - x - w < 4) w = LEN / 2 - x; if (w > 8.4) w /= 2; const h = r.range(10.5, 17.5), T = DISTRICTS[0][[1, 1, 0, 3][(kind + i) % 4]], back = r.range(0, .5); b.box(x, x + w, -9, .1, -deep, -back, L.masonry, [.62, .58, .54], { faces: 'lrkf' }); house(b, 5000 + kind * 97 + i * 13 + (s > 0 ? 41 : 0), T, 0, x + .06, x + w - .06, -deep, -back, h, lod);
+      // Keep a quiet frontage between the two shops. Local x reverses across the street.
+      if (s < 0 ? x + w >= LEN / 2 - .1 : i === 0)
+        shop(b, x + w / 2, w, -back, (kind % 2 === 0) === (s < 0), lod);
+      x += w; i++; } b.pop(); }
   // and none of it upright: they lean over the street as if to see who is coming
   const g = b.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), u = Math.max(0, y) / 16, s = Math.sign(x); p.setX(i, x - s * (1.5 * u * u + .35 * Math.sin(z / LEN * TAU + kind + s) * u)); } p.needsUpdate = true; g.computeBoundingSphere(); return g;
 }

@@ -719,12 +719,18 @@ test('the spider walks: its feet stay where they are put, off the run, and it go
   }
 });
 
-test('every look has a name, and the first is the one you get', async () => { const { LOOKS, NAMES } = await load('post.js'); assert.deepEqual(LOOKS, ['ps1 light', 'ps1', 'film', 'clean', 'tape']); assert.equal(NAMES.length, LOOKS.length); assert.equal(new Set(LOOKS).size, LOOKS.length); });
+test('PS1 Light is fixed at every detail level, with no menu or shortcut override', async () => {
+  const { Post } = await load('post.js');
+  assert.equal(Post.prototype.cells(540), 1.75);
+  assert.equal(Post.prototype.cells(1080), 3);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), /id="look"|<kbd>L<\/kbd>/);
+  assert.doesNotMatch(fs.readFileSync(path.join(DIR, 'main.js'), 'utf8'), /KeyL|dream-slope-look|post\.look|Q\.get\('look'\)/);
+});
 
 test('what is in focus: your hand while you fidget, and never at the cost of seeing where you are going', async () => {
-  const { focus, LOOKS } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
-  for (const look of LOOKS) { assert.equal(focus({ look, fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ look, fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
-  assert.equal(focus({ look: 'film' }).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.ok(up.r < .0025 && down.r < .0017, 'only a little'); assert.equal(at(up, 25), 0); assert.equal(at(down, 70), 0, 'the next few seconds of snow stay sharp'); assert.ok(at(down, 140) * 1080 < 1, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
+  const { focus } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
+  { assert.equal(focus({ fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
+  assert.equal(focus({}).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.ok(up.r < .0025 && down.r < .0017, 'only a little'); assert.equal(at(up, 25), 0); assert.equal(at(down, 70), 0, 'the next few seconds of snow stay sharp'); assert.ok(at(down, 140) * 1080 < 1, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
 });
 
 test('beside the run there are things to ride: flagged, clear, and off the cliffs', async () => {
@@ -965,14 +971,14 @@ test('the street with a roof of yarn: turns up, hangs clear of the run, keeps yo
   const P = await load('path.js'), Y = await load('yarn.js'), { Ride } = await load('ride.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   for (let k = 0; k < Y.KINDS; k++) for (const lod of [0, 1]) { for (const g of [Y.street(k, lod), Y.tangle(k, lod)]) for (const a in g.attributes) assert.ok(g.attributes[a].array.every(Number.isFinite), `${k} ${lod} ${a}`); const p = Y.tangle(k, lod).attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 6.5) assert.ok(p.getY(i) > 4.8, `yarn at ${p.getY(i)}`); const h = Y.street(k, lod).attributes.position; for (let i = 0; i < h.count; i++) if (h.getY(i) < 5) assert.ok(Math.abs(h.getX(i)) > P.FRONT - 1.6, `a house ${h.getX(i)} m from the middle`); }
   let streets = 0; try {
-    for (const seed of [0, 1, 2]) { P.reseed(seed); let n = 0; for (let z = 0; z < 7; z++) { const y = P.yarn(z * P.ZONE + 2100); if (!y) continue; n++; streets++;
+    for (const seed of [0, 1, 2]) { P.reseed(seed); let n = 0; for (let z = 0; z < 3 * P.YARN_PERIOD; z++) { const y = P.yarn(z * P.ZONE + 2100); if (!y) continue; n++; streets++;
         for (let t = y.from - 5; t < y.to + 5; t += 4) { assert.ok(!P.nave(t) || t < P.nave(t).from); assert.ok(!P.flume(t) && !P.extra(t)?.off || Math.abs(P.extra(t).t - t) > 20); for (const x of [-17, -9, 0, 9, 17]) assert.ok(Math.abs(P.height(P.centre(t) + x, t) - P.base(t)) < 3.2, `seed ${seed}, ${t | 0}, ${x}: ${P.height(P.centre(t) + x, t) - P.base(t)}`); }
         for (const w of [0, 1, 2, 3, 4].map(k => ways.look(z * 4 + k)).filter(Boolean)) for (const [x, , t] of w.P) assert.ok(!P.yarn(t) || Math.abs(x - P.centre(t)) > 24, 'a slide through the street');
         for (const how of ['along', 'into', 'jump', 'round']) { const S = new Ride(y.from - (how === 'round' ? 30 : 60)); let high = 0, hits = 0, wide = 0, T = 0; S.v = 24; S.on = e => { if (e === 'wall' || e === 'fall') hits++; }; if (how === 'round') { S.x += 26; S.y = P.height(S.x, S.t); } const side = how === 'round' ? 26 : 0;
           for (; S.t < y.to + 5 && T < 9000; T++) { const aim = P.centre(S.t + 15) + side - S.x, axis = how === 'into' && S.t > y.from + 30 && S.t < y.from + 90 ? 1 : Math.max(-1, Math.min(1, (Math.atan(aim / 15) - S.th) * 3)); S.step(1 / 120, { ...I, axis: S.air ? 0 : axis, jump: how === 'jump' && T % 240 > 140 && T % 240 < 200 ? 1 : 0, pop: how === 'jump' && T % 240 === 200 ? 1 : 0 }, {}); if (P.yarn(S.t, -3)) { const d = Math.abs(S.x - P.centre(S.t)); if (how !== 'round') wide = Math.max(wide, d); else assert.ok(d > P.BACK, `inside a house: ${d}`); high = Math.max(high, S.y - P.base(S.t)); } }
           assert.ok(S.t >= y.to, `seed ${seed}, ${how}: stuck at ${S.t - y.from | 0}`); if (how === 'along') assert.equal(hits, 0); assert.ok(wide < P.FRONT + .3, `${how}: ${wide} m out`); assert.ok(high < 9.5, `${how}: ${high} m up`); } }
-      assert.ok(n > 1, `seed ${seed}: ${n}`); }
-    assert.ok(streets > 6);
+      assert.equal(n, 3, `seed ${seed}`); }
+    assert.equal(streets, 9);
   } finally { P.reseed(0); }
 });
 test('both edges of a slide can be ground: on by a jump or from the air, along the lip as it is drawn, off by a jump, a lean or the end of it', async () => {
@@ -1066,7 +1072,7 @@ test('beams of light come down in every place, each with its own picture, but ne
   const P = await load('path.js'), { beam, STYLE, Beams, gobos } = await load('beams.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'); assert.equal(STYLE.length, 6);
   try { for (const seed of [0, 3, 8]) { P.reseed(seed); let near = 0, all = 0; for (let z = 0; z < 12; z++) { const s = STYLE[P.zoneOf(z)], l = []; for (let n = 0; n * s.gap < P.ZONE; n++) { const o = beam(P.zoneOf(z), z, n); if (!o) continue; l.push(o); all++; assert.deepEqual(beam(P.zoneOf(z), z, n), o, 'the same every time');
       assert.ok(o.r >= s.r[0] && o.r <= s.r[1] && Math.abs(o.x - P.centre(o.t)) <= s.out); if (Math.abs(o.x - P.centre(o.t)) < o.r) near++; const w = P.nave(o.t), y = P.yarn(o.t), r = P.tram(o.t); assert.ok(!(w && o.t > w.from && o.t < w.to), 'not in the cathedral'); assert.ok(!(y && o.t > y.from && o.t < y.to), 'not in the street'); if (r && o.t > r.from && o.t < r.to) assert.ok(Math.abs(o.x - P.centre(o.t) + P.aside(r, o.t)) >= o.r + 9, 'not into the tunnel'); }
-      assert.ok(l.length > P.ZONE / s.gap * .4, `${l.length} in place ${z}`); } assert.ok(near > all * .15, `you ride through ${near} of ${all}`); }
+      assert.ok(l.length > 0 && l.length < P.ZONE / s.gap * .75, `${l.length} in place ${z}`); } assert.ok(all > 130 && all < 360, `beam count ${all}`); assert.ok(near > all * .15, `you ride through ${near} of ${all}`); }
     for (const _ of gobos()); const T = U.uGobo.value.image; assert.deepEqual([T.width, T.height, T.depth], [256, 256, 6]); for (let l = 0; l < 6; l++) { const at = T.data.subarray(l * 262144, (l + 1) * 262144); let lo = 255, hi = 0; for (let i = 1; i < at.length; i += 4) { lo = Math.min(lo, at[i]); hi = Math.max(hi, at[i]); } assert.ok(hi - lo > 60, `picture ${l} is only ${lo} to ${hi}`); }
     P.reseed(2); const B = new Beams(new THREE.Scene()), S = { t: 1000 }, off = { x: 0, y: 0, z: 0 }, lit = () => U.uRayP.value.filter(p => p.w > 0).length, n = [0, 1, 2, 3].map(level => { B.update(S, off, 3, 0, level); return [B.mesh.count, lit()]; }); assert.ok(n[0][0] > 0 && n[0][0] < n[1][0] && n[1][0] < n[2][0], n.join()); assert.ok(n[0][1] <= 3 && n[2][1] <= 6);
     for (let t = 60; t < 9000; t += 90) { B.update({ t }, off, t, 0, 3); assert.ok(B.mesh.count <= B.mesh.instanceMatrix.count); assert.ok(B.mesh.instanceMatrix.array.every(Number.isFinite)); const k = U.uRayK.value.x; assert.ok(k > .4 && k <= 1); const d = U.uRayD.value; assert.ok(Math.abs(d.length() - 1) < 1e-6 && d.y > .7, 'from overhead'); }

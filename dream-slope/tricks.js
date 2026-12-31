@@ -20,7 +20,7 @@ export const grabFor = (s, f, face) => Math.abs(f) > .3 ? f > 0 ? 'nose' : 'tail
 
 // things you ride that are not snow, and what it is called when that is the best of what you did
 export const SLIDES = {
-  rail: { name: 'boardslide' }, duct: { name: 'duct slide' }, tube: { name: 'tube slide' },
+  rail: { name: 'boardslide' }, fifty: { name: '50-50' }, duct: { name: 'duct slide' }, tube: { name: 'tube slide' },
   park: { name: 'water slide', pipe: true }, mill: { name: 'mill race', pipe: true }, fair: { name: 'coaster', pipe: true }, // pipe: you ride up the walls of it
   train: { name: 'train ride' }, edge: { name: 'edge grind' }, // the lip along the side of a chute
 };
@@ -72,7 +72,15 @@ export class Log {
   // at the end of every step: what is under you now. r: the rail you are on. Something new to ride goes in here and in SLIDES
   see(S, r) {
     if (S.dream > 1) return this.clear(); if (S.way !== this.way) { if (S.way && S.air) this.from = this.surface; this.way = S.way; } // carried on out of a pipe into a chute, without a jump
-    if (S.rim || r) { if (!this.on) { if (S.rim) this.catch_('edge', `${S.way.k} ${S.rim}`, S.face); else this.catch_(r.tube ? 'tube' : r.wide ? 'duct' : 'rail', r.from, S.face); } this.on = true; return; } this.on = false; // S.rim: which edge of the chute you are up on, -1 or 1
+    if (S.rim || r) {
+      if (!this.on) {
+        if (S.rim) this.catch_('edge', `${S.way.k} ${S.rim}`, S.face);
+        else this.catch_(r.tube ? 'tube' : r.wide ? 'duct' : 'rail', r.from, S.face);
+      }
+      if (S.fifty && (this.surface === 'rail' || this.surface === 'edge')) this.surface = this.slide.kind = 'fifty';
+      this.on = true; return;
+    }
+    this.on = false;
     if (S.roof && !S.roof.it) this.surface = 'train'; else if (S.way) { if (!S.air) this.surface = S.way.kind; } else if (!S.air && !S.grind) this.clear();
   }
   // every moment in the air. s, f: how hard you are pushing to the side and forward. Returns the grab, when you have just taken one

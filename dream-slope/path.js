@@ -41,7 +41,7 @@ const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.t
 export const TRAINS = .27; // the share of stretches that have one
 export const TRAM = 8.7, ASIDE = 22, HOOD = 246, BORE = 240, WIDE = 4.4, SPRING = 6.4, FORK = 144, BEND = 110, BY = 24; // BEND: how sharply it goes, as the size of the circle; BY: how far from the middle of the run your own ends of them are
 const TRAIL = 130; // how long the way over to them from the run is, and the way back
-let lines = new Map(), linesFor = -1; const line = n => { if (linesFor !== seed) { linesFor = seed; lines.clear(); } let l = lines.get(n); if (l === undefined) { if (lines.size > 60) lines.clear(); const c = n * ZONE + CELL, from = c + 130, to = c + 1200; lines.set(n, l = n >= 0 && hash2(n + seed * 101, 83) < TRAINS ? { n, from, near: c + 290, far: c + 1040, to, up: from - BORE, down: to + BORE, alone: hash2(n + seed * 101, 97) >= YARNS } : null); } return l; }; // alone: no street of yarn beside the lower one
+let lines = new Map(), linesFor = -1; const line = n => { if (linesFor !== seed) { linesFor = seed; lines.clear(); } let l = lines.get(n); if (l === undefined) { if (lines.size > 60) lines.clear(); const c = n * ZONE + CELL, from = c + 130, to = c + 1200; lines.set(n, l = n >= 0 && hash2(n + seed * 101, 83) < TRAINS ? { n, from, near: c + 290, far: c + 1040, to, up: from - BORE, down: to + BORE, alone: !hasYarn(n) } : null); } return l; }; // alone: no street of yarn beside the lower one
 export const tram = t => { const l = line(Math.floor(t / ZONE)); return l && t > l.up - 190 && t < l.down + 190 ? l : null; };
 // And before it gets there the same train has gone across in front of you, from right to left: OVER metres into the stretch its line comes out of the
 // hill on one side of the run, over it on the level and into the hill on the other (crossing.js). MOUTH: how far from the middle of the run it does that
@@ -68,8 +68,12 @@ export const trail = t => { const n = tram(t); return !n || t < n.up - TRAIL || 
 const floor = (x, t, y) => { const n = tram(t); if (!n) return y; const e = deep(n, t), in_ = e > 0 && e < BORE, o = in_ ? aside(n, t) : trail(t); if (!o) return y; const c = centre(t) - x, l = in_ ? Math.min(Math.abs(c - o), Math.abs(c - siding(n, t))) : Math.abs(c - o) /* the train's own way too, where it leaves yours, or there is a step between the two floors and nothing under it */, w = in_ ? 5.6 : 4.2; return l > 12 ? y : y + (base(t) - y) * (1 - smooth(w, 12, l)) * (in_ ? 1 : t < n.up ? smooth(n.up - TRAIL, n.up - 80, t) : t < n.near ? 1 - smooth(n.from + 60, n.near, t) : t < n.to ? smooth(n.far, n.far + 60, t) : 1 - smooth(n.down + 60, n.down + TRAIL, t)); };
 const onTrail = (x, t) => { const o = trail(t); if (!o) return 0; const u = Math.abs(centre(t) - x - o); return u > 6 ? 0 : 1 - smooth(3.4, 6, u); };
 // And in some there is a street, with a roof of yarn (yarn.js): YARN metres of it, the houses' fronts and backs this far to each side of the middle
-export const YARN = 256, YARNS = .6, FRONT = 10, BACK = 18;
-export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return n >= 0 && hash2(n + seed * 101, 97) < YARNS && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
+export const YARN = 256, YARN_PERIOD = 5, FRONT = 10, BACK = 18;
+// One street per five zones. Leave the edges empty so consecutive draws
+// always have at least two whole zones between them, even across a boundary.
+const hasYarn = n => n >= 0 && n % YARN_PERIOD === 1 + Math.floor(
+  hash2(Math.floor(n / YARN_PERIOD) + seed * 101, 97) * (YARN_PERIOD - 2));
+export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return hasYarn(n) && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
 const level = t => { const n = yarn(t, 80); return n ? smooth(n.from - 80, n.from - 14, t) * (1 - smooth(n.to + 14, n.to + 80, t)) : 0; };
 const ease = t => Math.max(round_(t), bed(t), level(t), apron(t));
 export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1) * (1 - .9 * ease(t)); // which way the ridge leans

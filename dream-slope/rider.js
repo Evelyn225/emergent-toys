@@ -2,6 +2,7 @@
 // worked out from what the board is doing. In its own space the nose points along -z and a regular rider faces +x, left foot first.
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, clamp, smooth, damp, noise, lerp } from './util.js';
+import { styleRider } from './apparel.js';
 import { GRABS } from './tricks.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
@@ -117,7 +118,7 @@ export function riderGeometry(c, { board, charm } = {}) {
     if (k === 'lens') { const y = clamp((P.getY(i) - .155) / .080); q = q.map((v, j) => lerp(v, [.9, .25, .35][j], y * .5)); } C.set([q[0] * s, q[1] * s, q[2] * s, r], i * 4); }
   g.setAttribute('color', new THREE.BufferAttribute(C, 4));
   const uv = new Float32Array(K.count * 2); if (board?.draw) for (let i = 0; i < K.count; i++) if (['top', 'sun', 'line', 'base'].includes(KINDS[K.getX(i)])) { uv[i * 2] = .5 + P.getX(i) / .31; uv[i * 2 + 1] = clamp(.5 - P.getZ(i) / 1.62, .001, .999); } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); // everything else stays at 0, which is not on the picture
-  const own = new Piece(); if (c.sew) c.sew(own); else snowpants(own, { tint: c.legs.map(v => v * 1.30), tab: c.strap }); return merge([own.geometry(), g]);
+  const own = new Piece(); if (c.sew) c.sew(own); else snowpants(own, { tint: c.legs.map(v => v * 1.30), tab: c.strap }); if (!c.sew) styleRider(own, c, g, K, KINDS); return merge([own.geometry(), g]);
 }
 
 // ---- the bones. A joint between a and b that keeps both lengths and folds towards `to`
@@ -125,11 +126,39 @@ const V = () => new THREE.Vector3(), a = V(), b = V(), d = V(), X = V(), Y = V()
 
 const INDY = GRABS.indy; // what a hand does when nobody has said which grab
 const REST = [];
+
+// A critically damped reach in board space. Integrating the spring exactly keeps
+// the wrists on the same path at 30 and 120 Hz, even through a very quick grab.
+function reach(h, target, rate, dt) {
+  const e = Math.exp(-rate * dt);
+  X.subVectors(h.p, target);
+  Y.copy(h.v).addScaledVector(X, rate);
+  h.p.copy(target).addScaledVector(X, e).addScaledVector(Y, dt * e);
+  h.v.addScaledVector(Y, -rate * dt).multiplyScalar(e);
+}
+
+// The hips travel first, the shoulders catch up, then the hands. A change of
+// edges unloads the knees briefly. Leaving snow straightens the legs before
+// drawing the board back in. Rail contact needs balance even with no steering.
+function weight(s, o, dt) {
+  const flying = o.air && !o.grind, was = s.flight;
+  s.flight = flying ? was + dt : 0;
+  if (!flying && was > .08) s.impact = clamp(.2 + (o.hit || 0) + was * .22);
+  s.impact *= Math.exp(-6 * dt);
+  s.land = damp(s.land, s.impact, 28, dt);
+  s.load = damp(s.load, flying || o.grind ? 0 : o.load || 0, 12, dt);
+  s.rail = damp(s.rail, o.grind ? 1 : 0, 13, dt);
+  s.flip = damp(s.flip, flying ? clamp((o.flipRate || 0) / 6.6, -1, 1) : 0, 10, dt);
+  s.pop = damp(s.pop, flying ? 1 - smooth(.06, .22, s.flight) : 0, 26, dt);
+  s.press = damp(s.press, s.lean * (1 - s.air) * (1 - s.rail), 7, dt);
+  s.transfer = clamp((s.lean - s.press) * 1.6, -1, 1) * (1 - s.air) * (1 - s.rail);
+}
+
 const strand = () => Array.from({ length: KNOTS + 1 }, (_, i) => ({ p: new THREE.Vector3(-.1 - i * .02, 1.3 - i * LINK, .1), v: V() }));
 export class Rider {
   constructor(outfit) {
     this.outfit = outfit; this.swing = [new Swing(.15), new Swing(.15)]; this.material = solidMaterial({ joints: true, keep: true, sheet: true, wear: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
-    this.depth = jointDepthMaterial(this.material.uniforms.uB); this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, drop: 0, tuck: 0, fast: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0;
+    this.depth = jointDepthMaterial(this.material.uniforms.uB); this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0;
   }
   // change what you have on. The clothes, the board and the charm, any of which can stay as they are
   wear({ outfit = this.outfit, board = this.board, charm = this.charm }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry; this.mesh.geometry = riderGeometry(outfit, { board, charm }); was.dispose(); }
@@ -138,27 +167,57 @@ export class Rider {
     for (const c of L) { c.a.set(...c.p).applyMatrix4(B[c.k]); c.b.set(...c.q).applyMatrix4(B[c.k]); } return L; }
   // o: crouch, lean (+ is onto the toes), skid (across the hill on the brakes: 1 on the heels, facing down it, -1 on the toes, facing up it), air 0 or 1, grab, turn (how fast it is spinning), way (where it is going, 0 is along the nose), speed, hit
   pose(dt, o) {
-    const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air ? 1 : 0, o.air ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - Math.abs(o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
+    const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air && !o.grind ? 1 : 0, o.air && !o.grind ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - Math.abs(o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
+    weight(s, o, D);
+    const { land, load, rail, flip, pop, press, transfer } = s;
+    // Compact for the middle of a rotation, open up as it slows. The grip
+    // animation takes over once the hand starts moving to the board.
+    const rotate = Math.min(1, Math.hypot(s.turn, flip)) * s.air * (1 - s.grab);
+    const bend = .29 * land + .16 * rail + .20 * rotate - .31 * pop - .09 * Math.abs(transfer);
     let look = Math.PI / 2 - (o.way || 0); look = Math.atan2(Math.sin(look), Math.cos(look)); s.yaw = damp(s.yaw, clamp(look + s.turn * .5, -1.45, 1.45), 9, D);
-    const hold = this.hold || INDY, bow = this.bow = damp(this.bow ?? .22, (hold.hand ? .22 : -.22) + (hold.at[2] - (hold.hand ? .02 : -.02)) * .6, 14, D); /* which end of the board you fold down to */ const square = this.square = damp(this.square ?? 0, hold.square || 0, 14, D), sat = s.grab * clamp(Math.abs(bow) - .3) * Math.sign(bow); const { lean, air, grab, tuck, fast } = s, skid = Math.max(0, s.skid), tip = Math.max(0, -s.skid), T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean * (1 - tip)) + tip * .9, heel = Math.max(0, -lean) * (1 - tip), cr = clamp(s.crouch * .86 + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
+    const hold = this.hold || INDY, bow = this.bow = damp(this.bow ?? .22, (hold.hand ? .22 : -.22) + (hold.at[2] - (hold.hand ? .02 : -.02)) * .6, 14, D); /* which end of the board you fold down to */ const square = this.square = damp(this.square ?? 0, hold.square || 0, 14, D), sat = s.grab * clamp(Math.abs(bow) - .3) * Math.sign(bow); const { lean, air, grab, tuck, fast } = s, skid = Math.max(0, s.skid), tip = Math.max(0, -s.skid), T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean * (1 - tip)) + tip * .9, heel = Math.max(0, -lean) * (1 - tip), cr = clamp(s.crouch * .86 + bend + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
     // hips: back and down over the heels as the knees fold
     // Spinning, you can't keep your eyes on where you are going: your head would have to whip round once a turn, and take your shoulders with it. You look the way you turn, and hold it
     const led = this.led = damp(this.led ?? 0, smooth(.10, .32, Math.abs(s.turn)) * air, 10, D), yaw = lerp(s.yaw, clamp(s.turn * 1.1, -.95, .95), led), side = clamp(Math.sin(yaw) * 4, -1, 1);
-    H.set(-.045 - .140 * cr + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air + (this.outfit.frame?.tall || 0) * Math.max(0, 1 - cr) * (1 - grab), -.035 - .05 * Math.sin(yaw) - (.045 * fast + .040 * tuck) * side + noise(T * 2.3, 7) * .012 * busy + sat * .55); /* the faster it goes the more you stand on the front foot */ const turnIn = yaw * .22 - s.turn * .15;
-    Q.setFromEuler(E.set(noise(T * 1.9, 4) * .03 * busy, turnIn, -.10 - .26 * cr + toe * .16 - skid * .10, 'YXZ')); B[PELVIS].compose(H, Q, ONE);
+    const carve = press * (1 - tip) * (1 - skid), balance = rail * (Math.sin(T * 4.7) * .35 + lean * .65);
+    // Settle onto the tail while loading, lead out of the turn on the front foot.
+    const shift = side * (.096 * load - .053 * pop + .042 * land - .042 * Math.abs(carve));
+    H.set(-.045 - .140 * cr + .058 * carve - .026 * transfer - .044 * balance + toe * .115 - heel * .015 - skid * .02, .955 - .385 * cr - .015 * air + (this.outfit.frame?.tall || 0) * Math.max(0, 1 - cr) * (1 - grab), -.035 + shift - .05 * Math.sin(yaw) - (.045 * fast + .040 * tuck) * side + noise(T * 2.3, 7) * .012 * busy + sat * .55); /* the faster it goes the more you stand on the front foot */ const turnIn = yaw * .22 - s.turn * .15 - .16 * carve + .08 * transfer;
+    Q.setFromEuler(E.set(noise(T * 1.9, 4) * .03 * busy + .14 * shift + .10 * side * load, turnIn, -.10 - .26 * cr + toe * .16 - skid * .10, 'YXZ')); B[PELVIS].compose(H, Q, ONE);
     // chest: folded forward with the knees, but standing back up against the lean, and turned to face where it is going
-    a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(yaw) + s.turn * .10 + grab * bow, yaw * .46 * (1 - square * grab) - s.turn * .35, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
+    a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06 + .16 * land + .19 * carve - .11 * balance; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(yaw) + s.turn * .10 + grab * bow + .16 * flip * (1 - grab) + .16 * transfer - .18 * balance, yaw * .46 * (1 - square * grab) - s.turn * .35 + .22 * carve + .18 * transfer - .12 * load * side, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
     // head: level, eyes on the way ahead
-    b.set(.006, .432 - (this.outfit.frame?.neck || 0), 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10, yaw * .94, -.10 - .10 * cr - grab * .25 + air * .02, 'YXZ')); B[HEAD].compose(b, Q, ONE);
+    b.set(.006, .432 - (this.outfit.frame?.neck || 0), 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10 + .18 * flip, yaw * .94 + .24 * transfer + .14 * carve, -.10 - .10 * cr - grab * .25 + air * .02 + .22 * carve - .14 * land, 'YXZ')); B[HEAD].compose(b, Q, ONE);
     // legs: strapped down at one end
-    for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr)); fold(b, a, SH, TH, k_, V2); limb(B, i, a, V2, b, k_); }
+    for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr) - .14 * carve + .09 * transfer); fold(b, a, SH, TH, k_, V2); limb(B, i, a, V2, b, k_); }
     // hands: they want to be somewhere, and get there late
     const kick = (lean - this.last) / Math.max(D, .004); this.last = lean;
     for (const i of [0, 1]) { const q = i ? 1 : -1, h = this.h[i], up = H.y, n = noise(T * 1.7 + i * 9, 3) * .035 * (.4 + busy);
       if (i) d.set(.15 + .13 * cr + heel * .10, up + .02 + .08 * cr - toe * .05 - heel * .10, .35 + .04 * cr); else d.set(.21 + .13 * cr + heel * .10, up + .11 + .08 * cr - heel * .14 - toe * .07, -.42 - .05 * cr); d.lerp(i ? k_.set(-.10, up + .20, .30) : k_.set(.30, up + .16, -.34), tuck * (1 - air) * .85); { const low = smooth(.55, .95, Math.abs(lean)) * (1 - air) * (1 - skid) * (1 - tip); if (low > 0 && (lean > 0 ? !i : i)) d.lerp(k_.set(lean > 0 ? .56 : -.34, .34, q * .34), low * .75); } /* the front hand leads, the back one rides low by the hip */ d.y += n; d.z += n * .5;
-      d.lerp(i ? k_.set(.02, up + .36, .54) : k_.set(.22, up + .27, -.52), air * .78 * (1 - grab)); d.z += q * heel * .06; d.lerp(k_.set(.31, up + (i ? -.02 : .08), q * (i ? .40 : .46)), skid * .8); d.lerp(k_.set(.10, up + (i ? .04 : .12), q * .52), tip * .8); if (Math.abs(s.turn) > .05) d.lerp(k_.set(.26, up + .24, q * .30 - s.turn * .12), Math.min(.8, Math.abs(s.turn)) * (1 - grab) * air);
-      d.lerp(i === hold.hand ? k_.set(...hold.at) : k_.set(-.10, up + .72, q * .50), grab); if (o.hit) d.y -= o.hit * .16;
-      h.v.addScaledVector(k_.subVectors(d, h.p), (grab > .3 ? 420 : 170) * D).multiplyScalar(Math.exp(-(grab > .3 ? 34 : 17) * D)); h.v.x -= clamp(kick, -6, 6) * .10 * D * 9; h.p.addScaledVector(h.v, D); if (h.p.distanceToSquared(d) > .5) h.p.copy(d);
+      // Lead with the inside glove, use the outside arm to counterbalance.
+      const outer = Math.max(0, carve * q);
+      d.x -= .18 * outer * carve + .12 * transfer;
+      d.y += .28 * outer + .15 * transfer * q;
+      d.z += q * (.18 * outer + heel * .06);
+      d.lerp(k_.set(.31, up + (i ? -.02 : .08), q * (i ? .40 : .46)), skid * .8);
+      d.lerp(k_.set(.10, up + (i ? .04 : .12), q * .52), tip * .8);
+      d.lerp(k_.set(.04, up + .04, q * .42 + side * .18), load);
+      d.lerp(k_.set(i ? .02 : .22, up + (i ? .36 : .27), q * .54), air * .78);
+      d.lerp(k_.set(.24 + .13 * q * s.turn, up + .22 + .10 * flip * q, q * .26 - s.turn * .12), rotate);
+      d.lerp(k_.set(.11, up + .52, q * .62 - .16 * side), pop * .78);
+      d.lerp(k_.set(.15, up + .04, q * .63), land * .86);
+      // Along the rail spread across the board. Sliding sideways, spread
+      // along its length instead. Keep the two elbows at different heights.
+      const slide = Math.abs(Math.sin(o.way || 0));
+      d.lerp(k_.set(.04 - q * .38 * (1 - slide), up + .31 + q * (.23 * balance - .09), q * (.44 + slide * .31)), rail);
+      if (i === hold.hand) d.lerp(k_.set(...hold.at), grab);
+      else {
+        const end = Math.abs(hold.at[2]) > .4, behind = hold.at[0] < 0;
+        d.lerp(k_.set(behind ? .35 : -.16, up + (end ? .42 : .69), q * (end ? .78 : .54)), grab);
+      }
+      if (o.hit) d.y -= o.hit * .16 * (1 - grab);
+      h.v.x -= clamp(kick, -6, 6) * .9 * D;
+      reach(h, d, 14 + 18 * grab + 6 * pop, D);
       const cut = this.outfit.sew; a.set(...(cut ? [ARMS.at[0], ARMS.at[1], ARMS.at[2] * q] : [SHOULDER[0], SHOULDER[1], SHOULDER[2] * q])).applyMatrix4(B[CHEST]); b.copy(h.p); k_.set(-.55, -.62 + air * .35, q * .62); fold(a, b, UA, FA, k_, V2); X2.copy(k_).negate(); along(B[ARM + i * 2], a, V2, X2); along(B[ARM + i * 2 + 1], V2, b, X2, UA); if (cut) for (const k of [0, 1]) B[ARM + i * 2 + k].multiply(REST[i] ??= armRest(i)); // a sewn sleeve is cut in the chest's space
       d.subVectors(b, V2).normalize().multiplyScalar(.1).add(b); d.y -= .018; d.x += .012; X2.set(.35, -1, -.1 * q).multiplyScalar(1); along(B[HAND + i], b, d, X2); }
     B[BOARD].identity();

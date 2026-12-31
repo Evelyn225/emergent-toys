@@ -41,7 +41,19 @@ export class Sound {
   level(which, v) { this.levels[which] = v; if (!this.ac) return; for (const g of this.knobs[which]) g.gain.setTargetAtTime(v, this.ac.currentTime, .03); }
   mute(m) { this.muted = m; if (!this.ac) return; this.master.gain.setTargetAtTime(m ? 0 : .62, this.ac.currentTime, .06); this.loud.gain.setTargetAtTime(this.volume, this.ac.currentTime, .06); }
   // put whatever is playing the songs through all this. ear: for watching them
-  plug(el) { const ac = this.ac; if (!ac?.createMediaElementSource) return false; const s = ac.createMediaElementSource(el), a = this.ear = ac.createAnalyser(); a.fftSize = 1024; a.smoothingTimeConstant = .55; s.connect(this.tape); s.connect(a); return true; }
+  plug(el) { const ac = this.ac; if (!ac?.createMediaElementSource) return false; const s = ac.createMediaElementSource(el), a = this.ear = ac.createAnalyser(); a.fftSize = 1024; a.smoothingTimeConstant = .55; const fade = ac.createGain();
+    s.connect(fade); fade.connect(this.tape); s.connect(a);
+    // Follow media time so a seek or a pause cannot leave the next track muted.
+    const blend = () => {
+      const left = Number.isFinite(el.duration) ? el.duration - el.currentTime : Infinity;
+      const level = Math.max(0, Math.min(1, el.currentTime / .7, left / 1.6));
+      fade.gain.setTargetAtTime(level, ac.currentTime, .08);
+    };
+    if (!el.addEventListener) return true;
+    el.addEventListener('loadstart', () => fade.gain.setTargetAtTime(0, ac.currentTime, .025));
+    for (const event of ['playing', 'timeupdate', 'seeked']) el.addEventListener(event, blend);
+    blend();
+    return true; }
   tick(o) {
     if (this.live) { const m = o.mill, k = Math.max(m?.near || 0, (o.chute || 0) * .62), t = this.ac.currentTime; this.fall.g.gain.setTargetAtTime(k * k * .34, t, .4); if (k > .02) { this.fall.p.pan.setTargetAtTime((o.chute ? 0 : m.side) * .75, t, .15); this.fall.k.frequency.setTargetAtTime(500 + 1500 * k, t, .4); if (m.near > .02 && m.knock !== this.knock) { this.knock = m.knock; const q = m.knock % 3; this.block(t + .02, [210, 176, 236][q], .10 * k * k); if (!q) this.hit(t + .06, 74, 61, .12 * k * k, .7, 'triangle'); } } } // the windmill: water, a board at a time coming round, and now and then a groan
     if (!this.ac || !this.live || this.resting) return; const t = this.ac.currentTime, set = (p, v, k = .09) => p.setTargetAtTime(v, t, k), v = clamp(o.speed / 34, 0, 1.45), air = o.air ? 1 : 0, rail = o.grind ? 1 : 0, snow = air || rail ? 0 : 1, edge = Math.pow(clamp(Math.abs(o.lean) * .8 + (o.slip || 0) * 1.6), 1.4), skid = clamp(o.skid || 0), boost = o.boost || 0;

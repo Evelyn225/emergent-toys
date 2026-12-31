@@ -3,7 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { U, PICTURE } from './shaders.js';
 import { hash2, smooth } from './util.js';
-import { centre, height, zoneOf, becoming, nave, yarn, tram, aside, seed, ZONE } from './path.js';
+import { centre, height, zoneOf, becoming, nave, yarn, tram, aside, crossing, seed, ZONE } from './path.js';
 
 const S = 256, TAU = Math.PI * 2, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const dice = n => () => { n = (n * 1664525 + 1013904223) >>> 0; return n / 4294967296; }, wrap = d => d - Math.round(d);
@@ -27,19 +27,24 @@ export function* gobos() {
 // each place: how far apart they are, how wide, how far out to the side, how strong in the air and on the ground, how much of the sun is left between
 // them by day, how fast the picture turns, and how much of it is left out, so that only the bright parts of it come through
 export const STYLE = [
-  { gap: 62, r: [11, 21], out: 46, air: 2.2, ground: 2.0, dim: .46, turn: 0, cut: .45, col: [1.12, 1.0, .74] }, // the town above: gold, through broken cloud
-  { gap: 19, r: [2.8, 6.5], out: 30, air: 1.05, ground: 1.5, dim: .58, turn: .02, cut: .05, col: [.94, 1.06, .92] }, // the wood: thin and many, through leaves
-  { gap: 58, r: [10, 14], out: 17, air: 1.25, ground: 2.1, dim: .56, turn: .03, cut: .05, col: [1, 1, 1] }, // the corridor: rose windows
-  { gap: 40, r: [7, 12], out: 34, air: 1.2, ground: 1.6, dim: .58, turn: 0, cut: .05, col: [1.05, .85, 1.10] }, // the peaks: folds of violet and amber
-  { gap: 46, r: [9, 14], out: 26, air: 1.7, ground: 2.4, dim: .44, turn: 0, cut: .30, col: [1.08, .95, .76] }, // the estate: somebody's windows
-  { gap: 24, r: [18, 34], out: 44, air: .85, ground: 1.9, dim: .46, turn: 0, cut: 0, col: [.74, 1.08, 1.10], sea: 1 }, // the sea: light through water that is moving
+  { gap: 93, r: [11, 21], out: 46, air: 1.05, ground: .90, dim: .46, turn: 0, cut: .45, col: [1.12, 1.0, .74] }, // the town above: gold, through broken cloud
+  { gap: 29, r: [2.8, 6.5], out: 30, air: .50, ground: .68, dim: .58, turn: .02, cut: .05, col: [.94, 1.06, .92] }, // the wood: thin and many, through leaves
+  { gap: 87, r: [10, 14], out: 17, air: .58, ground: .95, dim: .56, turn: .03, cut: .05, col: [1, 1, 1] }, // the corridor: rose windows
+  { gap: 60, r: [7, 12], out: 34, air: .56, ground: .72, dim: .58, turn: 0, cut: .05, col: [1.05, .85, 1.10] }, // the peaks: folds of violet and amber
+  { gap: 69, r: [9, 14], out: 26, air: .78, ground: 1.08, dim: .44, turn: 0, cut: .30, col: [1.08, .95, .76] }, // the estate: somebody's windows
+  { gap: 36, r: [18, 34], out: 44, air: .42, ground: .86, dim: .46, turn: 0, cut: 0, col: [.74, 1.08, 1.10], sea: 1 }, // the sea: light through water that is moving
 ];
 const SEE = 420, LONG = 210, MANY = 44, SLICES = 5, SHARE = [[3, 2, 220], [6, 3, 320], [6, 5, SEE], [6, 5, SEE]]; // for each level of detail: how many of them light the ground, slices to a beam, and how far off the last one is
 const h = (n, q) => hash2(n * 3 + seed * 101, 911 + q);
 // the nth beam of a place, or none: not where there is a roof over you, and not through the hill where the railway goes into it
 export function beam(zone, z, n) {
-  const s = STYLE[zone], key = n + z * 977, t = z * ZONE + (n + .5 + .6 * (h(key, 0) - .5)) * s.gap, w = nave(t), y = yarn(t); if (w && t > w.from - 60 && t < w.to + 60 || y && t > y.from - 40 && t < y.to + 40) return null;
-  const u = h(key, 1) * 2 - 1, x = centre(t) + Math.sign(u) * Math.abs(u) ** 1.2 * s.out, r = s.r[0] + (s.r[1] - s.r[0]) * h(key, 2) ** 1.5, line = tram(t); if (line && t > line.from && t < line.to && Math.abs(x - centre(t) + aside(line, t)) < r + 9) return null; return { t, x, y: height(x, t), r, spin: h(key, 3) * 6.28, k: .65 + .7 * h(key, 4), n: key };
+  const s = STYLE[zone], key = n + z * 977;
+  // Keep 42% of the already-spaced candidates.
+  if (h(key, 17) > .42) return null;
+  const t = z * ZONE + (n + .5 + .6 * (h(key, 0) - .5)) * s.gap, w = nave(t), y = yarn(t); if (w && t > w.from - 60 && t < w.to + 60 || y && t > y.from - 40 && t < y.to + 40) return null;
+  const u = h(key, 1) * 2 - 1, x = centre(t) + Math.sign(u) * Math.abs(u) ** 1.2 * s.out, r = s.r[0] + (s.r[1] - s.r[0]) * h(key, 2) ** 1.5, line = tram(t), c = crossing(t, 78);
+  if (c && Math.abs(t - c.t) < 44 && Math.abs(x - centre(c.t)) < 55 || line && t > line.from - 80 && t < line.to + 80 && Math.abs(x - centre(t) + aside(line, t)) < r + 12) return null;
+  return { t, x, y: height(x, t), r, spin: h(key, 3) * 6.28, k: .38 + .38 * h(key, 4), n: key };
 }
 const D = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 export class Beams {
@@ -62,6 +67,17 @@ export class Beams {
 }
 const VERT = `uniform vec3 uRayD, uRayA, uRayB; varying vec3 vW, vC; varying vec3 vQ; varying vec2 vT; void main() { mat4 m = instanceMatrix; vec3 foot = m[0].xyz; float r = m[0].w, s = m[1].w, w = sqrt(1. - s * s); vec3 mid = foot + uRayD * 20., side = normalize(cross(uRayD, mid - cameraPosition)), deep = cross(uRayD, side);
   vec3 at = side * position.x * w * r + deep * s * r, P = foot + at + uRayD * (position.y * m[2].x - 6.); float c = cos(m[2].y), n = sin(m[2].y); vec2 u = vec2(dot(at, uRayA), dot(at, uRayB)) / r; vT = vec2(u.x * c - u.y * n, u.x * n + u.y * c); vW = P; vC = m[1].xyz; vQ = vec3(position.xy, w); gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); }`;
-const FRAG = `precision highp float; precision highp sampler2DArray; uniform float uTime, uNight; uniform sampler2D uNoise; ${PICTURE} uniform vec3 uSunCol; varying vec3 vW, vC; varying vec3 vQ; varying vec2 vT; void main() { vec3 g = picture(vT, 1.6); float d = distance(vW, cameraPosition), dust = texture(uNoise, vec2(vW.x + vW.z * .6, vW.y - uTime * .4) / 13.).r * .7 + texture(uNoise, vec2(vW.z - uTime * .2, vW.y) / 3.6).g * .5, a = 1. - vQ.x * vQ.x; a *= a * vQ.z * smoothstep(0., .06, vQ.y) * pow(1. - vQ.y, 1.4) * smoothstep(3., 22., d) * smoothstep(420., 330., d) * dust * (.25 + .75 * dust) * uRayK.z;
+const FRAG = `precision highp float; precision highp sampler2DArray; uniform float uTime, uNight; uniform sampler2D uNoise; ${PICTURE} uniform vec3 uSunCol;
+uniform highp sampler2DShadow uShadow0, uShadow1, uShadow2;
+uniform mat4 uSM0, uSM1, uSM2;
+float visibility(vec3 p) {
+  vec3 q = (uSM0 * vec4(p, 1.)).xyz;
+  if (all(lessThan(abs(q - .5), vec3(.49)))) return texture(uShadow0, q);
+  q = (uSM1 * vec4(p, 1.)).xyz;
+  if (all(lessThan(abs(q - .5), vec3(.49)))) return texture(uShadow1, q);
+  q = (uSM2 * vec4(p, 1.)).xyz;
+  return all(lessThan(abs(q - .5), vec3(.49))) ? texture(uShadow2, q) : 1.;
+}
+varying vec3 vW, vC; varying vec3 vQ; varying vec2 vT; void main() { vec3 g = picture(vT, 1.6); float d = distance(vW, cameraPosition), dust = texture(uNoise, vec2(vW.x + vW.z * .6, vW.y - uTime * .4) / 13.).r * .7 + texture(uNoise, vec2(vW.z - uTime * .2, vW.y) / 3.6).g * .5, a = 1. - vQ.x * vQ.x; a *= a * vQ.z * smoothstep(0., .06, vQ.y) * pow(1. - vQ.y, 1.4) * smoothstep(3., 22., d) * smoothstep(420., 330., d) * dust * (.25 + .75 * dust) * uRayK.z * visibility(vW);
   // against a bright sky, light on light would not show: so a beam also hides a little of what is behind it, and more by day
   float lum = dot(uSunCol, vec3(.3, .6, .1)), day = 1. - uNight; vec3 c = g * vC * (mix(vec3(lum), uSunCol, .22) + .10) * a * mix(.24, .44, uNight); gl_FragColor = vec4(c, clamp(dot(g * vC, vec3(.3, .6, .1)) * a * mix(.38, .34, day), 0., .6)); }`;

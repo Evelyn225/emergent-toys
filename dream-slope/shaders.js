@@ -39,6 +39,7 @@ float sunlight(vec3 P, vec3 N) { RAY = rayAt(P);
   if (all(lessThan(abs(b.xy - .5), vec2(.49))) && b.z < 1.) s = tap(uShadow1, b, 1. / 2048.);
   else if (all(lessThan(abs(c.xy - .5), vec2(.495))) && c.z < 1.) s = tap(uShadow2, c, 1. / 2048.);
   vec2 e = abs(a.xy - .5); if (all(lessThan(e, vec2(.49))) && a.z < 1.) s = min(s, mix(tap(uShadow0, a, 1. / 2048.), 1., smoothstep(.4, .49, max(e.x, e.y))));
+  RAY *= s; // projected light is blocked by the same roofs as direct light
   return s;
 }
 // Air in two parts: a haze that takes the colour, then the contrast, out of things the further away they are, and a bright
@@ -223,7 +224,9 @@ void main() {
   }
 #ifndef BAKE
   if (layer > 63.5) {
-    float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
+    float calm = smoothstep(210., 1350., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), 0.15 + 1.55 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), 0.15 + 1.55 * calm); // Average light coverage as well as paint so single windows stop flashing at distance.
+    vec4 block = textureLod(uPicA, vec3(vUv, layer - 64.), 6.);
+    a = mix(a, block, vec4(vec3(.62), .80) * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
     vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N), gk; al = max(mix(vec3(dot(al, vec3(.3, .55, .15))), al, 1.45 + .35 * calm), 0.); /* a photograph of a photograph loses its colours */ al = mossy(al, moss(vP), (1. - smoothstep(.1, .4, a.a)) * (1. - b.w), gk);
     vec3 in_ = mix(vec3(1.), vec3(2.5, 1.75, 1.05), home(vP) * (1. - uNight)), c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * in_ * mix(.45, 3.4, max(smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a), home(vP))); /* street by street */
     gl_FragColor = vec4(air(c, vP), 1.); return;
