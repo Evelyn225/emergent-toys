@@ -188,13 +188,31 @@ test('comfy tricks: the edges go dark with how fast the view turns, softly, and 
   assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
 });
 
+test('brake jumps charge until release and a quick tap still pops', async () => {
+  const { Ride } = await load('ride.js');
+  const loads = [];
+  for (const frames of [1, 45]) {
+    const S = new Ride(300);
+    for (let i = 0; i < frames; i++) {
+      S.step(1 / 90, { ...idle, d: 1, jump: 1 });
+      assert.equal(S.air, 0);
+    }
+    S.step(1 / 90, { ...idle, d: 1, pop: 1 });
+    assert.ok(S.air > 0);
+    loads.push(S.popLoad);
+  }
+  assert.ok(loads[1] > loads[0]);
+});
+
 test('braking carries the board angle through takeoff without a free trick', async () => {
   const { Ride } = await load('ride.js');
   for (const sign of [-1, 1]) {
     const S = new Ride(400);
     Object.assign(S, { skid: 1, skew: sign * 1.2, lag: sign * .2, twist: sign, spun: sign * .2, sideV: sign });
     const before = S.spun + S.twist;
+    const eyeAngle = S.eyeTurn;
     S.leave(5);
+    assert.ok(Math.abs(S.eyeTurn - eyeAngle) < 1e-6);
     assert.ok(Math.abs(S.spun + S.twist + S.spin - before) < 1e-6);
     assert.equal(S.spin, 0);
     assert.equal(S.spinV, sign);
