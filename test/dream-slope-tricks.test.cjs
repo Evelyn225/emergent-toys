@@ -206,6 +206,18 @@ test('held steering starts an airborne spin immediately and releasing stops the 
   }
 });
 
+test('jump release has a brief coyote window after riding off an edge', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const [delay, shouldJump] of [[.12, true], [.16, true], [.22, false]]) {
+    const S = new Ride(300);
+    S.leave(0); S.y += 25; S.vy = 0; S.late = 0;
+    for (let i = 0; i < Math.round(delay / dt); i++) S.step(dt, { ...idle, jump: 1 });
+    const before = S.vy;
+    S.step(dt, { ...idle, pop: 1 });
+    assert.equal(S.vy > before + 1, shouldJump, `release after ${delay}s`);
+  }
+});
+
 test('brake jumps charge until release and a quick tap still pops', async () => {
   const { Ride } = await load('ride.js');
   const loads = [];
