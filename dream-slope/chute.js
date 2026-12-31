@@ -3,7 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { merge, paint, rng } from './util.js';
 import { seed, PIPE } from './path.js';
-import { CUP, ARC, BEAD, STEP, LEVEL, FALL } from './ways.js';
+import { CUP, WATER, WET, ARC, BEAD, STEP, LEVEL, FALL } from './ways.js';
 import { U, solidMaterial, waterMaterial } from './shaders.js';
 
 const SEE = 1480, RUN = 48, CREAM = [.86, .80, .60], SAGE = [.26, .62, .52], CORAL = [.88, .30, .22], PINK = [.88, .50, .54], WHITE = [.84, .86, .82], STEEL = [.50, .54, .53], WARM = [1, .72, .36], MINT = [.35, 1, .72], BLUE = [.22, .50, .74], YELLOW = [.94, .72, .22];
@@ -36,7 +36,7 @@ function* trough(w, i0, i1) { // an open length of it, a few metres a turn. Ever
   const wheels = []; if (mill && w.steps) for (let n = 1; n < w.steps.n; n++) { const i = (w.steps.from + n * LEVEL) / STEP; if (i < i0 || i >= i1) continue; const f = F[i - i0], q = F[Math.min(F.length - 1, i - i0 + 1)], on = (g, x, y) => g.p.clone().addScaledVector(g.X, x).addScaledVector(UP, y); // at each drop: a frame of beams with a lamp, foam where the water lands, and a wheel turning on each side of it
     for (const s of [-1, 1]) { const x = s * (OUT + 1.25); bar(l, on(f, x, -2.2), on(f, x, 6.4), .16, OAK, .6, 6); bar(l, on(f, x, 4.8), on(f, x - s * 1.3, 6.2), .10, OAK, .6, 5); wheels.push({ at: on(q, s * (OUT + 2.05), 1.5), X: f.X.clone(), s }); const g = new THREE.IcosahedronGeometry(.26, 1); g.scale(.8, 1.2, .8); l.push(plain(paint(g, WARM, 3.6, new THREE.Matrix4().setPosition(on(f, x - s * .7, 5.55))))); bar(l, on(f, x - s * .7, 5.8), on(f, x - s * .7, 6.2), .03, IRON, .4, 4); }
     bar(l, on(f, -OUT - 1.6, 6.3), on(f, OUT + 1.6, 6.3), .19, RED_, .5, 6); bar(l, on(f, -OUT - 1.2, 5.95), on(f, OUT + 1.2, 5.95), .11, OAK, .6, 6); bar(l, on(f, -OUT - 1.25, -.75), on(f, OUT + 1.25, -.75), .13, OAK, .6, 6); for (let j = 0; j < 26; j++) { const u = (r() * 2 - 1) * 2.0, d = F[Math.min(F.length - 1, i - i0 + 1 + (j % 2))]; const g = new THREE.IcosahedronGeometry(.10 + .20 * r(), 1); l.push(plain(paint(g, [.93, .96, .98], .9, new THREE.Matrix4().setPosition(on(d, u, CUP - Math.sqrt(CUP * CUP - u * u) + .05).addScaledVector(d.T, r() * 1.4))))); } }
-  const wet = skin(F, arc(CUP - .07, -.44, .44, 8, 1, CUP), () => [0, 0, 0], 1), C = wet.attributes.color; for (let i = 0; i < F.length; i++) for (let j = 0; j < 9; j++) { const u = j / 4 - 1; C.setXYZW(i * 9 + j, u * 1.7 + w.k, (i0 + i) * STEP / 11, .34 + .2 * u * u, 1 - .8 * u ** 4); }
+  const wet = skin(F, arc(CUP - WATER, -WET, WET, 8, 1, CUP), () => [0, 0, 0], 1), C = wet.attributes.color; for (let i = 0; i < F.length; i++) for (let j = 0; j < 9; j++) { const u = j / 4 - 1; C.setXYZW(i * 9 + j, u * 1.7 + w.k, (i0 + i) * STEP / 11, .34 + .2 * u * u, 1 - .8 * u ** 4); }
   yield; if (fair) wet.dispose(); return { o, solid: merge(l), wet: fair ? null : wet, wheels };
 }
 const RED_ = [.56, .10, .08]; let wheel_; const paddles = () => { // 2.1 m to the ends of its paddles, about x

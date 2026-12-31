@@ -23,8 +23,20 @@ export class Ready {
     const gl = this.r.getContext(), f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!f) return; gl.flush();
     for (const t = performance.now(); performance.now() - t < most && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED;) await breathe(4); gl.deleteSync(f);
   }
+  // Three uploads complete buffers even for a partial draw. One triangle per mesh
+  // warms the same programs without transforming entire towns behind a 1px scissor.
+  prime(list, render) {
+    const counts = new Map();
+    try {
+      for (const m of list) {
+        const range = m.geometry?.drawRange;
+        if (range && range.count > 3) { counts.set(range, range.count); range.count = 3; }
+      }
+      render();
+    } finally { for (const [range, count] of counts) range.count = count; }
+  }
   dot(list, cam, on) {
-    const r = this.r, clear = r.autoClear; on.scissor.set(0, 0, 1, 1); on.scissorTest = true; r.setRenderTarget(on); r.autoClear = false; this.one.children = list; r.render(this.one, cam);
+    const r = this.r, clear = r.autoClear; on.scissor.set(0, 0, 1, 1); on.scissorTest = true; r.setRenderTarget(on); r.autoClear = false; this.one.children = list; this.prime(list, () => r.render(this.one, cam));
     r.autoClear = clear; on.scissorTest = false; on.scissor.set(0, 0, on.width, on.height); r.setRenderTarget(null); this.one.children = [];
   }
   // send one thing over, wherever it is and whether or not it can be seen
@@ -35,7 +47,7 @@ export class Ready {
     const all = []; scene.updateMatrixWorld(); scene.traverseVisible(o => { if (o.isMesh || o.isPoints) all.push(o); });
     for (let i = 0, n = 4; i < all.length;) { // as many at a time as fit in a frame or so
       const t = performance.now(); this.dot(all.slice(i, i += n), cam, to()); await this.caught(); say(Math.min(1, i / all.length));
-      const ms = performance.now() - t; n = ms < 20 ? n * 2 : ms > 45 ? Math.max(1, n >> 1) : n;
+      const ms = performance.now() - t; n = ms < 20 ? Math.min(128, n * 2) : ms > 45 ? Math.max(8, n >> 1) : n;
     }
   }
 }

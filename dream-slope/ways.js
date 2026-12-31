@@ -6,6 +6,7 @@ import { tram, siding, crossing, yarn, base, centre, heading, height, railTop, l
 import { clamp, smooth, hash2 } from './util.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
+export const WATER = .07, WET = .44; // depth at the bottom and angular half-width of the stream
 export const ARC = .80, BEAD = .15; // how far round the chute goes, up each side, as an angle; and how thick the round lip along both edges of it is
 export const RIM = Math.sin(ARC) * (CUP + .1), RIMTOP = CUP - Math.cos(ARC) * (CUP + .1) + BEAD, EDGE = Math.asin(RIM / CUP); // the top of that lip, for grinding along: how far out, how far up, and the angle that is
 export const rimAt = q => RIMTOP / Math.sqrt(1 - Math.min(.8, q.g * q.g)); // straight up from the bottom of it, where it slopes. q: from at()
