@@ -322,9 +322,8 @@ export class Ride {
     if (on) {
       const flew = S.air;
       if (flew) {
-        // Match the moving deck before the first roof step, keeping any excess forward speed.
-        S.v = Math.max(T.v + 1, S.v * Math.cos(S.dir - q.a));
-        S.dir = S.th = q.a;
+        // Match a passing roof on first contact. Within the normal 4 m/s braking range let onRoof blend speeds.
+        if (!S.rode && S.v * Math.cos(S.dir - q.a) < T.v - 4) { S.v = T.v; S.dir = S.th = q.a; }
         S.pending += 200; this.land(q.y + h, q.g * S.v, false);
       } S.y = q.y + h; S.vy = q.g * S.v; S.roof = { u, l, g: q.g, h, off: 0 }; S.sink = S.soft = 0; if (!flew) S.hit = Math.max(S.hit, .2); S.on('roof'); return; }
     if (a < HALF + BODY && up < -.05 && !(over && a >= HALF)) {
