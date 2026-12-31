@@ -200,7 +200,7 @@ export class Ride {
   get eyeTurn() { return this.spin + this.spun - this.eyeCatchup; }
   leave(up) { const S = this; S.slideExit = 0; S.early = 9; S.vy = Math.min(S.vy + up, Math.min(0, height(S.x + Math.sin(S.dir) * 40, S.t + Math.cos(S.dir) * 40) - height(S.x, S.t)) / 40 * S.v + 15.5, 10); S.y += .03; S.air = .001; S.spin = S.flip = S.held = S.grab = S.flipV = S.askF = 0; S.askS = S.lean * .5; S.spinV = Math.abs(S.lean) > .25 ? -S.lean * 2.6 : 0; /* already turning when you leave: it comes with you */ if (up > 0 && S.skid > 0 && !S.grind) {
       // Move the board angle into the airborne pose without counting a ground turn as a trick.
-      S.eyeCatchup = S.spun + S.skew;
+      S.eyeCatchup = S.spun + S.skew - S.lag;
       S.spun += S.skew;
       S.spinV += clamp(S.sideV * S.skid, -3, 3);
       this.square();
