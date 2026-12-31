@@ -41,7 +41,7 @@ function shopButtons() {
     if (it && !it.sold) list.push([it.what === 'heart' && g.hearts >= g.most ? 'Hearts are full' : full(it) ? 'No room for it' : 'Buy for ' + g.cost(it) + '{c}', () => purchase(picked), g.canBuy(it) ? 'big' : true, !g.canBuy(it)]);
     if (g.shelf.length && !(it && !it.sold)) list.push([g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove a card, ' + (cutFor('') || 'free'), () => openDeck(true), 'price', !g.canCut()]);
     if (g.shelf.length) list.push(['New stock, ' + (g.rerollCost() ? g.rerollCost() + '{c}' : 'free'), restock, 'price', g.chips < g.rerollCost()]);
-    if (it && !it.sold) { list.push(['Leave the store', () => breather(), !g.canBuy(it) ? 'big' : false]); buttons(...list); keepRun(); return; }
+    if (it && !it.sold) { list.push(['Deselect', () => { picked = -1; say('The store', quip()); fitShop(); }], ...more, ['Leave the store', () => breather(), !g.canBuy(it) ? 'big' : false]); buttons(...list); keepRun(); return; }
     list.push(...more, ['Leave the store', () => breather(), 'big']);
     buttons(...list); keepRun();
 }
