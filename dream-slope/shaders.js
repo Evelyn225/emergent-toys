@@ -39,6 +39,7 @@ float sunlight(vec3 P, vec3 N) { RAY = rayAt(P);
   if (all(lessThan(abs(b.xy - .5), vec2(.49))) && b.z < 1.) s = tap(uShadow1, b, 1. / 2048.);
   else if (all(lessThan(abs(c.xy - .5), vec2(.495))) && c.z < 1.) s = tap(uShadow2, c, 1. / 2048.);
   vec2 e = abs(a.xy - .5); if (all(lessThan(e, vec2(.49))) && a.z < 1.) s = min(s, mix(tap(uShadow0, a, 1. / 2048.), 1., smoothstep(.4, .49, max(e.x, e.y))));
+  RAY *= s; // projected light is blocked by the same roofs as direct light
   return s;
 }
 // Air in two parts: a haze that takes the colour, then the contrast, out of things the further away they are, and a bright
