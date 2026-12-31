@@ -239,7 +239,7 @@ export class Ride {
     // on into the nearest way you can land, arriving there gently: nothing is ever moved by hand, only pushed
     S.askS = damp(S.askS, big && turn ? s : 0, 20, dt); S.askF = damp(S.askF, big && over ? f : 0, 18, dt); const rate = 12 + 9 * (1 - smooth(.1, .6, left));
     const settle = (at, v, q) => clamp(-(near(at + v * .16, q) - v * .16) * rate / 3.6, -7, 7);
-    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : soon ? settle(S.spin + S.spun - S.lag, S.spinV, PI) : S.spinV * .4, turn && big ? 15 : soon ? rate : 1.6, dt);
+    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : 0, turn && big ? 15 : 25, dt);
     S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : S.flipV, over && left > .3 ? 13 : soon ? rate : 0, dt);
     S.spin += S.spinV * dt; S.flip += S.flipV * dt; const hold = input.jump && S.air > .12; S.grab = damp(S.grab, hold ? 1 : 0, 10, dt); if (hold) S.held += dt;
     { const g = S.log.air(S, dt, s, f, hold); if (g) S.on('grab', g); }
