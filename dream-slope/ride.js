@@ -234,13 +234,13 @@ export class Ride {
   tricks(dt, input, s, left) { // turning over and round, while there is air under you. left: seconds until there isn't
     const S = this;
     const big = left > .18 || S.air < .2, f = (input.u ? 1 : 0) - (input.d ? 1 : 0) + (input.pitch || 0); if (!input.u && !input.d) S.armed = 1; // keys held since before the jump don't flip you
-    const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left < .95;
-    // a key is all or nothing, so what it asks for is eased in and out, and then the turn itself has some weight. Let go and it carries
-    // on into the nearest way you can land, arriving there gently: nothing is ever moved by hand, only pushed
+    const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left < .42;
+    // Input drives tricks while held. On release, brake rotation; only near landing do we
+    // make the shortest correction to an upright, forward-facing landing.
     S.askS = damp(S.askS, big && turn ? s : 0, 20, dt); S.askF = damp(S.askF, big && over ? f : 0, 18, dt); const rate = 12 + 9 * (1 - smooth(.1, .6, left));
     const settle = (at, v, q) => clamp(-(near(at + v * .16, q) - v * .16) * rate / 3.6, -7, 7);
-    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : 0, turn && big ? 15 : 25, dt);
-    S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : S.flipV, over && left > .3 ? 13 : soon ? rate : 0, dt);
+    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : soon ? settle(S.spin + S.spun - S.lag, S.spinV, 2 * PI) : 0, turn && big ? 15 : soon ? rate : 25, dt);
+    S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : 0, over && left > .3 ? 13 : soon ? rate : 25, dt);
     S.spin += S.spinV * dt; S.flip += S.flipV * dt; const hold = input.jump && S.air > .12; S.grab = damp(S.grab, hold ? 1 : 0, 10, dt); if (hold) S.held += dt;
     { const g = S.log.air(S, dt, s, f, hold); if (g) S.on('grab', g); }
     S.leanV -= 19 * 19 * s * smooth(.2, .5, left) * dt; // there is nothing to lean on up here: what you push with goes into the turn, and you stay upright in it until just before you are down. Leaning over while the board goes round under you is a wobble, twice every turn

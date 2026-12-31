@@ -200,6 +200,19 @@ test('brake-jump takeoff preserves the camera heading on either brake edge', asy
   }
 });
 
+test('released flips stop rotating until the landing correction, in both directions', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const key of ['u', 'd']) {
+    const S = new Ride(300); S.leave(0); S.y += 70; S.vy = 12; S.armed = 1;
+    for (let i = 0; i < 25; i++) S.step(dt, { ...idle, [key]: 1 });
+    for (let i = 0; i < 35; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.flipV) < .03, `${key}: flip stops on release, rather than repeating`);
+    const stopped = S.flip;
+    for (let i = 0; i < 15; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.flip - stopped) < .005, `${key}: no extra flips before landing`);
+  }
+});
+
 test('held steering starts an airborne spin immediately and releasing stops the turn', async () => {
   const { Ride } = await load('ride.js');
   for (const key of ['l', 'r']) {
