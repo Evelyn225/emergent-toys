@@ -36,3 +36,24 @@ test('two bunches of hair stay on their own sides of the head', async () => {
   for (const way of [0, 1.3, Math.PI]) for (let n = 0; n < 150; n++) { r.pose(1 / 60, { crouch: .4, lean: Math.sin(n / 11), speed: 8 + n / 6, way, air: n % 60 > 40 }); if (n < 60) continue; /* time to turn round */ side.set(0, 0, 1).transformDirection(r.bones[2]);
     for (let i = 0; i < 5; i++) { l.set(0, -.175 * i, -.1).applyMatrix4(r.bones[14 + i]); q.set(0, -.175 * i, .1).applyMatrix4(r.bones[14 + i]).sub(l); assert.ok(q.dot(side) > .01, `crossed over at ${way}, link ${i}: ${q.dot(side).toFixed(3)}`); } }
 });
+
+test('rider balances on the rail, absorbs a landing and returns to neutral at different frame rates', async () => {
+  const { Rider, OUTFITS } = await load('rider.js');
+  for (const fps of [30, 120]) {
+    const r = new Rider(OUTFITS.you);
+    const run = (seconds, options) => {
+      for (let i = 0; i < Math.round(fps * seconds); i++) {
+        r.pose(1 / fps, { crouch: .2, lean: 0, speed: 20, ...options });
+        for (const bone of r.bones) assert.ok(bone.elements.every(Number.isFinite));
+      }
+    };
+    run(.5, { air: 1, grind: 1, way: 0 });
+    assert.ok(r.s.rail > .95 && r.s.flight === 0);
+    run(.5, { air: 1, flipRate: 5 });
+    assert.ok(r.s.flip > .6 && r.s.rail < .01);
+    run(.07, { hit: .65 });
+    assert.ok(r.s.land > .3);
+    run(1, {});
+    assert.ok(r.s.land < .01 && r.s.flip < .01);
+  }
+});

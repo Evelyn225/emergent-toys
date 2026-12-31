@@ -59,7 +59,12 @@ export function headOf(P, { hair, streak, frame = '#ffffff', lens = '#ff6fb0', g
   P.shape(scaled(mesh(capAt, [-.14, .03, -.12], [.13, .34, .12], .0078, () => [0, 0, 0, 0], true)), HEAD, v => { const p = [v.x / BIG, (v.y - .05) / BIG + .05, v.z / BIG], k = near(capAt, p); return [[H[0] * k, H[1] * k, H[2] * k, .52], 'hair', (p[0] + .15) / .30 * .95, .1 + Math.abs(p[2]) / .11 * .6]; });
   // goggles: the lens, a soft frame round it, and a strap over the hair
   const lensAt = ([x, y, z]) => { const az = Math.abs(z), l = sd.ell([x, y, z], [.036, .196, 0], [.104, .076, .100]); return Math.max(l, Math.abs(y - .197) - .040 + az * az * 1.2 - .010 * smooth(.030, 0, az) * (y < .19 ? -1 : 0), .050 - x); }, rimAt = ([x, y, z]) => { const az = Math.abs(z), l = sd.ell([x, y, z], [.036, .196, 0], [.104, .076, .100]), e = Math.max(Math.abs(y - .197) - .040 + az * az * 1.2 - .010 * smooth(.030, 0, az) * (y < .19 ? -1 : 0), .050 - x); return Math.hypot(Math.max(Math.abs(l + .006) - .008, 0), Math.max(Math.abs(e) - .003, 0)) - .0042; };
-  P.shape(scaled(mesh(lensAt, [.03, .14, -.11], [.15, .25, .11], .0048, () => [0, 0, 0, 0], true)), HEAD, v => { const k = clamp((v.y - .165) / .09); return [[...L.map((c, i) => lerp(c, G[i], k * .80)), .05]]; });
+  P.shape(scaled(mesh(lensAt, [.03, .14, -.11], [.15, .25, .11], .0048, () => [0, 0, 0, 0], true)), HEAD, v => { // A band of reflected peaks under a pink sky. Keep the glint on the curved visor.
+    const ridge = .208 + .009 * Math.sin(66 * v.z) + .006 * Math.sin(147 * v.z + 1);
+    const sky = smooth(ridge - .003, ridge + .003, v.y);
+    const flash = smooth(.011, .002, Math.abs(v.z + .052 - (v.y - .21) * .56));
+    const k = .14 + .64 * sky + .18 * smooth(.22, .25, v.y);
+    return [[...L.map((c, i) => lerp(lerp(c, G[i], k) * (.54 + .46 * sky), 1, flash * .72)), .05]]; });
   P.shape(scaled(mesh(rimAt, [.02, .13, -.125], [.16, .265, .125], .0038, () => [0, 0, 0, 0], true)), HEAD, v => [[...(v.x < .074 ? B : F.map(c => c * .92)), .45]]);
   // the strap lies on the hair, all the way round the back
   const out = (y, q) => { let r = .15; for (let i = 0; i < 24; i++) r -= capAt([Math.cos(q) * r, y, Math.sin(q) * r]) * .8; return r; }, strap = (lo, hi, up, tint, rough) => P.loft({ on: 'plain', n: 7, m: 72, rough, tint, bone: hd, at: (t, a) => { const q = a * TAU, y = .198 - Math.cos(q) * .006 + lerp(hi, lo, t), k = Math.sin(t * PI), r = out(y, q) + up * Math.sqrt(k) - .002; return big(V(Math.cos(q) * (Math.cos(q) > .55 ? r * .90 : r), y, Math.sin(q) * r)); } }); strap(-.0145, .0145, .0125, B, .85); strap(-.0045, .0045, .0138, F, .8);
@@ -158,6 +163,22 @@ export const bubblegum = {
     cl.on('arm', (c, h, W, H) => { const L = UA + FA, S = k => k / L * H, us = Array.from({ length: 49 }, (_, i) => i / 48); SEW.fill(c, PINK, 0, 0, W, H); worn(c, W, H, 60); CUFFS.slice(0, -1).forEach((k, i) => tuck(c, h, us.map(u => [u * W, S(k)]), i + 20));
       SEW.fill(c, CREAM, W * .5 - 34, 0, 68, H); SEW.fill(c, HOT, W * .5 - 23, 0, 46, H); for (const s of [-1, 1]) SEW.seam(c, h, [[W * .5 + s * 36, 0], [W * .5 + s * 36, H]], { w: 3 });
       const top = us.map(u => [u * W, S((ARMS.at[1] - .331 + Math.sin(ARMS.out) * .068 * Math.cos((u - .5) * TAU)) / Math.cos(ARMS.out))]); for (const q of [c, h]) { SEW.path(q, [[0, -40], ...top, [W, -40]], true); q.fillStyle = q === c ? CREAM : SEW.gray(.04); q.fill(); } SEW.path(c, top); c.strokeStyle = HOT; c.lineWidth = 8; c.stroke(); SEW.path(h, top); h.strokeStyle = SEW.gray(.9); h.lineWidth = 6; h.stroke(); SEW.seam(c, h, top.map(([x, y]) => [x, y + 9]), { w: 3, stitch: HOT, both: false }); });
+    // A stitched shooting star over the sleeve stripe. Keep it large enough for the chase camera.
+    cl.on('arm', (c, h, W, H) => {
+      const x = W / 2, y = H * .39, r = Math.min(W * .145, H * .097);
+      for (const [k, col, height] of [[1, '#67276c', .28], [.88, CREAM, .58], [.75, '#8a48b0', .42]]) {
+        for (const q of [c, h]) {
+          q.beginPath(); q.arc(x, y, r * k, 0, TAU);
+          q.fillStyle = q === c ? col : SEW.gray(height); q.fill();
+        }
+      }
+      for (const [dx, dy, size] of [[-.08, -.04, .62], [.39, .31, .16], [.38, -.39, .12]]) {
+        for (const q of [c, h]) {
+          SEW.star(q, x + r * dx, y + r * dy, r * size, .47, -.23);
+          q.fillStyle = q === c ? (size > .5 ? '#ffe186' : CREAM) : SEW.gray(.92); q.fill();
+        }
+      }
+    });
     const den = (c, h, W, H) => { SEW.fill(c, BROWN, 0, 0, W, H); for (let i = 0; i < 900; i++) { const x = (i * 131.7) % W, y = (i * 77.1) % H; c.fillStyle = i & 1 ? 'rgba(255,205,190,.012)' : 'rgba(0,0,0,.020)'; c.beginPath(); c.arc(x, y, 7 + i % 9, 0, 7); c.fill(); } };
     cl.on('leg', (c, h, W, H) => { den(c, h, W, H); const F = FLARE.foot + HIP[1], L = y => (FLARE.rise - y) / (FLARE.rise - F) * H, K = -TH + HIP[1], O = W * .25, wrap = f => { for (const x of [0, W]) { c.save(); h.save(); c.translate(x, 0); h.translate(x, 0); f(); c.restore(); h.restore(); } }, st = { w: 3.5, stitch: PINK, both: false };
       const cr = []; for (let i = 0; i < 60; i++) { const a = noise(i * 2.1, 1), b = noise(i * 3.7, 2), q = i % 3, y = q ? q === 1 ? K + b * .12 : F + .04 + .10 * Math.abs(b) * 2 : -.15 + b * .07, x = W * (q === 1 ? .5 + a * .44 : (i * .137) % 1); cr.push([x, L(y), x + W * (.20 + .12 * a), L(y + .035 * a - .01), 18 * b, 20 + 12 * Math.abs(a)]); } SEW.creases(h, cr, .30);

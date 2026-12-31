@@ -68,6 +68,45 @@ test('on to a rail and off it again: what you did at each end is part of the nam
   for (const [args, name] of [[[0], 'boardslide'], [[0, null, true], 'switch boardslide'], [[Math.PI], '180 on, boardslide'], [[2 * Math.PI, L], '360 on, boardslide, 360 off'], [[Math.PI, R], '180 on, boardslide, pretzel 360']]) assert.equal(slide(...args).words.join(' '), name);
 });
 
+test('brake on a rail to lock a 50-50, then pop off and bank it once', async () => {
+  const { Ride } = await load('ride.js'), P = await load('path.js');
+  const find = match => {
+    for (let t = 100; t < 50000; t += 2) { const r = P.rail(t); if (r && match(r)) return r; }
+    assert.fail('no matching rail');
+  };
+  const on = (r, back = false) => {
+    const S = new Ride(r.from + 4);
+    S.x = P.centre(S.t) + r.off; S.y = P.railTop(S.t, r); S.v = 20;
+    if (back) S.face = S.spun = Math.PI;
+    S.grip(0);
+    return S;
+  };
+  const bar = find(r => !r.tube && !r.wide && !r.box);
+  for (const back of [false, true]) {
+    const S = on(bar, back);
+    let land, locks = 0;
+    S.on = (k, o) => { if (k === 'land') land = o; if (k === 'fifty') locks++; };
+    S.step(1 / 90, { ...idle }); // begin sideways
+    assert.equal(S.log.surface, 'rail');
+    S.step(1 / 90, { ...idle, d: 1 });
+    const start = S.pending;
+    for (let i = 0; i < 45; i++) S.step(1 / 90, { ...idle, d: i < 6 || i === 12 });
+    assert.equal(locks, 1);
+    assert.equal(S.fifty, true);
+    assert.ok(Math.abs(S.pending - start - 275) < 1e-6);
+    assert.equal(S.score, 0);
+    S.step(1 / 90, { ...idle, pop: 1 });
+    assert.ok(S.air && !S.fifty);
+    for (let i = 0; i < 900 && !land; i++) S.step(1 / 90, { ...idle });
+    assert.equal(land?.words.join(' '), back ? 'switch 50-50' : '50-50');
+    assert.ok(land.trick && S.score === land.pts && S.combo === 1);
+  }
+  for (const r of [find(r => r.box), find(r => r.wide)]) {
+    const S = on(r); S.step(1 / 90, { ...idle, d: 1 });
+    assert.equal(S.log.surface, r.box ? 'fifty' : 'duct');
+  }
+});
+
 test('in a chute there is a half pipe under you, and the tricks that belong to one', async () => {
   const { Ride } = await load('ride.js'), { height, centre } = await load('path.js'), { ways } = await chutes(); let w; for (let k = 1; !w; k++) { const q = ways.look(k); if (q?.kind === 'mill') w = q; }
   // coming down off a jump in it, or having gone over the side of it, with the turns already made
@@ -102,7 +141,7 @@ test('what turns, flips, grabs and time in the air are worth has not changed; on
 
 test('every trick that counts has a name, in letters the sign has, whatever the hands do', async () => {
   const { Ride } = await load('ride.js'), P = await load('path.js'); await chutes(); let x = 7, n = 0; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647, seen = new Set();
-  try { for (const seed of [0, 1, 2]) { P.reseed(seed); const S = new Ride(96), I = { ...idle }; let plan = null; S.on = (k, o) => { if (k !== 'land' || !o.trick || o.bad) return; n++; const w = o.words.join(' '); seen.add(w); assert.ok(o.words.length > 0 && /^[A-Za-z0-9, ]+$/.test(w) && !/undefined|NaN|  |, ,/.test(w), w); assert.ok(o.words.length < 13, w); assert.ok(o.pts > 0 && Number.isInteger(o.pts), `${w}: ${o.pts}`); };
+  try { for (const seed of [0, 1, 2]) { P.reseed(seed); const S = new Ride(96), I = { ...idle }; let plan = null; S.on = (k, o) => { if (k !== 'land' || !o.trick || o.bad) return; n++; const w = o.words.join(' '); seen.add(w); assert.ok(o.words.length > 0 && /^[A-Za-z0-9, -]+$/.test(w) && !/undefined|NaN|  |, ,/.test(w), w); assert.ok(o.words.length < 13, w); assert.ok(o.pts > 0 && Number.isInteger(o.pts), `${w}: ${o.pts}`); };
     for (let i = 0; i < 90 * 240; i++) { Object.assign(I, idle, { jump: I.jump }); if (S.air) { plan ||= { s: ['', 'l', 'r'][rnd() * 3 | 0], f: ['', 'u', 'd'][rnd() * 3 | 0], a: rnd() * 1.4, b: rnd() * .7, g: rnd() * 2, e: rnd() * 1.5 }; if (plan.s && S.air < plan.a) I[plan.s] = 1; if (plan.f && S.air > .05 && S.air < plan.b) I[plan.f] = 1; I.jump = S.air > plan.g && S.air < plan.g + plan.e ? 1 : 0; }
       else { plan = null; const was = I.jump; I.jump = P.kicker(S.t + .5) > 0 || S.grind > .8 && rnd() < .97 || S.way && i % 240 < 60 ? 1 : 0; if (was && !I.jump) I.pop = 1; if (!S.way && !S.grind) I.axis = Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 18) - S.x) / 18) - S.th) * 4)); }
       S.step(1 / 90, I); } } } finally { P.reseed(0); }

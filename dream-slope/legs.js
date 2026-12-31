@@ -3,6 +3,7 @@
 // straight down, and the bones in it are the rider's: 0 the hips, 9 and 10 the left thigh and shin, 11 and 12 the right.
 import * as THREE from './three.module.min.js';
 import { Cloth, V, noise, lerp, smooth, clamp, TAU, PI, through, SEW } from './clothes.js';
+import { paintRider } from './apparel.js';
 
 export const TH = .435, SH = .420, HIP = [.004, -.030, .080], LEG = 9;
 const gauss = (x, w) => Math.exp(-(x * x) / (w * w)), ridge = v => 1.1 - Math.sqrt(Math.sin(v) ** 2 + .035), fold_ = v => 1.09 - Math.sqrt(Math.sin(v) ** 2 + .20), soft = v => .5 + .5 * Math.sin(v);
@@ -96,7 +97,7 @@ const front = (cl, { coat, yoke, trim, strap }) => { cl.on('torso', (c, h, W, H)
   for (const s of [-1, 1]) SEW.seam(c, h, [[F + s * W * .20, y(.20)], [F + s * W * .19, y(.05), F + s * W * .215, y(-.103)]], { w: 4, stitch: st });
   const cr = []; for (let i = 0; i < 70; i++) { const a = noise(i * 2.3, 5), b = noise(i * 1.7, 9), X = (i * 61) % W, Y = y(.03 + b * .19); cr.push([X, Y, X + 90 + 70 * a, Y + 34 * b, 18 * a, 6 + 5 * Math.abs(b)]); } for (let i = 0; i < 90; i++) { const a = noise(i * 1.9, 3), X = i / 90 * W; cr.push([X, y(-.108), X + 10 * a, y(-.130 - .012 * Math.abs(a)), 3 * a, 4]); } SEW.creases(h, cr, .55); }).on('strap', (c, h, W, H) => { SEW.fill(c, '#3a3a3c', 0, 0, W, H); for (let i = 0; i < H; i += 4) { SEW.fill(c, '#ffffff', W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); SEW.fill(h, SEW.gray(.9), W * .30 + (i / 4 & 1) * W * .12, i, W * .28, 2.4); } }); return cl; };
 // everybody in the same kind of trousers has the same picture
-let sheet; export const cloth = o => sheet ??= front(shell(new Cloth()), o).texture();
+let sheet; export const cloth = o => sheet ??= paintRider(front(shell(new Cloth()), o)).texture();
 
 // ---- how you stand, seen from inside. Everything is in the board's own space: e is your eye, v which way you look. Your hips stay just behind
 // what you can see and your knees go out over your toes, so looking down you see both legs all the way to the board

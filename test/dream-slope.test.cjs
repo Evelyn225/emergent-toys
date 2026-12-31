@@ -719,12 +719,18 @@ test('the spider walks: its feet stay where they are put, off the run, and it go
   }
 });
 
-test('every look has a name, and the first is the one you get', async () => { const { LOOKS, NAMES } = await load('post.js'); assert.deepEqual(LOOKS, ['ps1 light', 'ps1', 'film', 'clean', 'tape']); assert.equal(NAMES.length, LOOKS.length); assert.equal(new Set(LOOKS).size, LOOKS.length); });
+test('PS1 Light is fixed at every detail level, with no menu or shortcut override', async () => {
+  const { Post } = await load('post.js');
+  assert.equal(Post.prototype.cells(540), 1.75);
+  assert.equal(Post.prototype.cells(1080), 3);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), /id="look"|<kbd>L<\/kbd>/);
+  assert.doesNotMatch(fs.readFileSync(path.join(DIR, 'main.js'), 'utf8'), /KeyL|dream-slope-look|post\.look|Q\.get\('look'\)/);
+});
 
 test('what is in focus: your hand while you fidget, and never at the cost of seeing where you are going', async () => {
-  const { focus, LOOKS } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
-  for (const look of LOOKS) { assert.equal(focus({ look, fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ look, fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
-  assert.equal(focus({ look: 'film' }).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.ok(up.r < .0025 && down.r < .0017, 'only a little'); assert.equal(at(up, 25), 0); assert.equal(at(down, 70), 0, 'the next few seconds of snow stay sharp'); assert.ok(at(down, 140) * 1080 < 1, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
+  const { focus } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
+  { assert.equal(focus({ fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
+  assert.equal(focus({}).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.ok(up.r < .0025 && down.r < .0017, 'only a little'); assert.equal(at(up, 25), 0); assert.equal(at(down, 70), 0, 'the next few seconds of snow stay sharp'); assert.ok(at(down, 140) * 1080 < 1, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
 });
 
 test('beside the run there are things to ride: flagged, clear, and off the cliffs', async () => {
