@@ -35,7 +35,7 @@ const aloft = t => { const f = flume(t); if (f) return f; const r = rail(t); ret
 // soft ones get out of the way
 const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .80, 1.05], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], lamp: [0, 0, .16, 5], flood: [0, 0, .62, 18], neon: [.62, .07, .05, 4.5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
 // what gives way when you ride into it, and how much of your speed is left afterwards if you hit it square on
-const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
+const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, flood: .62, flag: .8, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
 const BODY = .32, TALL = 1.7; // you
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
@@ -327,7 +327,7 @@ export class Ride {
     if (S.air && S.over_t && Math.abs(s) < .6 && S.t < T.line.to + FORK - 24) { S.x -= l * 3 * dt; S.dir += (q.a - S.dir) * (1 - Math.exp(-6 * dt)); S.th = S.dir; } // in the air from one roof to the next you stay over the train, unless you steer off it
     S.by = { u, l, h, up }; if (u < 0 || u > LONG_ || S.y < q.y - 3) return; const high = was && was.up > -.05, stood = a < HALF + (S.beside > 0 ? 0 : .25);
     if (high && was.u >= 0 && Math.abs(was.l) < HALF + .25 && h > was.h + .5 && up < -STEP) { u = was.u + .02; h = was.h; S.t = T.place(u); S.v = Math.max(S.v, T.v); up = S.y - q.y - h; S.by = { u, l, h, up }; } // the end wall of the coach behind, coming up on you over the open car
-    const over = high && h < was.h + .5, foot = u < 3, step = foot ? 1.6 : u < 9 && !S.air ? .7 : STEP, on = stood && up <= .05 && (over ? up < 0 || up < was.up : S.beside <= 0 && up > -step && (foot || S.vy - q.g * S.v < 1.5)); // from above, always. From beside it, only as high as you could step, or at the foot of the ramp
+    const over = high && h < was.h + .5, foot = u < 3, step = foot ? 1.6 : u < 9 && !S.air ? .7 : STEP, fromAbove = was && was.up >= -.05 && was.u >= 0 && Math.abs(was.l) < HALF + .25, on = stood && up <= .05 && (over ? fromAbove && (up < 0 || up < was.up) : S.beside <= 0 && (fromAbove || !S.air && up > -step && foot) && (foot || S.vy - q.g * S.v < 1.5)); // from above, always. From beside it, only as high as you could step, or at the foot of the ramp
     if (on) {
       const flew = S.air;
       if (flew) {
