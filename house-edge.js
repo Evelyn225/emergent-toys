@@ -96,7 +96,7 @@ const HouseEdge = (() => {
   // likelier each wave makes it that a die takes an extra hit. late: from this wave on they toughen up for real, by lateBy hits a wave.
   // boss: how many more hits a boss takes for each wave.
   const WAVES = { first: 7, each: 4, curve: 0.68, faster: 0.11, extra: 0.2, late: 5, lateBy: 0.74, boss: 8 };
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HASTE = 0.6, NEAR = 3.1, FAR = -23, BACK_EDGE = FAR - 1, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 1.65, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.55, hp: 2, speed: 2.25, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
     bomb: { h: 0.46, hp: 1, speed: 1.15, mass: 1.2 }, hop: { h: 0.4, hp: 1, speed: 0.75, mass: 0.9 }, bouncer: { h: 1.45, hp: 22, speed: 0.42, mass: 20 }, magician: { h: 1.2, hp: 26, speed: 0.5, mass: 11 }, shark: { h: 1.35, hp: 30, speed: 0.45, mass: 15 } };
@@ -609,7 +609,7 @@ const HouseEdge = (() => {
       if (e.roll > 0 && (e.roll -= tick) <= 0) { const n = 1 + Math.floor(random() * 6); for (let i = 0; i < n; i++) g.later.push({ who, at: g.time + i * 0.07, run: () => { if (e.dead || e.gone) return; const x = spawn('die', (i - (n - 1) / 2) * Math.min(1, g.wide * 1.7 / n), e.p[2] + 1.6); x.v[2] = 6; x.flash = 1; } }); say('rolled', { p: e.p.slice(), n }); }
       const drag = Math.exp(-dt * 5); e.p[0] += e.v[0] * dt; e.p[2] += e.v[2] * dt; e.v[0] *= drag; e.v[2] *= drag;
       const edge = g.wide - e.h; if (e.type !== 'gold' && Math.abs(e.p[0]) > edge) e.p[0] += (Math.sign(e.p[0]) * edge - e.p[0]) * Math.min(1, dt * 6);
-      e.p[2] = Math.max(FAR - 1, e.p[2]);
+      e.p[2] = Math.max(BACK_EDGE, e.p[2]);
       for (const w of g.walls) if (!w.fall && !(e.air > 0) && Math.abs(e.p[0] - w.p[0]) < w.w + e.h * 0.5 && e.p[2] < w.p[2] + 0.2 && e.p[2] > w.p[2] - e.h - 0.15) { e.p[2] = w.p[2] - e.h - 0.15; e.v[2] = Math.min(0, e.v[2]); e.held = g.time + 0.3; w.bump = 1; }
       if (e.sick && (e.sick.t -= dt) <= 0) {
         const s = e.sick; e.sick = null; e.ill = true; who = s.who; hit(e, s.dmg, [(random() - 0.5) * 3, 5.5, -1], s.gold); say('plague', { p: e.p.slice() });
@@ -631,7 +631,8 @@ const HouseEdge = (() => {
         for (let i = 0; i < 3; i++) e.w[i] += (a[i] * 11 * (d[1] < 0 ? 1 / Math.max(0.3, len(a)) : 1) - e.w[i]) * k;
       }
       e.q = spin(e.q, e.w, dt);
-      const over = Math.abs(e.p[0]) < g.wide + 0.1 && e.p[2] < 6, inertia = e.h * e.h * (e.type === 'chip' ? 0.35 : 0.667); let deep = 0;
+      // The back edge is finite too; dead dice and chips can tumble past it.
+      const over = Math.abs(e.p[0]) < g.wide + 0.1 && e.p[2] >= BACK_EDGE && e.p[2] < 6, inertia = e.h * e.h * (e.type === 'chip' ? 0.35 : 0.667); let deep = 0;
       if (over && e.p[1] > -0.4) for (const k of e.type === 'chip' ? RIM : CUBE) {
         const r = turn(e.q, k.map(n => n * e.h)), y = e.p[1] + r[1];
         if (y >= 0) continue;
@@ -646,8 +647,10 @@ const HouseEdge = (() => {
       e.p[1] += deep * 0.7;
       if (deep) { const k = Math.exp(-dt * 1.6); e.w = e.w.map(n => n * k); e.v[0] *= k; e.v[2] *= k; }
       e.rest = deep && len(e.v) < 0.5 && len(e.w) < 1.1 && (e.type === 'chip' || FACES.some(f => turn(e.q, f)[1] > 0.93)) ? e.rest + dt : 0;      // still tipping over is not lying still
-      const late = hurry(); if (!e.paid && (e.rest > 0.12 || e.age > 3.5 || late && e.age > 0.25)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : MONEY.chip) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
-      if (!e.paid && e.p[1] < -3) pay(e, (e.loaded ? 6 : MONEY.off) * (PAYS[e.type] || 1), true);
+      const late = hurry();
+      // Falling bodies get the off-table payout rather than a face-up roll in midair.
+      if (!e.paid && (e.p[1] < -3 || !over && (e.age > 3.5 || late && e.age > 0.25))) pay(e, (e.loaded ? 6 : MONEY.off) * (PAYS[e.type] || 1), true);
+      else if (!e.paid && over && (e.rest > 0.12 || e.age > 3.5 || late && e.age > 0.25)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : MONEY.chip) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
       if (e.paid) { e.gone += dt * (late ? 4 : 1.8); if (e.p[1] < -9) e.gone = 1; }
     }
     // Nobody is left and nobody is coming, so the ones still rolling do not hold up the wave for long.
@@ -837,5 +840,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { PACE, RICHES, MONEY, WAVES, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, keeps, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { PACE, RICHES, MONEY, WAVES, BOSS, BOSSES, BACKS, DARES, daring, claim, dareFor, met, LATEST, TOURS, AIMED, finishDoes, keeps, upgradeDoes, TOYS, buyToy, TOKENS, GIFTED, GILT, BOOSTS, prize, chipsFor, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, BACK_EDGE, ODDS, TYPES, FACES, faceUp, turn, create };
 })();

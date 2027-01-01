@@ -75,6 +75,27 @@ test('a killed die lands flat and pays the number on top', () => {
   }
 });
 
+test('killed dice and chips can fall off the back and pay exactly once, even at wave end', () => {
+  for (const type of ['die', 'chip']) for (const last of [false, true]) {
+    const z = H.FAR, [g, [e]] = table([[0, z, type]]);
+    if (last) g.queue = [];
+    g.hand[0] = g.make(KIND.SLICE);
+    assert.ok(g.throwCard(0, [0, 4, 7], [0, 0, z], 22));
+    let fell = false; const payments = [];
+    for (let i = 0; i < 450; i++) {
+      g.step(1 / 90);
+      if (e.p[2] < H.BACK_EDGE && e.p[1] < -3) fell = true;
+      payments.push(...g.events.splice(0).filter(event => event.what === 'pay'));
+    }
+    assert.ok(e.dead && fell, type + ' should fall below the rear edge rather than land on invisible felt');
+    assert.ok(!g.enemies.includes(e));
+    assert.strictEqual(payments.length, 1);
+    assert.strictEqual(payments[0].n, H.MONEY.off);
+    assert.strictEqual(payments[0].off, true);
+    if (last) assert.ok(!g.fighting, 'the last falling body still clears the wave');
+  }
+});
+
 test('hands never run dry, even with three cards', () => {
   const g = H.create({ random: rng(5) }); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }];
   for (let n = 0; n < 40; n++) { for (let i = 0; i < 3; i++) if (g.hand[i]) g.throwCard(i, [0, 4, 7], [0, 0, -9], 22); run(g, 0.3); }
