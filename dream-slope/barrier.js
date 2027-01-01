@@ -6,7 +6,7 @@ import { crossing, centre, base, MOUTH } from './path.js';
 import { ARM, BAR, RAIL, AHEAD } from './crossing.js';
 import { LONG_, CARS } from './tramway.js';
 import { box, pipe } from './train.js';
-import { track, depths } from './coaches.js';
+import { track, crossingDepths } from './coaches.js';
 import { Glow, ROUND } from './haze.js';
 import { U, solidMaterial } from './shaders.js';
 
@@ -32,7 +32,7 @@ export class Barrier {
     // Keep the surface under the board visible when the chase camera comes close.
     const floor = solidMaterial({ cap: .3 });
     floor.uniforms.uClear = { value: 0 };
-    this.rails = inst(track(), floor, 26); this.deck = inst(deck(), floor, 1); this.masts = inst(mast(), solid, 2); this.arms = inst(arm(), clean, 2); this.lit = inst(lit(), bare, 4); this.dark = inst(depths(), bare, 2); this.all = [this.rails, this.deck, this.masts, this.arms, this.lit, this.dark]; this.glow = new Glow(haze, 8); this.m = new THREE.Matrix4(); this.s = new THREE.Matrix4(); this.beat = 0;
+    this.rails = inst(track(), floor, 26); this.deck = inst(deck(), floor, 1); this.masts = inst(mast(), solid, 2); this.arms = inst(arm(), clean, 2); this.lit = inst(lit(), bare, 4); this.dark = inst(crossingDepths(), bare, 2); this.all = [this.rails, this.deck, this.masts, this.arms, this.lit, this.dark]; this.glow = new Glow(haze, 8); this.m = new THREE.Matrix4(); this.s = new THREE.Matrix4(); this.beat = 0;
   }
   put(o, x, y, z, turn = 0, lo = 0, hi = 900, roll = 0, k = 1) { if (o.count >= o.instanceMatrix.count) return; this.m.makeRotationY(turn); if (roll) this.m.multiply(this.s.makeRotationZ(roll)); if (k !== 1) this.m.multiply(this.s.makeScale(k, k, k)); this.m.setPosition(x, y, z); this.m.elements[3] = lo; this.m.elements[7] = hi; o.setMatrixAt(o.count++, this.m); }
   update(dt, S, off, eye) {

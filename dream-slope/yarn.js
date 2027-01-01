@@ -2,7 +2,8 @@
 // could use: flung from one side to the other, sagging, looped back and left to hang, till there is hardly any sky
 import * as THREE from './three.module.min.js';
 import { Builder, merge, paint, rng, smooth } from './util.js';
-import { base, centre, yarn, YARN, ZONE, FRONT, BACK } from './path.js';
+import { base, centre, streetAt, YARN, ZONE, FRONT, BACK } from './path.js';
+import { concourses } from './concourse.js';
 import { house, DISTRICTS } from './city.js';
 import { L } from './textures.js';
 import { solidMaterial, cityMaterial, U } from './shaders.js';
@@ -93,6 +94,29 @@ export function tangle(kind, lod) {
     for (const p of pts) p.z = fold(p.z);
     pts[0] = start;
     thread(l, pts, thin, q.pick(WOOL), sides); });
+  // A three-strand plait pulled down into scallops. Its pom-poms mark the
+  // low points. Use the same anchors for both distances so it never jumps.
+  const braid = (u, phase) => {
+    const a = TAU * 6 * u + phase;
+    return V((2*u-1)*W, 8.4 - 2.15*Math.sin(2*Math.PI*u)**2 + .15*Math.sin(a),
+      -4 - kind*2 + .16*Math.sin(2*a));
+  };
+  for (let j=0; j<3; j++) {
+    const steps = lod ? 32 : 96;
+    thread(l, Array.from({length: steps+1}, (_,i) => braid(i/steps, TAU*j/3)),
+      .116, WOOL[(kind*2+j*3)%WOOL.length], sides);
+  }
+  for (const u of [.25,.75]) {
+    const p = braid(u,0);
+    thread(l,[p,p.clone().add(V(0,-.47,0))],.044,WOOL[8],sides);
+    for (let j=0;j<6;j++) {
+      const a = TAU*j/6;
+      const q = p.clone().add(V(.26*Math.cos(a),-.48+.26*Math.sin(a),0));
+      l.push(paint(new THREE.IcosahedronGeometry(.19,lod ? 0 : 1),WOOL[(kind+7)%10],.86,new THREE.Matrix4().setPosition(q)));
+    }
+    l.push(paint(new THREE.IcosahedronGeometry(.215,1),LAMPS[kind%3],2.2,
+      new THREE.Matrix4().setPosition(p.clone().add(V(0,-.48,.07)))));
+  }
   each(14, (q, i) => { const x = q.range(-8, 8), y = q.range(6.8, 9.4); l.push(paint(new THREE.IcosahedronGeometry(.14, lod ? 0 : 1), LAMPS[i % 3], 3.6, new THREE.Matrix4().setPosition(nearest(V(x, y, -q() * LEN))))); }); // and a few lamps lost in it
   for (const g of l) for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); return merge(l);
 }
@@ -100,13 +124,29 @@ export function tangle(kind, lod) {
 const NEAR = 62;
 export class Yarn {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, 12); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 };
-    this.make = function* () { this.houses = []; this.wool = []; for (let k = 0; k < KINDS; k++) { this.houses.push([0, 1].map(l => inst(street(k, l ? 2 : 0), city))); yield; this.wool.push([0, 1].map(l => inst(tangle(k, l), wool))); yield; } this.all = [...this.houses.flat(), ...this.wool.flat()]; }.bind(this); this.m = new THREE.Matrix4();
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, YARN / LEN); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 };
+    this.make = function* () { this.houses = []; this.wool = []; for (let k = 0; k < KINDS; k++) { this.houses.push([0, 1].map(l => inst(street(k, l ? 2 : 0), city))); yield; this.wool.push([0, 1].map(l => inst(tangle(k, l), wool))); yield; } this.all = [...this.houses.flat(), ...this.wool.flat()];
+      this.routes = {};
+      for (const [kind, batches] of Object.entries(concourses)) {
+        const material = solidMaterial({ double: true, concourse: kind });
+        this.routes[kind] = [];
+        for (const [make, at] of batches) {
+          const mesh = inst(make(), material);
+          this.routes[kind].push({ mesh, at });
+          this.all.push(mesh);
+          yield;
+        }
+      }
+     }.bind(this); this.m = new THREE.Matrix4();
   }
   async build(wait) { for (const _ of this.make()) await wait(); }
   update(S, off, eye) {
-    const n = yarn((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300; if (!this.group.visible) return; for (const m of this.all) m.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
+    const n = streetAt((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300; if (!this.group.visible) return; for (const m of this.all) m.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
     for (let i = 0; i < YARN / LEN; i++) { const a = n.from + i * LEN, b = a + LEN, x = centre(a), y = base(a), k = (i * 3 + n.n + (i >> 2)) % KINDS, d = Math.abs(a + LEN / 2 - et), mix = 1 - smooth(NEAR - 8, NEAR + 8, d), put = (m, lo, hi, lift, sway) => { e[0] = 1; e[1] = e[2] = 0; e[3] = lo; e[4] = sway; e[5] = 1 + lift; e[6] = 0; e[7] = hi; e[8] = -(centre(b) - x) / LEN; e[9] = -(base(b) - y) / LEN; e[10] = 1; e[11] = i; e[12] = x - off.x - 11 * sway; e[13] = y - off.y - 11 * lift; e[14] = -a - off.z; e[15] = 1; m.setMatrixAt(m.count++, this.m); };
+      if (this.routes[n.kind]) {
+        for (const batch of this.routes[n.kind]) if (batch.at(i)) put(batch.mesh, 0, 1480, 0, 0);
+        continue;
+      }
       const lift = .035 * Math.sin(T * .9 + i * 1.7) + .02 * Math.sin(T * 2.1 + i), sway = .02 * Math.sin(T * .7 + i * 1.1); // it breathes
       if (mix > 0) put(this.houses[k][0], 0, mix >= 1 ? 1.01 : mix, 0, 0); if (mix < 1) put(this.houses[k][1], mix, 1.01, 0, 0); if (d < NEAR + 14) put(this.wool[k][0], 0, NEAR, lift, sway); if (d > NEAR * .8 - 14) put(this.wool[k][1], NEAR, 1480, lift, sway); }
     for (const m of this.all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }

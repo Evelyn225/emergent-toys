@@ -515,7 +515,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
@@ -725,6 +725,35 @@ void main() {
 #endif
 #ifdef ITEM
   if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
+#endif
+#ifdef SUGAR
+  // Dichroic glazing and polished chrome. Reflection bands move with the eye.
+  if (vC.a < .3) {
+    vec3 R = reflect(-V,N);
+    float f = pow(1. - facing(N,V), 3.);
+    vec3 film = .66 + .34 * cos(vec3(.3,2.4,4.5) + 9. * R.y + 2. * R.x);
+    c = .34*c + film * (skyTex(R) + vec3(.15,.07,.19)) * mix(alb,vec3(1.),.18+.6*f);
+    c += vec3(.9,.4,.67) * pow(max(0.,1.-abs(R.y+.18)),30.) * .46;
+  }
+  c += alb * vec3(.21,.045,.12) * (.55 + uNight);
+#endif
+#ifdef TIDE
+  // Keep grout small at a distance. The suspended pool is continuous
+  // across the seams, so sample ripples in world space along the run.
+  vec2 tileUV = vec2(abs(G.x) > .7 ? vO.z : vO.x, abs(G.y) > .7 ? vO.z : vO.y) * 4.;
+  vec2 px = fwidth(tileUV) + .001;
+  vec2 edge = smoothstep(vec2(0.),px+.027,abs(fract(tileUV+.5)-.5));
+  if (abs(vC.a-.65) < .01) {
+    c *= 1. - .42 * (1.-edge.x*edge.y) * (1.-smoothstep(.15,.8,max(px.x,px.y)));
+  }
+  if (vC.a < .05) {
+    vec2 p = vec2(vO.x,vP.z) * .066;
+    vec3 a = texture(uNoise,p+uTime*.016).rgb;
+    vec3 b = texture(uNoise,p.yx*1.7-uTime*.022).rgb;
+    float line = pow(max(0.,1.-abs(a.r+b.b-1.)),9.);
+    c = alb * (.48 + .58*a.g + .33*b.r) + vec3(.53,.98,.88) * line * .58;
+  }
+  c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
 #ifdef FAR

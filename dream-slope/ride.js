@@ -2,7 +2,7 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
+import { ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
@@ -142,8 +142,8 @@ export class Ride {
   }
   // a cathedral: smooth from end to end inside, a doorway that narrows down to it, and the same from outside, if you go round
   walls() {
-    { const S = this, n = yarn(S.t, 1); if (n) { const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), e = S.t - n.from, in_ = FRONT - BODY - .3, out = BACK + BODY, hit = (x, t, deep) => { S.grain = h; this.strike(x * c + t * s, -x * s + t * c, deep, 'wall', a < in_ + 2.4); if (!S.air) S.y = height(S.x, S.t); }; // the houses along a street: a front, a back, and the end of the row
-      if (S.y < base(S.t) + 11 && a > in_ && a < out) { if (a < in_ + 2.4) hit(-sg, 0, (a - in_) * c); else if (e < 2.5) { if (a > 15) hit(sg * .8, -.6, Math.min(.35, out - a)); else hit(-sg * .78, -.62, Math.min(.6, a - in_)); } else hit(sg, 0, (out - a) * c); } return; } }
+    { const S = this, n = streetAt(S.t, 1); if (n) { const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), e = S.t - n.from, in_ = FRONT - BODY - .3, out = BACK + BODY, hit = (x, t, deep) => { S.grain = h; this.strike(x * c + t * s, -x * s + t * c, deep, 'wall', a < in_ + 2.4); if (!S.air) S.y = height(S.x, S.t); }; // the houses along a street: a front, a back, and the end of the row
+      if (S.y < base(S.t) + (n.kind === 'yarn' ? 11 : 22) && a > in_ && a < out) { if (a < in_ + 2.4) hit(-sg, 0, (a - in_) * c); else if (e < 2.5) { if (a > 15) hit(sg * .8, -.6, Math.min(.35, out - a)); else hit(-sg * .78, -.62, Math.min(.6, a - in_)); } else hit(sg, 0, (out - a) * c); } return; } }
     const S = this, n = nave(S.t); if (!n || S.t < n.from - 40) { S.round = 0; return; } const e = S.t - n.from; if (e < -SPLAY || S.t > n.to + 1) return;
     const d = S.x - centre(S.t), a = Math.abs(d), sg = Math.sign(d) || 1, h = heading(S.t), c = Math.cos(h), s = Math.sin(h), hit = (x, t, deep) => { S.grain = h; this.strike(x * c + t * s, -x * s + t * c, deep, 'wall', a < 13); if (!S.air) S.y = height(S.x, S.t); };
     if (e < 0) { const lim = WALL - e * .8 - BODY - .2; /* the slant of the doorway leads you in. If you are making for the outside, or are nearer to it, the front turns you that way instead */ if (a > lim && a < 27 + BODY) { if (a > 19 || a > 12 && (S.dir - h) * sg > .12) { S.round = 1; } else if (a < 13) S.round = 0; if (S.round) hit(sg * .8, -.6, Math.min(.35, (27 + BODY - a) * .8)); else hit(-sg * .78, -.62, Math.min(1.2, (a - lim) * .8)); } } else if (a < 13) { const lim = WALL - BODY - .2; /* clear of the candle brackets */ if (a > lim) hit(-sg, 0, (a - lim) * c); } else { const out = (e < 12 ? 27 : 24) + BODY; if (a < out) { if (e < 3) hit(0, -1, e + .1); else hit(sg, 0, (out - a) * c); } }
