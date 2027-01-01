@@ -1,0 +1,38 @@
+name: Cliff pictures (scratch)
+on:
+  push:
+    branches: [dream-slope-cliffs-scratch]
+concurrency: { group: zz-cliffs, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { zone: [0, 1, 2, 3, 4, 5, 'k:ledges', 'k:carved', 'k:columns', 'k:ice', 'k:wave', 'k:spires', 'k:tumble', 'k:roots', 'k:wall', 'k:shrine'] } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: ${{ !startsWith(matrix.zone, 'k') }}
+        uses: actions/checkout@v4
+        with: { ref: 7eaebbf2eef307253e931cb0775154eee06009d2, path: game }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - if: ${{ !startsWith(matrix.zone, 'k') }}
+        run: node tools/zz-cliffs.mjs game out before '${{ matrix.zone }}'
+      - run: node tools/zz-cliffs.mjs . out after '${{ matrix.zone }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "z${{ strategy.job-index }}", path: out }
+  keep:
+    needs: shoot
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: pics, merge-multiple: true }
+      - run: |
+          git add -f pics && git -c user.name=Eve -c user.email=35784752+Evelyn225@users.noreply.github.com commit -qm "Scratch pictures"
+          git pull -q --rebase origin dream-slope-cliffs-scratch || true
+          git push -q origin HEAD:dream-slope-cliffs-scratch
