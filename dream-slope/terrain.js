@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { tram, crossing, MOUTH, siding, aside, hill, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -220,7 +220,7 @@ export class Terrain {
     for (const e of [0, LEN - .1]) { const q = tram(t0 + e); if (q) for (const [t, turn, i] of [[q.up, 0, 1], [q.from, Math.PI, 0], [q.to, 0, 0], [q.down, Math.PI, 1]]) if (t >= t0 && t < t0 + LEN && !l.some(o => /^portal/.test(o.kind) && o.t === t)) { const x = centre(t) - aside(q, t); l.push({ kind: 'portal' + i, x, y: hill(x, t), t, s: 1, ry: turn, rad: 0, lean: 0 }); } } // the mouths of the railway's tunnels (ride.js knows what is solid about them)
     { const c = crossing(t0 + LEN / 2, LEN); if (c) { const x0 = centre(c.t); for (let i = l.length - 1; i >= 0; i--) { const o = l[i], d = o.t - c.t, a = Math.abs(o.x - x0); if (!o.far && (Math.abs(d) < 14 && a < MOUTH + 24 || a < 9 && d > -30 && d < 14 && /^(gate|torii|post|neon)/.test(o.kind))) l.splice(i, 1); } // nothing on it, or on what it comes out of, and nothing to hide the bar
       if (c.t >= t0 && c.t < t0 + LEN) for (const s of [-1, 1]) l.push({ kind: 'portal0', x: x0 + s * MOUTH, y: base(c.t), t: c.t, s: .55, ry: -s * Math.PI / 2, rad: 0, lean: 0 }); } }
-    if (yarn(t0 + LEN / 2, 60)) return l.filter(o => { const a = Math.abs(o.x - centre(o.t)), n = yarn(o.t, 14); return !n || /^rail/.test(o.kind) || /^portal/.test(o.kind) || a > 24 + (o.far ? 40 : o.s * 2); }); // a street with nothing standing in it
+    if (streetAt(t0 + LEN / 2, 60)) return l.filter(o => { const a = Math.abs(o.x - centre(o.t)), n = streetAt(o.t, 14); return !n || /^rail/.test(o.kind) || /^portal/.test(o.kind) || a > 24 + (o.far ? 40 : o.s * 2); }); // a street with nothing standing in it
     if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' && !(n.alley && o.t > n.from && o.t < n.to) || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
   }

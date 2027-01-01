@@ -1,7 +1,7 @@
 // Where the camera may be when it rides behind you. Anywhere with a wall on both sides it is kept in there with you, however far round you look: it
 // slides along the wall in place of going through it. And whatever solid thing comes between it and you anywhere else, it comes in closer until it can
 // see you, and goes back out in its own time. Plain numbers, tested without a screen.
-import { hill, height, ground, built, base, centre, tram, aside, nave, yarn, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
+import { hill, height, ground, built, base, centre, tram, aside, nave, streetAt, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
 import { clamp, smooth } from './util.js';
 import { inside, touching, GRAVITY } from './ride.js';
 import { spring } from './glide.js';
@@ -13,7 +13,7 @@ const EASE = 9, WIDER = .85; // metres in front of an end, and beyond it, where 
 export function passage(S, was) {
   const n = tram(S.t); if (n) { const low = S.t > n.near, from = low ? n.to : n.up, l = centre(S.t) - aside(n, S.t) - S.x; if (S.under || S.t > from - 40 && S.t <= from && Math.abs(l) < WIDE + 2 + (from - S.t) * .3 && S.y < hill(S.x, S.t) + 13) return { kind: 'tunnel', from, to: from + BORE, mid: t => centre(t) - aside(n, t), wide: WIDE - .7, top: l => vault(l) - .6, floor: hill }; }
   const c = nave(S.t), d = Math.abs(S.x - centre(S.t)); if (c && S.t > c.from - 12 && S.t < c.to && d < WALL) return { kind: 'nave', from: c.from, to: c.to, mid: centre, wide: WALL - .8, top: () => c.alley ? 15 : 22, floor: height };
-  const y = yarn(S.t, 12); if (y && S.t < y.to && d < FRONT) return { kind: 'street', from: y.from, to: y.to, mid: centre, wide: FRONT - 2.4, top: () => 9.5, floor: height };
+  const y = streetAt(S.t, 12); if (y && S.t < y.to && d < FRONT) return { kind: 'street', from: y.from, to: y.to, mid: centre, wide: FRONT - 2.4, top: () => 9.5, floor: height };
   return was && S.t > was.to - 1 && S.t < was.to + 16 ? was : null;
 }
 // x, t, y: where it would like to be. p: the passage, if there is one
@@ -31,7 +31,7 @@ export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {
   for (const o of hits) if (SOLID.test(o.kind) && !(o.of || o).gone && Math.hypot(o.x - S.x, o.t - S.t) < REACH + 6 * o.s) { const q = { ...o, s: o.s }; l.push((x, t, y, r) => { const h = touching(q, x, t, y - .8); return !!h && h.depth > .32 - r; }); }
   if (solid?.around(S.x, S.y + HEAD, -S.t, REACH)) l.push((x, t, y, r) => solid.hit(x, y, -t, r)); // what hangs over the drop, when you have left the slide for it
   if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < HALF + r && y < q.y + top(u) + r && y > q.y - .4; }); }
-  if (!p) { const d = Math.abs(S.x - centre(S.t)), n = nave(S.t), y = yarn(S.t, 12); if (n && S.t > n.from - 20 && S.t < n.to + 10 && d > 20) l.push((x, t, h, r) => t > n.from - r && t < n.to + r && Math.abs(x - centre(t)) < 24 + r && h < base(t) + 34); if (y && d > BACK - 1) l.push((x, t, h, r) => t > y.from - r && t < y.to + r && Math.abs(x - centre(t)) < BACK + r && h < base(t) + 14); }
+  if (!p) { const d = Math.abs(S.x - centre(S.t)), n = nave(S.t), y = streetAt(S.t, 12); if (n && S.t > n.from - 20 && S.t < n.to + 10 && d > 20) l.push((x, t, h, r) => t > n.from - r && t < n.to + r && Math.abs(x - centre(t)) < 24 + r && h < base(t) + 34); if (y && d > BACK - 1) l.push((x, t, h, r) => t > y.from - r && t < y.to + r && Math.abs(x - centre(t)) < BACK + r && h < base(t) + 14); }
   return l;
 }
 // how much of the way from you to it is clear, with r metres to spare

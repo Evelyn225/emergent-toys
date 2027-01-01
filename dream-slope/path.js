@@ -41,7 +41,7 @@ const round_ = t => { const n = nave(t); return n && t > n.from - 170 && t < n.t
 export const TRAINS = .27; // the share of stretches that have one
 export const TRAM = 8.7, ASIDE = 22, HOOD = 246, BORE = 240, WIDE = 4.4, SPRING = 6.4, FORK = 144, BEND = 110, BY = 24; // BEND: how sharply it goes, as the size of the circle; BY: how far from the middle of the run your own ends of them are
 const TRAIL = 130; // how long the way over to them from the run is, and the way back
-let lines = new Map(), linesFor = -1; const line = n => { if (linesFor !== seed) { linesFor = seed; lines.clear(); } let l = lines.get(n); if (l === undefined) { if (lines.size > 60) lines.clear(); const c = n * ZONE + CELL, from = c + 130, to = c + 1200; lines.set(n, l = n >= 0 && hash2(n + seed * 101, 83) < TRAINS ? { n, from, near: c + 290, far: c + 1040, to, up: from - BORE, down: to + BORE, alone: !hasYarn(n) } : null); } return l; }; // alone: no street of yarn beside the lower one
+let lines = new Map(), linesFor = -1; const line = n => { if (linesFor !== seed) { linesFor = seed; lines.clear(); } let l = lines.get(n); if (l === undefined) { if (lines.size > 60) lines.clear(); const c = n * ZONE + CELL, from = c + 130, to = c + 1200; lines.set(n, l = n >= 0 && hash2(n + seed * 101, 83) < TRAINS ? { n, from, near: c + 290, far: c + 1040, to, up: from - BORE, down: to + BORE, alone: !streetKind(n) } : null); } return l; }; // alone: no street of yarn beside the lower one
 export const tram = t => { const l = line(Math.floor(t / ZONE)); return l && t > l.up - 190 && t < l.down + 190 ? l : null; };
 // And before it gets there the same train has gone across in front of you, from right to left: OVER metres into the stretch its line comes out of the
 // hill on one side of the run, over it on the level and into the hill on the other (crossing.js). MOUTH: how far from the middle of the run it does that
@@ -73,8 +73,24 @@ export const YARN = 256, YARN_PERIOD = 5, FRONT = 10, BACK = 18;
 // always have at least two whole zones between them, even across a boundary.
 const hasYarn = n => n >= 0 && n % YARN_PERIOD === 1 + Math.floor(
   hash2(Math.floor(n / YARN_PERIOD) + seed * 101, 97) * (YARN_PERIOD - 2));
+// A common footprint keeps the side route, train tunnel and camera in agreement.
+// The two rare streets alternate every five zones, beginning after the
+// first five. Wool never uses the boundary zone, so its draw is unchanged.
+function streetKind(n) {
+  if (n > 0 && n % YARN_PERIOD === 0) {
+    const first = hash2(seed, 417) < .5 ? 0 : 1;
+    return (n / YARN_PERIOD) % 2 === first ? 'sugar' : 'tide';
+  }
+  return hasYarn(n) ? 'yarn' : null;
+}
+export function streetAt(t, by = 0) {
+  const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996;
+  if (t <= from - by || t >= from + YARN + by) return null;
+  const kind = streetKind(n);
+  return kind && { n, from, to: from + YARN, kind };
+}
 export const yarn = (t, by = 0) => { const n = Math.floor((t + by) / ZONE), from = n * ZONE + 1996; return hasYarn(n) && t > from - by && t < from + YARN + by ? { n, from, to: from + YARN } : null; };
-const level = t => { const n = yarn(t, 80); return n ? smooth(n.from - 80, n.from - 14, t) * (1 - smooth(n.to + 14, n.to + 80, t)) : 0; };
+const level = t => { const n = streetAt(t, 80); return n ? smooth(n.from - 80, n.from - 14, t) * (1 - smooth(n.to + 14, n.to + 80, t)) : 0; };
 const ease = t => Math.max(round_(t), bed(t), level(t), apron(t));
 export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1) * (1 - .9 * ease(t)); // which way the ridge leans
 export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
@@ -95,24 +111,54 @@ export const rooms = cell => cell > 0 && hash2(cell, 57 + seed) < .24;
 // length and width, open to a strip of sky, with ducts slung down the middle to get up on and rails between the shops. Metres in from the start of it
 export const DUCTS = [{ from: 80, to: 144, off: 0, high: 3.1 }, { from: 168, to: 232, off: 3.5 }, { from: 304, to: 368, off: 0, high: 3.1 }, { from: 392, to: 448, off: -3.5 }], JUMPS = [66, 290];
 const alley = t => { const n = nave(t); return n && n.alley && t > n.from && t < n.to - RAMP ? n : null; };
+// The station has a jump onto a long centre rail and a second jump out.
+// In the pool the rails swap sides, leaving the middle open to carve.
+const runs = {
+  sugar: [[64, 132, 0], [156, 204, 3.5]],
+  tide: [[24, 84, -3.5], [144, 224, 3.5]]
+};
+const lips = { sugar: [48, 234], tide: [112] };
 export function kicker(t) {
+  const street = streetAt(t);
+  if (street && street.kind !== 'yarn') {
+    for (const lip of lips[street.kind]) {
+      const d = t - street.from - lip;
+      if (d > -RAMP && d < 1.2) return (lip === 48 ? 1.65 : 2.35) * (d < 0 ? (1 + d / RAMP) ** 2 : 1 - d / 1.2);
+    }
+    return 0;
+  }
   { const n = alley(t); if (n) { for (const j of JUMPS) { const x = t - n.from - j, H = 2.5; if (x > -RAMP && x < 1.2) return x < 0 ? H * ((x + RAMP) / RAMP) ** 2 : H * (1 - x / 1.2); } return 0; } }
   const o = slot(t), { c, h, jump } = o; if (!jump) return 0; const x = t - c, H = piped(o) ? RISE : 1.9 + h * 1.9;
   return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
 }
-export function rail(t) { { const n = alley(t); if (n) { const e = t - n.from; for (const d of DUCTS) if (e >= d.from && e <= d.to) return { from: n.from + d.from, to: n.from + d.to, off: d.off, high: d.high, wide: !!d.high }; return null; } } const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
+export function rail(t) {
+  const street = streetAt(t);
+  if (street && runs[street.kind]) {
+    const d = t - street.from;
+    for (const [start, end, off] of runs[street.kind]) {
+      if (d >= start && d <= end) return { from: street.from + start, to: street.from + end, off };
+    }
+    return null;
+  }
+  { const n = alley(t); if (n) { const e = t - n.from; for (const d of DUCTS) if (e >= d.from && e <= d.to) return { from: n.from + d.from, to: n.from + d.to, off: d.off, high: d.high, wide: !!d.high }; return null; } } const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
 // Off to one side of the run, groomed and flagged so you can tell it from a rock: a kicker, a row of rollers, a bank to ride
 // up and come back off, or a box to slide along. Wherever that side is neither a cliff nor falling away
 export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !yarn(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
 export function lane(x, t) { const way = Math.max(onTrail(x, t), strip(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
+  const pool = streetAt(t);
+  if (pool?.kind === 'tide') {
+    const a = Math.abs(x - centre(t));
+    return 2.8 * smooth(0, 25, Math.min(t - pool.from, pool.to - t)) *
+      (Math.max(0, Math.min(1, (a - 5) / 4.8)) ** 2) * (1 - smooth(10, 16, a));
+  }
   const e = extra(t); if (!e || e.kind === 'box') return 0; const q = t - e.t, d = (x - centre(t) - e.off) * e.sg, u = Math.abs(d);
   if (e.kind === 'bank') { if (Math.abs(q) > 21 || d < -3 || d > 7) return 0; const H = 2.7 + e.h; return H * smooth(-21, -9, q) * (1 - smooth(9, 21, q)) * (d < 3.4 ? ((d + 3) / 6.4) ** 2 : 1 - smooth(3.6, 7, d)); }
   if (u > LANE + 1.2) return 0; const in_ = 1 - smooth(LANE, LANE + 1.2, u);
