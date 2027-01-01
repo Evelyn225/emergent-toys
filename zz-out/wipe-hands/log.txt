@@ -1,0 +1,13 @@
+50s loaded
+51s spot [400,86]
+51s settings {"landing":false,"assist":false,"words":["off","off"]}
+51s keys {"t":485,"v":21.5,"air":0,"flip":0,"spin":0,"spill":0.01,"seen":"leave,land,leave,chain,wipe"}
+52s keys, a second later {"t":511,"v":18.2,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,chain,wipe,knock,knock,up"}
+52s a long flick left the ground {"t":425,"v":24.1,"air":0.08,"flip":0,"spin":0,"spill":null,"seen":"leave,land,leave"} down {"t":457,"v":24.1,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land,leave,land"}
+52s    and then {"t":508,"v":28,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land,leave,land"}
+53s    going over {"t":451,"v":24.1,"air":1.16,"flip":3.01,"spin":0,"spill":null,"seen":"leave,land,leave"}
+53s a flick, then drag down for a flip left the ground {"t":425,"v":24.1,"air":0.08,"flip":0,"spin":0,"spill":null,"seen":"leave,land,leave"} down {"t":457,"v":21.4,"air":0,"flip":0,"spin":0,"spill":0.01,"seen":"leave,land,leave,wipe"}
+53s    and then {"t":484,"v":16.6,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,wipe,knock,knock,knock,up"}
+53s pad: read by the page only while its own clock runs, so it is not tried here
+53s switched on {"landing":true,"assist":true,"kept":["1","1"]}
+54s done

@@ -1,0 +1,21 @@
+113s loaded
+115s spot [400,86]
+178s backflip 18 {"t":442,"v":24.4,"air":0.66,"flip":3.36,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+250s backflip 28 {"t":450,"v":24.4,"air":0.99,"flip":4.69,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+322s backflip 38 {"t":458,"v":24.4,"air":1.33,"flip":4.7,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+393s backflip 48 {"t":465,"v":16.9,"air":0,"flip":0,"spin":0,"spill":0.2,"seen":"leave,grab,land,leave,wipe,knock"}
+466s backflip 58 {"t":470,"v":12.9,"air":0,"flip":0,"spin":0,"spill":0.53,"seen":"grab,land,leave,wipe,knock,knock"}
+542s backflip 68 {"t":474,"v":11.2,"air":0,"flip":0,"spin":0,"spill":0.87,"seen":"grab,land,leave,wipe,knock,knock"}
+617s backflip 78 {"t":478,"v":11.3,"air":0,"flip":0,"spin":0,"spill":1.2,"seen":"grab,land,leave,wipe,knock,knock"}
+692s backflip 88 {"t":482,"v":13.9,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+767s backflip 98 {"t":487,"v":16.5,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+836s spin 18 {"t":442,"v":24.4,"air":0.66,"flip":0,"spin":2.62,"spill":null,"seen":"leave,grab,land,leave"}
+908s spin 28 {"t":450,"v":24.4,"air":0.99,"flip":0,"spin":4.29,"spill":null,"seen":"leave,grab,land,leave"}
+980s spin 38 {"t":458,"v":24.4,"air":1.33,"flip":0,"spin":4.55,"spill":null,"seen":"leave,grab,land,leave"}
+1053s spin 48 {"t":465,"v":15.5,"air":0,"flip":0,"spin":0,"spill":0.28,"seen":"leave,grab,land,leave,wipe,knock"}
+1128s spin 58 {"t":469,"v":12.3,"air":0,"flip":0,"spin":0,"spill":0.62,"seen":"leave,grab,land,leave,wipe,knock"}
+1204s spin 68 {"t":473,"v":11,"air":0,"flip":0,"spin":0,"spill":0.95,"seen":"grab,land,leave,wipe,knock,knock"}
+1279s spin 78 {"t":477,"v":12.9,"air":0,"flip":0,"spin":0,"spill":1.28,"seen":"grab,land,leave,wipe,knock,knock"}
+1354s spin 88 {"t":482,"v":15.5,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+1429s spin 98 {"t":487,"v":17.9,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+1452s done
