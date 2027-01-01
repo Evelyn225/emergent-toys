@@ -57,7 +57,7 @@ export class Ready {
   async indoors(scene, places, cam, to, far) {
     const wide = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)), frame = () => new Promise(r => requestAnimationFrame(r)), rest = this.rest = { scene, places: new Set(places), list: INDOORS.list }; let busy = [];
     const asked = o => { this.one.children = [o]; this.r.compile(this.one, this.cam); this.one.children = []; return this.r.properties.get(o.material).currentProgram; }, kind = o => o.isInstancedMesh ? 1 : 0;
-    const start = async make => { while ((busy = busy.filter(p => !p.isReady())).length >= (far() > 1200 ? 99 : wide) && this.rest) await frame(); if (!this.rest) return null; const p = make(); if (!busy.includes(p)) busy.push(p); await frame(); return p; };
+    const start = async make => { while ((busy = busy.filter(p => !p.isReady())).length >= (far() > 1700 ? 99 : far() > 1200 ? wide + 1 : wide) && this.rest) await frame(); if (!this.rest) return null; const p = make(); if (!busy.includes(p)) busy.push(p); await frame(); return p; };
     const until = async l => { while (this.rest && l.some(p => p && !p.isReady())) await frame(); return this.rest; };
     const shown = o => { for (; o !== scene; o = o.parent) if (!o?.visible) return false; return true; }; // what you can't see now, such as another board, would send its pictures over for nothing
     const one = (group, had = new Map()) => { group.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; let l = had.get(o.material); if (!l) had.set(o.material, l = []); const was = l[kind(o)]; if (!was || !shown(was) && shown(o)) l[kind(o)] = o; }); return had; };
