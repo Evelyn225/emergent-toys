@@ -2,11 +2,12 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { MALL_X, plazaAt, plazaLine, APPROACH, plazaRail, ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
+import { MALL_X, plazaAt, plazaLine, APPROACH, sideRail, ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
 import { outOf } from './doors.js';
+import { leap, mid, wayTurn, wayX, within } from './byways.js';
 import { top, HALF, LONG_ } from './tramway.js';
 import { FALL } from './ways.js';
 import { Log, HARD, NEAR, EXTRAS } from './tricks.js';
@@ -72,6 +73,7 @@ export class Ride {
         s = clamp((Math.atan((target - S.x) / ahead) - S.th) * 4, -1, 1);
       }
     }
+    if (auto && !S.air && within(S.x, S.t)) s = clamp((Math.atan((wayX(S.t + 13) - S.x) / 13) - S.th) * 4, -1, 1); // and whoever let go of it in the gorge goes on down the gorge
     if (S.face && !S.air) { if (mirror) s = -s; if (auto || input.turn && !S.meant) { S.face = 0; S.on('revert'); } } input.turn = 0;
     { const w = auto ? 11 : 19, d = S.lean - s, q = ((S.leanV || 0) + w * d) * dt, e = Math.exp(-w * dt); S.leanV = (S.leanV - w * q) * e || 0; S.lean = s + (d + q) * e; } /* your weight goes over and arrives; it never starts at once */ S.safe -= dt; if (S.graze > 0) { S.graze -= dt; if (!S.air && Math.abs(s) < .3) S.th += (S.grain - S.th) * (1 - Math.exp(-8 * dt)); } /* off a wall with another across from it, and not steering: you straighten up along them */ S.late += dt; S.early += dt;
     if (!S.air) S.eyeCatchup = damp(S.eyeCatchup, 0, 5, dt); // don't unwind brake-camera compensation mid-jump
@@ -96,7 +98,7 @@ export class Ride {
     if (!auto && !S.dream && S.v > 16 && S.lately <= 0 && S.safe <= 0) this.near(hits, ot);
     for (const o of arches) if (o.gone) continue; else if (o.kind === 'door') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = S.x - o.x, dt_ = S.t - o.t, d = dt_ * c - dx * n, was = d - S.v * dt * (Math.cos(S.dir) * c - Math.sin(S.dir) * n); if (d >= 0 !== was >= 0 && Math.abs(dx * c + dt_ * n) < .75 * o.s && S.y - o.y < 1.6 * o.s && !auto && !S.dream) { S.dream = .001; S.door = o; S.on('door'); } } else if (o.kind === 'post') { if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < (o.wide || 1.1) && S.y - o.y < .8 && !auto) { this.earn(150); S.on('under'); } } else if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 5.5) { if (!auto) { S.boost = Math.min(1, S.boost + .10); S.v = Math.min(TOP, S.v + 1); } S.on('arch'); }
     const lockPressed = !!(input.d || input.u);
-    const bar = S.grind && !S.way ? plazaRail(S.t, S.x) || rail(S.t) : null;
+    const bar = S.grind && !S.way ? sideRail(S.t, S.x) || rail(S.t) : null;
     if (!S.grind || (!S.rim && (!bar || bar.tube || bar.wide))) S.fifty = false;
     else if (!auto && (lockPressed && !S.lockHeld && !S.justCaught) && !S.fifty) { S.fifty = true; S.on('fifty'); }
     S.lockHeld = lockPressed; S.justCaught = false;
@@ -134,7 +136,7 @@ export class Ride {
   // past something hard with nothing to spare. It keeps a chain going, but it isn't a trick, so it doesn't add to one
   near(hits, ot) { const S = this; for (const o of hits) if (o.t > ot && o.t <= S.t && !(o.of || o).gone && HARD.test(o.kind) && (touching(o, S.x - NEAR, S.t, S.y) || touching(o, S.x + NEAR, S.t, S.y)) && S.log.near(S)) { const pts = EXTRAS.close; S.score += pts * Math.max(1, S.combo); S.boost = Math.min(1, S.boost + pts / 3600); if (S.combo) S.chain = Math.max(S.chain, 2.5); S.on('near', { pts }); } }
   // thrown clear, up and back towards the run: off a roof, or out of anywhere you have got wedged
-  hop(up) { const S = this; if (S.roof?.it) this.off_(); const d = centre(S.t + 26) - S.x, was = S.dir; S.v = Math.max(S.v * .85, 13); S.dir = S.th = clamp(Math.atan2(d, 26), -1.05, 1.05); S.jolt = clamp(S.jolt + S.dir - was, -1.4, 1.4); S.vy = up; S.y += .05; S.air = Math.max(S.air, .001); S.grab = S.held = 0; S.keep = 0; S.loose = .4; S.lofted = 1; S.on('hop', up); }
+  hop(up) { const S = this; if (S.roof?.it) this.off_(); const d = (within(S.x, S.t) ? wayX : centre)(S.t + 26) - S.x, was = S.dir; S.v = Math.max(S.v * .85, 13); S.dir = S.th = clamp(Math.atan2(d, 26), -1.05, 1.05); S.jolt = clamp(S.jolt + S.dir - was, -1.4, 1.4); S.vy = up; S.y += .05; S.air = Math.max(S.air, .001); S.grab = S.held = 0; S.keep = 0; S.loose = .4; S.lofted = 1; S.on('hop', up); }
   // n points out of the thing. A glance slides you along it, square on stops you and throws you off to the side
   strike(nx, nt, depth, kind = 'wall', tight = kind === 'house') { // tight: there is another wall not far across from it, so it must not send you over there
     const S = this, soft = /^(who|chair)/.test(kind), ux = Math.sin(S.dir), ut = Math.cos(S.dir), k = -(ux * nx + ut * nt); S.x += nx * depth; S.t += nt * depth; if (k <= .03) return; S.knocks = Math.max(S.knocks, kind === 'wall' ? 1 : 2); // a cliff you are leaning on, or something that has you
@@ -196,7 +198,7 @@ export class Ride {
   }
 
   onSnow(dt, input, s, auto) {
-    const S = this, d = S.x - centre(S.t), a = Math.abs(d), loose = auto ? 0 : powder(S.x, S.t), deep = smooth(0, .3, loose), float = smooth(5, 24, S.v); /* slow, you sink; fast, you ride up on top of it */
+    const S = this, d = S.x - mid(S.x, S.t), a = Math.abs(d), loose = auto ? 0 : powder(S.x, S.t), deep = smooth(0, .3, loose), float = smooth(5, 24, S.v); /* slow, you sink; fast, you ride up on top of it */
     S.soft = damp(S.soft, loose, 8, dt); S.edge = damp(S.edge, clamp(S.lean * smooth(3, 16, S.v), -1, 1), 14, dt); S.sink = damp(S.sink, Math.min(.34, S.soft * (.85 - .58 * float + .28 * Math.abs(S.lean) + .30 * S.skid + .5 * S.hit)) + (S.soft < .03 ? .012 + .018 * Math.abs(S.edge) : 0), 9, dt);
     S.th += S.lean * (auto ? 1.35 * (.55 + 9 / (S.v + 9)) : (2.15 - .95 * smooth(12, 46, S.v)) * (1 - .14 * deep * float - .22 * deep * (1 - float)) * (input.boost ? 1.5 : 1)) * dt; S.th = clamp(S.th, -1.45, 1.45); // anywhere but back up the hill. It goes where you point it and nothing leans you home
     if (!auto && Math.abs(s) < .1) S.th *= Math.exp(-.45 * dt); // hands off, a board slowly comes round to point straight down the hill, wherever on it you are
@@ -208,11 +210,13 @@ export class Ride {
     // on the side of a cliff you can carve up as far as your speed takes you. Then the nose drops and you come down again: nothing carries you up it
     const px = (height(S.x + 1.2, S.t) - height(S.x - 1.2, S.t)) / 2.4, pt = (height(S.x, S.t + 1.2) - height(S.x, S.t - 1.2)) / 2.4, sg = Math.sign(d) || 1, wall = auto || a < 9 || Math.max(px * sg, pt) < .3 ? 0 : smooth(.55, 1.25, Math.hypot(Math.max(px * sg, 0), Math.max(pt, 0))); S.wall = Math.max(wall, (S.wall || 0) - dt * 1.4);
     if (wall > 0) { const slow = 1 - smooth(7, 22, S.v), way = -sg * 1.1; S.th += clamp(way - S.th, -1.2, 1.2) * wall * (.25 + 2.6 * slow) * (s * way < -.1 && slow < .6 ? .3 : 1) * dt; S.x -= sg * wall * slow * 5 * dt; } // the way down off it is always back towards the run
+    // the banks of the gorge bring you round before you get to the rock: you carve up one and come down off it along the way you were going
+    if (!auto && a > 10 && within(S.x, S.t)) { const turn = wayTurn(S.t), out = (S.th - turn) * sg; if (out > -.12) { const k = 1 - Math.exp(-dt * 11 * smooth(10, 17.5, a) * Math.min(1, S.v / 14)); S.th += (turn - sg * .12 - S.th) * k; S.dir += (S.th - S.dir) * k; } }
     const g = (height(S.x + sx * 1.5, S.t + ct * 1.5) - height(S.x - sx * 1.5, S.t - ct * 1.5)) / 3, drag = auto ? .0031 : input.u ? .0016 : .0021;
     S.v += (-(auto ? 9.8 : 12) * g / Math.hypot(1, g) - .3 - drag * S.v * S.v - Math.abs(S.lean) * (auto ? 1.1 : .5 - .32 * pressure) - slip * slip * (7 - 4 * deep) + (auto || input.d ? 0 : 5.5 * (1 - smooth(12, 27, S.v)) * (a > 9 ? 1 - smooth(.25, .6, g) : 1)) - S.sink * S.soft * (1.1 - .75 * float) * S.v - S.skid * 11 * (1 + (BRAKE.grip - 1) * S.busy) + S.boosting * Math.max(0, TOP - S.v) * 1.1) * dt; { const was = S.v0 ?? S.v; S.v = Math.max(S.v, input.d && !auto ? .02 : Math.min(6 - (sx * sg > 0 ? 4.5 * S.wall * smooth(0, .35, g) : 0), was + 9 * dt)); S.v0 = S.v; } // brake to a stop, and pull away again gently
     if (g > STEEP && a > 9 && !auto) { this.face_(sx, ct, dt); S.y = height(S.x, S.t); return; }
     S.x += sx * S.v * dt; S.t += ct * S.v * dt; const h = height(S.x, S.t), rate = (h - S.y) / dt; S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
-    const ramp = a < 6 ? kicker(S.t) : a < 20 ? lump(S.x, S.t) : 0; if (ramp > .3) S.lip = .16; else S.lip -= dt;
+    const c = Math.abs(S.x - centre(S.t)), ramp = c < 6 ? kicker(S.t) : c < 20 ? lump(S.x, S.t) : leap(S.x, S.t); if (ramp > .3) S.lip = .16; else S.lip -= dt;
     if (S.early < .16) { S.vy = Math.max(S.vy, rate); S.y = Math.max(S.y, h); this.leave(3 + S.popLoad * 4 + (S.lip > 0 ? 1.6 : 0)); S.vy = Math.max(S.vy, rate + .8); /* never slower than the ramp is still rising under you */ }
     else if (S.vy - GRAVITY * dt - rate > (auto ? 1.6 : 3 + Math.max(0, S.v - 24) * .16) && S.v > 7 && !(S.wall > .15 && S.v < 17)) { this.leave(0); S.late = 0; if (input.jump) S.popLoad = S.load; const p = this.lined(); if (p?.T > .3) S.vy = Math.min(S.vy, (p.y - S.y) / p.T + .5 * (GRAVITY * .84 + PULL) * p.T); /* ridden off a ramp very fast, your knees take what would carry you right over the slide */ } // the ground has gone; small dips are ridden through
     else { S.vy = damp(S.vy, rate, 26, dt); S.y = h; if (!auto) this.rail(true); }
@@ -236,7 +240,7 @@ export class Ride {
     S.slideExit = Math.max(0, (S.slideExit || 0) - dt); const p = this.lined();
     const target = p?.f || rail(S.t) || rail(S.t + 12);
     const spinningOverRail = target && !S.slideExit && Math.abs(S.x - centre(S.t) - target.off) < 2;
-    if (!auto && !spinningOverRail && Math.abs(s) > .1) { const offset = S.x - centre(S.t), out = Math.abs(offset - MALL_X) < 22 && plazaAt(S.t) ? offset - MALL_X : offset, home = out * Math.sin(S.dir) > 0 && out * s < 0 && Math.abs(out) > 9; S.dir = S.th = clamp(S.dir + s * (S.slideExit > 0 ? (s * (S.dir - S.exitHeading) < 0 ? 1.65 : .65) : home ? 1.9 : .22) * dt, -1.45, 1.45); } // you can lean a little in the air, and a good deal if it is to get back to the mountain
+    if (!auto && !spinningOverRail && Math.abs(s) > .1) { const offset = S.x - centre(S.t), out = Math.abs(offset - MALL_X) < 22 && plazaAt(S.t) ? offset - MALL_X : S.x - mid(S.x, S.t), home = out * Math.sin(S.dir) > 0 && out * s < 0 && Math.abs(out) > 9; S.dir = S.th = clamp(S.dir + s * (S.slideExit > 0 ? (s * (S.dir - S.exitHeading) < 0 ? 1.65 : .65) : home ? 1.9 : .22) * dt, -1.45, 1.45); } // you can lean a little in the air, and a good deal if it is to get back to the mountain
     // A jump lined up with an escalator can drift off as the mall bends.
     // Ease the heading into the landing zone unless steering away.
     const mall = S.assist && !auto && S.x > centre(S.t)+25 && plazaAt(S.t);
@@ -263,7 +267,7 @@ export class Ride {
     if (indoors(S.t) && Math.abs(S.x - centre(S.t)) < 13) { const up_ = S.y - base(S.t) - (nave(S.t).alley ? 8.5 : 5) - 7 * smooth(0, 60, nave(S.t).to - S.t); if (up_ > 0) S.vy -= Math.min(40, up_ * 8) * dt; } // nor into the vault
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
     { const f = flume(S.t); if ((f || !auto) && this.rail(false, ox, oy, ot)) return; if (f) this.pipe(f, dt); } if (this.follow(ox, ot) || this.slide(ox, oy, ot, auto, dt) || S.solid?.list.length && !S.dream && this.deck(ox, oy, ot, dt)) return;
-    if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
+    if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - mid(S.x, S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
   }
   tricks(dt, input, s, left) { // turning over and round, while there is air under you. left: seconds until there isn't
     const S = this;
@@ -304,10 +308,10 @@ export class Ride {
     if (S.y < low + 1.1) { const fall = (railTop(S.t + 1, f) - railTop(S.t - 1, f)) / 2 * S.v; S.y = damp(S.y, low, 30, dt); if (S.vy > fall - 1) S.vy = fall - 1; } else S.x += (Math.sign(dx) || 1) * Math.min(in_, 7 * dt);
   }
   rail(ground, ox, oy, ot) { // catch it from above, or run straight on at the near end. ox, oy, ot: where you were a moment ago
-    const S = this, r = plazaRail(S.t, S.x) || rail(S.t) || rail(S.t + 16); if (!r) return false; const fell = !ground && this.onto(r, ox, oy, ot); if (!fell && (S.safe > .3 || S.loose > 0)) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube || r.wide ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
+    const S = this, r = sideRail(S.t, S.x) || rail(S.t) || rail(S.t + 16); if (!r) return false; const fell = !ground && this.onto(r, ox, oy, ot); if (!fell && (S.safe > .3 || S.loose > 0)) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube || r.wide ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
     if (!fell) { if (ground ? S.t > r.from + 3 || Math.abs(dx) > .75 : S.vy - (railTop(S.t + 1, r) - railTop(S.t - 1, r)) / 2 * S.v > .8 || Math.abs(dx) > 1.5 * w || up > 1.3 || up < (r.tube || r.wide ? -1.1 : -.5)) return false;
     if (!ground && (up > .25 || Math.abs(dx) > .7 * w)) { S.x += dx * .02 * (r.tube || r.wide ? S.help : 1); return false; } } // the slightest pull
-    return this.grip(r.tube ? 1 : 0, 0, r.wide ? null : heading(S.t));
+    return this.grip(r.tube ? 1 : 0, 0, r.wide ? null : r.ice ? wayTurn(S.t) : heading(S.t));
   }
   grip(tube, again = 0, tangent = heading(this.t), boardHeading = this.th) { // you have hold of something to grind along: a rail, a pipe or the edge of a slide. again: how long you had been on it, if it only threw you off for a moment
     const angle = boardHeading - this.spin - this.spun - this.twist + (this.slid || 0) - tangent;
@@ -344,9 +348,9 @@ export class Ride {
     const S = this, boardHeading = S.th, turn = S.dir - n.q.a, side = S.v * Math.sin(turn); S.v = Math.max(9, S.v * Math.cos(turn)); S.vy -= n.q.g * S.v; if (!rim) { S.pending += 200; this.land(n.y, 0, auto); } this.settle(); S.way = w; S.q ||= {}; S.along = n.s; S.over = S.vy = S.air = S.grind = S.off = S.loose = 0; S.gone = null; S.across = Math.asin(clamp(n.l / CUP, ...(rim ? [-.8, .8] : [-.62, .62]))); S.acrossV = rim ? 0 : clamp(side / CUP, -1.6, 1.6); S.dir = S.th = n.q.a; S.keep = 0; S.armed = 0; S.early = 9; S.bail = null; S.tube = 1; S.on('chute', w); if (rim) this.perch(rim, n.q, undefined, boardHeading);
   }
   onRail(dt, input, auto) {
-    const S = this, s = clamp(input.r - input.l + input.axis, -1, 1); S.grind += dt; const r = plazaRail(S.t, S.x) || rail(S.t), th = heading(S.t); S.dir = damp(S.dir, th, 14, dt); S.th = S.dir; S.v += ((S.v < 26 ? 5 : .6) + S.boosting * Math.max(0, TOP - S.v)) * dt; S.t += Math.cos(S.dir) * S.v * dt; S.x += Math.sin(S.dir) * S.v * dt; if (auto) S.pending = 0; else S.pending += (S.tube ? 260 : S.fifty ? 550 : 500) * dt; S.boost = Math.min(1, S.boost + .12 * dt); S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
-    const n = r?.plaza ? plazaRail(S.t, S.x) : rail(S.t); if (r?.way && !n) { this.enter(r.way); return; } if (!r || !n) { S.vy = -.2 * S.v; this.leave(3.2); S.loose = .4; return; } S.x = damp(S.x, centre(S.t) + n.off, 14, dt); const y = railTop(S.t, n); S.vy = damp(S.vy, (y - S.y) / dt, 20, dt); S.y = y;
-    const out = this.leaning(dt, s, input.d, heading(S.t + S.v * .5) - heading(S.t - S.v * .15)), off = (go, up, loose) => { S.off = 0; S.dir += go * .24; S.th = S.dir; S.x += go * .3; this.leave(up); S.keep = 0; S.loose = loose; }; if (S.early < .16) { if (Math.abs(s) > .5) off(Math.sign(s), 5 + S.popLoad * 4.5, 1.4); else { this.leave(5 + S.popLoad * 4.5); S.loose = .5; } } // let go of jump and you are off, and it doesn't grab you back
+    const S = this, s = clamp(input.r - input.l + input.axis, -1, 1); S.grind += dt; const r = sideRail(S.t, S.x) || rail(S.t), turn = r?.ice ? wayTurn : heading, th = turn(S.t); S.dir = damp(S.dir, th, 14, dt); S.th = S.dir; S.v += ((S.v < 26 ? 5 : .6) + S.boosting * Math.max(0, TOP - S.v)) * dt; S.t += Math.cos(S.dir) * S.v * dt; S.x += Math.sin(S.dir) * S.v * dt; if (auto) S.pending = 0; else S.pending += (S.tube ? 260 : S.fifty ? 550 : 500) * dt; S.boost = Math.min(1, S.boost + .12 * dt); S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
+    const n = r?.plaza || r?.ice ? sideRail(S.t, S.x) : rail(S.t); if (r?.way && !n) { this.enter(r.way); return; } if (!r || !n) { S.vy = -.2 * S.v; this.leave(3.2); S.loose = .4; return; } S.x = damp(S.x, centre(S.t) + n.off, 14, dt); const y = railTop(S.t, n); S.vy = damp(S.vy, (y - S.y) / dt, 20, dt); S.y = y;
+    const out = this.leaning(dt, s, input.d, turn(S.t + S.v * .5) - turn(S.t - S.v * .15)), off = (go, up, loose) => { S.off = 0; S.dir += go * .24; S.th = S.dir; S.x += go * .3; this.leave(up); S.keep = 0; S.loose = loose; }; if (S.early < .16) { if (Math.abs(s) > .5) off(Math.sign(s), 5 + S.popLoad * 4.5, 1.4); else { this.leave(5 + S.popLoad * 4.5); S.loose = .5; } } // let go of jump and you are off, and it doesn't grab you back
     else if (out) off(out, 2.2, 1.4); // or lean, and you are off that side, and nothing brings you back
   }
   // Whatever you are grinding holds you: dips and bends don't throw you off it, and nor does steering round a bend with it, or still holding the way

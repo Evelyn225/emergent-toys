@@ -4,6 +4,7 @@
 // Everything here is plain numbers, like the mountain, so it can be ridden without a screen
 import { plazaAt, MALL_X, tram, siding, crossing, streetAt, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth, hash2 } from './util.js';
+import { byway } from './byways.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
 export const WATER = .07, WET = .44; // depth at the bottom and angular half-width of the stream
@@ -12,7 +13,7 @@ export const RIM = Math.sin(ARC) * (CUP + .1), RIMTOP = CUP - Math.cos(ARC) * (C
 export const rimAt = q => RIMTOP / Math.sqrt(1 - Math.min(.8, q.g * q.g)); // straight up from the bottom of it, where it slopes. q: from at()
 export const WAVE = 52, HIGH = 3.0; // a switchback: how far it is from one top to the next, and how high they are
 export const LEVEL = 36, FALL = 1.7; // a mill race: how long each length of it is, and how far down it is to the next
-export const SLIDES = .88; // of the places a slide could go, how many get one
+export const SLIDES = .98; // of the places a slide could go, how many get one
 const TUBE = 70, lerp = (a, b, k) => a + (b - a) * k;
 
 // a smooth line through points, however they are spaced, as points STEP apart
@@ -82,9 +83,10 @@ export class Ways {
     const rails = (l, far) => l.some(([x, y, t]) => { const q = tram(t); return q && t > q.from - 75 && t < q.to + 75 && Math.abs(centre(t) - siding(q, t) - x) < far && y < height(x, t) + 8; }); if (rails(w.P, 5.2)) return 'tram'; // not through the little train
     { const over = (l, more) => l.some(([x, y, t]) => { const q = crossing(t, more); return q && Math.abs(x - centre(q.t)) < 88 && y < height(x, t) + 14; }); if (crossing((w.from + w.until) / 2, (w.until - w.from) / 2 + 30) || crossing(w.to, 70) || over(w.P, 16)) return 'crossing'; } // or over where it goes across, or down on to it
     if (w.P.some(([x, , t]) => plazaAt(t, 40) && Math.abs(x - centre(t) - MALL_X) < 40)) return 'plaza';
+    const gorge = l => l.some(([x, y, t]) => { const r = byway(t); return r && r.o > 12 && Math.abs(x - r.x) < Math.min(34, r.o * .62) && y < base(t) + 32; }); if (gorge(w.P)) return 'gorge'; // nor down between the walls of the gorge, or through one of its bridges
     if (streetAt(w.to, 30) || streetAt(w.c, 24)) return 'street'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && streetAt(t, 8)) return 'street';
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
-    yield; w.feed = w.pipe(); yield; if (rails(w.feed, 3)) return 'tram'; if (w.feed.some(([x, y, t]) => { const q = crossing(t, 12); return q && Math.abs(x - centre(q.t)) < 84 && y < height(x, t) + 9; })) return 'crossing'; for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
+    yield; w.feed = w.pipe(); yield; if (rails(w.feed, 3)) return 'tram'; if (gorge(w.feed)) return 'gorge'; if (w.feed.some(([x, y, t]) => { const q = crossing(t, 12); return q && Math.abs(x - centre(q.t)) < 84 && y < height(x, t) + 9; })) return 'crossing'; for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
     for (let i = 0; i < pts.length; i += 6) { if (i % 12 === 0) yield; const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
   }
   *make(k, why = {}) {

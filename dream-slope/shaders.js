@@ -369,7 +369,7 @@ void main() {
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
-  float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
+  float bare = (1. - smoothstep(.1, .29, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
 #ifdef MALL
   if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
 #endif
