@@ -1,0 +1,35 @@
+name: House Edge phone pictures (scratch)
+on:
+  push:
+    branches: [house-edge-blast-icon-shots]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { group: [before, after, test] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: old }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: mkdir -p out
+      - if: matrix.group != 'test'
+        run: timeout 600 node tools/zz-he.cjs ${{ matrix.group }} 2>&1 | tee out/${{ matrix.group }}.txt
+      - if: matrix.group == 'test'
+        run: timeout 1000 node --test --test-reporter=spec test/browser/house-edge.browser.test.cjs 2>&1 | tee out/test.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "he-${{ matrix.group }}", path: out }
+  collect:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: zz-out, merge-multiple: true }
+      - run: git config user.name bot && git config user.email bot@localhost && git add -f zz-out && git commit -qm pictures && git push origin HEAD:house-edge-blast-icon-shots
