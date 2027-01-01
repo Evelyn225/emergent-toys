@@ -110,7 +110,7 @@ test('a spin starts when you ask for it, and holding jump gets you down low at o
 
 test('jumps hang, tricks score and fill the boost, and nothing is thrown into orbit', async () => {
   for (const seed of [0, 5, 77]) {
-    const { S, seen } = await ride(seed, 60, (S, c, path) => S.air > .1 ? { axis: S.air < 1 && (S.vy > -1 || S.y - path.height(S.x, S.t) > 6) ? 1 : 0, jump: S.air > 1 ? 1 : 0 } : { axis: home(S, path), jump: path.kicker(S.t + .5) > 0 ? 1 : 0 });
+    const { S, seen } = await ride(seed, 60, (S, c, path) => S.air > .1 ? { axis: S.air < 1.2 && (S.vy > -1 || S.y - path.height(S.x, S.t) > 6) ? 1 : 0, jump: S.air > 1 ? 1 : 0 } : { axis: home(S, path), jump: path.kicker(S.t + .5) > 0 ? 1 : 0 });
     const airs = seen.land.map(o => o.air); assert.ok(airs.filter(a => a > 1.6).length >= 3, `airs ${airs.map(a => a.toFixed(1))}`); assert.ok(seen.land.some(o => o.half >= 2), 'a full turn'); assert.ok(S.score > 1500, `score ${S.score}`); assert.ok(seen.up < 45, `${seen.up} m up`);
     assert.ok(seen.land.filter(o => o.bad).length <= 1, 'landings straighten themselves');
   }
