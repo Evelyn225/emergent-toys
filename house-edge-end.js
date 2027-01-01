@@ -91,17 +91,9 @@ function resultActions(won) {
     if (g.earned) parts.push(book.runs <= 1 ? 'Tickets buy permanent upgrades. Your binder saves cards as you find them; trade duplicates for tickets.' : 'Tickets buy permanent upgrades.');
     p.textContent = parts.join(' '); if (parts.length) $('say').append(p);
     const back = () => { g.news = []; basement(); };
-    buttons(...(prizes ? [['Collect all ' + prizes + ' challenge' + (prizes === 1 ? '' : 's'), () => collectResults(won), true]] : []),
+    const results = () => { $('pockets').replaceChildren(); if (won) triumphed(); else end(g.record); };
+    // Challenge rewards belong to the corkboard. The results screen only points to it.
+    buttons(...(prizes ? [['Challenges (' + prizes + ' ready)', () => openDares(results), true]] : []),
         ...(won ? [['Keep going', () => { g.news = []; pour = []; shop(); }, true]] : []),
         ['Main menu', back, 'big']);
-}
-function collectResults(won) {
-    const done = H.DARES.filter(d => book.met.includes(d.id)), prizes = done.map(prizeOf);
-    keep(b => { for (const d of done) H.claim(b, d.id); });
-    rememberDecks(prizes);
-    g.news.push(...prizes.filter(p => !p.tickets));
-    const tickets = prizes.reduce((n, p) => n + (p.tickets || 0), 0);
-    g.earned += tickets;
-    screenBurst(W / 2, HH * 0.44, 44, '#ffce54', 380); tone(660, 880, 0.25, 0.2, 'triangle');
-    if (won) triumphed(); else end(g.record);
 }

@@ -18,13 +18,28 @@ function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.n
 function boardTell(it) { say(it.name, it.lock ? it.lock.text : it.does); if (it.kind != null) pairLine({ kind: it.kind }); }
 function boardCards(put, dt) {
     board.items.forEach((it, i) => {
-        const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0;
-        if (it.in > 0) { const was = it.in; it.in -= dt; turn = clamp(it.in / 0.35, 0, 1) * Math.PI; if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); } }
-        put(x, y - (board.on === i ? h * 0.04 : 0), near || board.on === i ? 30 : 0, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h, cell: it.cell, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : 0) });
+        const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, animating = it.in > 0, near = !animating && Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches || animating ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0, pop = 0;
+        if (animating) {
+            const was = it.in; it.in = Math.max(0, it.in - dt);
+            const a = clamp(1 - it.in / 0.35, 0, 1), ease = a * a * (3 - 2 * a);
+            turn = (1 - (it.reward ? ease : a)) * Math.PI;
+            if (it.reward) pop = Math.sin(a * Math.PI);
+            if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); }
+        }
+        const on = !animating && board.on === i;
+        put(x, y - (on ? h * 0.04 : pop * h * 0.03), near || on ? 30 : pop * 24, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h: h * (1 + pop * 0.045), cell: it.cell, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : pop * 0.35) });
     });
 }
 function boardOver() {
-    o2.globalAlpha = 1; board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag(it.lock.tag, x, y, z, 'paper'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
+    o2.globalAlpha = 1; board.items.forEach((it, i) => {
+        const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24);
+        if (it.reward && it.in > 0.17) return;
+        if (it.lock) tag(it.lock.tag, x, y, z, 'paper');
+        else if (it.reward && it.back) { // Unlike cards, card backs do not print their names on the art.
+            o2.font = z + 'px House, Georgia'; const fit = Math.max(10, Math.min(z, z * Math.max(1, h * 0.8 - 14) / Math.max(1, o2.measureText(it.name).width)));
+            tag(it.name, x, y + h * 0.36, fit);
+        } else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z);
+    });
 }
 // ---------- what a run starts with
 // Given somewhere to go back to, it only sets the deck for next time, so a run that can still go on is not lost.
