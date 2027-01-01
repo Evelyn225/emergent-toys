@@ -48,7 +48,7 @@ function closed(P, i0, i1, k) { // and of the pipe
 }
 
 export class Chutes {
-  constructor(group, ways) { this.ways = ways; this.group = new THREE.Group(); group.add(this.group); this.mat = solidMaterial({ far: SEE }); this.clear = this.mat.uniforms.uClear = { value: 0 }; this.water = waterMaterial('STREAM', SEE); this.made = new Map(); this.unsent = []; this.e = new THREE.Euler(); this.age = 0; }
+  constructor(group, ways) { this.ways = ways; this.group = new THREE.Group(); group.add(this.group); this.mat = solidMaterial({ out: true, far: SEE }); this.clear = this.mat.uniforms.uClear = { value: 0 }; this.water = waterMaterial('STREAM', SEE); this.made = new Map(); this.unsent = []; this.e = new THREE.Euler(); this.age = 0; }
   *make(w, set) {
     const mesh = (g, o, m, order = 0) => { g.computeBoundingSphere(); const q = new THREE.Mesh(g, m); q.renderOrder = order; q.matrixAutoUpdate = false; q.at = o; this.group.add(q); set.list.push(q); this.lay(q); this.unsent.push(q); return q; };
     const lengths = (n, f) => { const l = []; for (let i = 0; i < n - 1; i += RUN / STEP) l.push([i, Math.min(n - 1, i + RUN / STEP)]); return l; };

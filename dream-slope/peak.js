@@ -105,7 +105,7 @@ export function peakAt(n) {
   for (let i = 0; i < 4; i++) for (const s of hash2(n + seed * 17, 305) < .6 ? [1, -1] : [-1, 1]) { const t = (Math.floor(n * ZONE / CELL) + (first + i) % 4 + .5) * CELL; let hid = 0; for (let u = 200; u <= 1000; u += 40) if (side(t - u) * s > .15) hid++; const q = nave(t - 500); if (hid > 5 || t < 1100 || q && t - 900 < q.to && t - 150 > q.from) continue; return { t, x: 360 + s * CELL * 1.02, y: base(t) - 60 + 90 * hash2(n + seed * 17, 306), turn: hash2(n + seed * 17, 307) * TAU }; } return null;
 }
 export class Peak {
-  constructor(group, material) { const g = build(), solid = solidMaterial(), cliff = solidMaterial({ cap: 1, crag: BIG }), inst = (geo, m) => { const q = new THREE.InstancedMesh(geo, m, 1); q.frustumCulled = false; q.visible = false; group.add(q); return q; }; this.homes = g.homes; this.parts = [inst(g.rock, cliff), inst(g.town, material), inst(g.trim, solid)]; this.M = new THREE.Matrix4(); }
+  constructor(group, material) { const g = build(), solid = solidMaterial(), cliff = solidMaterial({ out: true, cap: 1, crag: BIG }), inst = (geo, m) => { const q = new THREE.InstancedMesh(geo, m, 1); q.frustumCulled = false; q.visible = false; group.add(q); return q; }; this.homes = g.homes; this.parts = [inst(g.rock, cliff), inst(g.town, material), inst(g.trim, solid)]; this.M = new THREE.Matrix4(); }
   find(n) { if (this.was !== seed) { this.was = seed; this.known = new Map(); } if (!this.known.has(n)) this.known.set(n, peakAt(n)); return this.known.get(n); }
   first(from = 0) { for (let n = from; n < from + 40; n++) { const o = this.find(n); if (o) return o; } return null; }
   warm(on) { for (const m of this.parts) { m.visible = on; m.instanceMatrix.array[7] = m === this.parts[1] ? 1 : 1e5; } }

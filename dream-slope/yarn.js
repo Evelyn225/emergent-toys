@@ -124,11 +124,11 @@ export function tangle(kind, lod) {
 const NEAR = 62;
 export class Yarn {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, YARN / LEN); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 };
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ out: true, double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, YARN / LEN); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 };
     this.make = function* () { this.houses = []; this.wool = []; for (let k = 0; k < KINDS; k++) { this.houses.push([0, 1].map(l => inst(street(k, l ? 2 : 0), city))); yield; this.wool.push([0, 1].map(l => inst(tangle(k, l), wool))); yield; } this.all = [...this.houses.flat(), ...this.wool.flat()];
       this.routes = {};
       for (const [kind, batches] of Object.entries(concourses)) {
-        const material = solidMaterial({ double: true, concourse: kind });
+        const material = solidMaterial({ out: true, double: true, concourse: kind });
         this.routes[kind] = [];
         for (const [make, at] of batches) {
           const mesh = inst(make(), material);
