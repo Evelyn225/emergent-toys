@@ -1,579 +1,121 @@
-// Paradise Plaza. Each bay uses local x, height above snow and metres downhill.
-// Bend it once at construction so drawing, camera and collision use the same mesh.
-import * as T from './three.module.min.js';
-import { paint, merge, rng, smooth } from './util.js';
-import { centre, height, plazaAt, plazaFloor, plazaLine, MALL_X, PLAZA, SLOPE } from './path.js';
-import { solidMaterial } from './shaders.js';
+// Paradise Plaza, as you come to it: which part of it is there, what you have ridden through, and where the pieces went. What it is made of is in
+// plaza-parts.js and plaza-things.js, and the light in it in plaza-light.js
+import * as THREE from './three.module.min.js';
+import { smooth } from './util.js';
+import { centre, height, plazaAt, plazaFloor, MALL_X, PLAZA, SLOPE } from './path.js';
+import { U } from './shaders.js';
+import { Glow, ROUND } from './haze.js';
+import { BAY, BAYS, OPEN, SIGNS, DECKS, deckY, floorAt, roofAt, PINK, AQUA, PEACH } from './plaza-plan.js';
+import { bake, volume, mallMaterial, shaftMaterial } from './plaza-light.js';
+import { bay, hull } from './plaza-parts.js';
 
-const bone = [.69,.66,.59], tile = [.62,.76,.75,.27], ink = [.037,.038,.079],
-  pool = [.035,.28,.31,.24], rose = [.68,.185,.33], grape = [.235,.15,.32],
-  steel = [.29,.35,.40,.16], silver = [.72,.78,.82,.1], green = [.08,.26,.18],
-  frost = [.92,.95,1], glass = [.045,.105,.15,.08], peach = [1,.41,.25,1.65],
-  pink = [1,.13,.48,2.1], aqua = [.25,1,.88,1.75], tube = [.81,.96,1,1.35];
-const tau = Math.PI * 2, BAY = 32;
-const letters = {
-  A:'699F99', B:'E9E99E', C:'788887', D:'E9999E', E:'F8E88F', F:'F8E888',
-  G:'788B97', H:'99F999', I:'E4444E', J:'711196', K:'9ACCA9', L:'88888F',
-  M:'9FF999', N:'9DDBB9', O:'699996', P:'E99E88', Q:'6999B7', R:'E99EA9',
-  S:'78861E', T:'F22222', U:'999996', V:'999966', W:'999FF9', X:'996699',
-  Y:'996222', Z:'F1248F', '1':'262227', '2':'69148F', '3':'E1611E', ' ':'000000'
-};
+const FAR = 890, AHEAD = 22, CLOSE = 6, BACK = 3; // metres: how far off it is got ready. Bays: how far ahead the building can be seen, and what is in it, and how many are kept behind you
+const rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
+const ROWS = 8 / 3, SHEETS = 20; // one sheet of light to a row of panes, and how many rows of them
 
-export function plazaBay(from, index) {
-  const start = index * BAY, mid = start + 16, random = rng(1937 + index);
-  const shell = [], detail = [];
-  function put(g, color, solid = false) {
-    (solid ? shell : detail).push(paint(g, color));
+// Whatever has come off something and is on its way to somewhere else, or has got there. All of it is one mesh. Each piece keeps the corners it was built with
+const MANY = 46000, INDEX = 90000, ATTRS = [['position', 3], ['normal', 4], ['mall', 3], ['color', 4], ['info', 2], ['tex', 4]];
+class Wreck {
+  constructor(material) {
+    const g = this.g = new THREE.BufferGeometry(), make = { position: Float32Array, normal: Int8Array, mall: Float32Array, color: Uint8Array, info: Float32Array, tex: Float32Array };
+    for (const [n, k] of ATTRS) { const a = new THREE.BufferAttribute(new make[n](MANY * k), k, n === 'normal' || n === 'color'); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } g.setIndex(new THREE.BufferAttribute(new Uint32Array(INDEX), 1).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.visible = false; this.lots = []; this.v = this.i = 0; this.q = new THREE.Quaternion(); this.e = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
   }
-  function box(x,y,q,w,h,d,color,solid=false,tilt=0) {
-    const g = new T.BoxGeometry(w,h,d,1,1,Math.ceil(d/4));
-    if (tilt) g.rotateZ(tilt);
-    put(g.translate(x,y,-q),color,solid);
+  clear() { this.lots.length = 0; this.v = this.i = 0; this.g.index.array.fill(0); this.g.index.needsUpdate = true; this.g.setDrawRange(0, 0); this.mesh.visible = false; }
+  // room for that many more: round and round the same mesh, and the oldest lot of pieces goes to make way
+  room(v, i) {
+    if (this.v + v > MANY || this.i + i > INDEX) { this.v = this.i = 0; } const v0 = this.v, i0 = this.i, X = this.g.index;
+    this.lots = this.lots.filter(l => { if (l.v0 >= v0 + v || l.v1 <= v0) if (l.i0 >= i0 + i || l.i1 <= i0) return true; X.array.fill(0, l.i0, l.i1); X.addUpdateRange(l.i0, l.i1 - l.i0); X.needsUpdate = true; return false; });
+    this.v += v; this.i += i; return [v0, i0];
   }
-  function oval(x,y,q,w,h,d,color,solid=false) {
-    put(new T.SphereGeometry(1,12,7).scale(w,h,d).translate(x,y,-q),color,solid);
+  // from: the mesh it was part of. bits: which corners and triangles are each piece. kick: what to do to a piece, given where the middle of it is
+  take(from, bits, kick) {
+    let nv = 0, ni = 0; for (const [a, b, c, d] of bits) { nv += b - a; ni += d - c; } if (!nv || nv > MANY) return; const [v0, i0] = this.room(nv, ni), lot = { v0, v1: v0 + nv, i0, i1: i0 + ni, list: [] }, A = this.g.attributes, X = this.g.index, src = from.index; let v = v0, i = i0;
+    for (const [a, b, c, d] of bits) {
+      const n = b - a, P = from.attributes.position.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = a * 3; j < b * 3; j++) { const q = j % 3; if (P[j] < lo[q]) lo[q] = P[j]; if (P[j] > hi[q]) hi[q] = P[j]; }
+      const p = lo.map((l, q) => (l + hi[q]) / 2), half = lo.map((l, q) => Math.max(.012, (hi[q] - l) / 2)), at = new Float32Array(n * 3), turn = new Float32Array(n * 3), N = from.attributes.normal.array; for (let j = 0; j < n; j++) for (let q = 0; q < 3; q++) { at[j * 3 + q] = P[(a + j) * 3 + q] - p[q]; turn[j * 3 + q] = N[(a + j) * 4 + q]; }
+      for (const [name, k] of ATTRS) if (k) A[name].array.set(from.attributes[name].array.subarray(a * k, b * k), v * k); for (let j = c; j < d; j++) X.array[i++] = src.array[j] - a + v;
+      const o = { v, n, p, at, turn, half, thin: half.indexOf(Math.min(...half)), r: Math.hypot(...half), u: [0, 0, 0], w: [0, 0, 0], q: new THREE.Quaternion(), wait: 0, age: 0, rest: 0 }; kick(o); lot.list.push(o); v += n;
+    }
+    this.lots.push(lot); for (const [name, k] of ATTRS) { A[name].addUpdateRange(v0 * k, nv * k); A[name].needsUpdate = true; } X.addUpdateRange(i0, ni); X.needsUpdate = true; this.end = Math.max(...this.lots.map(l => l.i1)); this.g.setDrawRange(0, this.end); this.mesh.visible = true;
   }
-  function disc(x,y,q,r,h,color,solid=false) {
-    put(new T.CylinderGeometry(r,r,h,28).translate(x,y,-q),color,solid);
+  // under: the height of whatever is under a place, by the mesh's own numbers. walls: how far across it can go there
+  // you: where you are and which way you are going, for what is in front of you to get out of the way of
+  update(dt, under, walls, you) {
+    const P = this.g.attributes.position, N = this.g.attributes.normal, Q = this.q, e = this.e; dt = Math.min(dt, .05); let moved = false;
+    for (const l of this.lots) for (const o of l.list) {
+      if (you && o.age >= 0) { const { p, half } = o, x = p[0] - you.x, z = p[2] - you.z, near = Math.hypot(x, z), R = o.r + 1; if (near < R && Math.abs(p[1] - you.y - .8) < o.r + .8) { const m = rows(o.q), ex = k => Math.abs(m[k][0]) * half[0] + Math.abs(m[k][1]) * half[1] + Math.abs(m[k][2]) * half[2]; if (Math.abs(x) < ex(0) + .45 && Math.abs(z) < ex(2) + .6 && Math.abs(p[1] - you.y - .8) < ex(1) + .8) {
+        const on = x * you.ux + z * you.uz, across = x * -you.uz + z * you.ux, sg = Math.sign(across) || 1, v = you.v * rnd(.9, 1.25) + 1; if (on > -.3 && o.u[0] * you.ux + o.u[2] * you.uz < you.v * .9) { o.u[0] = you.ux * v - you.uz * sg * rnd(1, 4); o.u[2] = you.uz * v + you.ux * sg * rnd(1, 4); o.u[1] = Math.max(o.u[1], rnd(.5, 3) - .25 * v); for (let k = 0; k < 3; k++) o.w[k] += rnd(-4, 4); o.wait = o.rest = 0; } } } }
+      if (o.rest > .5) continue; if (o.wait > 0) { o.wait -= dt; continue; } o.age += dt; const { p, u, w, half } = o; u[1] -= 9.8 * dt; const air = Math.exp(-(.18 + .10 / (.1 + o.r)) * dt); u[0] *= air; u[2] *= air; if (u[1] < -3) u[1] *= Math.exp(-.06 / (.08 + half[o.thin] * 4) * dt); for (let k = 0; k < 3; k++) p[k] += u[k] * dt;
+      const spin = Math.hypot(...w); if (spin > .01) { Q.setFromAxisAngle(e.set(w[0] / spin, w[1] / spin, w[2] / spin), spin * dt); o.q.premultiply(Q).normalize(); }
+      const m = rows(o.q), deep = Math.abs(m[1][0]) * half[0] + Math.abs(m[1][1]) * half[1] + Math.abs(m[1][2]) * half[2], g = under(p[0], p[1], p[2]), low = g + deep * .96; walls(o);
+      if (p[1] < low) { p[1] = low; const hit = -u[1]; if (hit > 1.1) { u[1] = hit * (o.r > .5 ? .18 : .30); for (let k = 0; k < 3; k++) w[k] = w[k] * .55 + rnd(-1, 1) * Math.min(4, hit * .5); } else u[1] = 0; const f = Math.exp(-(o.r > .8 ? 2.4 : 3.2) * dt); u[0] *= f; u[2] *= f;
+        e.set(m[0][o.thin], m[1][o.thin], m[2][o.thin]); const way = Math.sign(e.y) || 1; e.multiplyScalar(way); if (half[o.thin] < .6 * o.r && hit < 2.5) { Q.setFromUnitVectors(e, FLOOR); ID.identity().slerp(Q, 1 - Math.exp(-7 * dt)); o.q.premultiply(ID).normalize(); } /* flat things come to lie flat */ const d = Math.exp(-5 * dt); for (let k = 0; k < 3; k++) w[k] *= d; o.rest = Math.hypot(u[0], u[2]) < .25 && hit < .6 && Math.hypot(...w) < .4 ? o.rest + dt : 0; if (o.age > 9) o.rest = 1; }
+      const { at, turn, v, n } = o, A = P.array, B = N.array, [a, b, c] = rows(o.q); for (let j = 0, k = 0; j < n; j++, k += 3) { const x = at[k], y = at[k + 1], z = at[k + 2], i = (v + j) * 3, h = (v + j) * 4, s = turn[k], t = turn[k + 1], r = turn[k + 2]; A[i] = p[0] + a[0] * x + a[1] * y + a[2] * z; A[i + 1] = p[1] + b[0] * x + b[1] * y + b[2] * z; A[i + 2] = p[2] + c[0] * x + c[1] * y + c[2] * z; B[h] = a[0] * s + a[1] * t + a[2] * r; B[h + 1] = b[0] * s + b[1] * t + b[2] * r; B[h + 2] = c[0] * s + c[1] * t + c[2] * r; }
+      P.addUpdateRange(v * 3, n * 3); N.addUpdateRange(v * 4, n * 4); moved = true;
+    }
+    if (moved) { join(P); join(N); P.needsUpdate = N.needsUpdate = true; }
   }
-  function rod(a,b,r,color) {
-    const v = new T.Vector3(b[0]-a[0],b[1]-a[1],a[2]-b[2]);
-    const g = new T.CylinderGeometry(r,r,v.length(),6);
-    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
-    put(g.translate((a[0]+b[0])/2,(a[1]+b[1])/2,-(a[2]+b[2])/2),color);
-  }
-  function ring(x,y,q,r,thick,color) {
-    put(new T.TorusGeometry(r,thick,6,40).rotateX(Math.PI/2).translate(x,y,-q),color);
-  }
-  // Channel lettering. Dead tubes leave their dark metal housings in place.
-  function sign(text,x,y,q,size,light,dead=[]) {
-    box(x,y,q,text.length*5*size+.8,7.8*size,.38,ink);
-    for (let i=0;i<text.length;i++) {
-      const bits = letters[text[i]];
-      for (let j=0;j<6;j++) for (let k=0;k<4;k++) {
-        if (!(parseInt(bits[j],16) & (8>>k))) continue;
-        const l=k;
-        while (k<3 && (parseInt(bits[j],16) & (4>>k))) k++;
-        box(x+(5*i+(l+k)/2+2-text.length*2.5)*size,y+(2.5-j)*size,q-.25,
-          (k-l+.97)*size,size*.95,.19,dead.includes(i)?steel:light);
-      }
-    }
-  }
-  function butterfly(x,y,q,s) {
-    for (const a of [-1,1]) for (const top of [-1,1]) {
-      const w = top>0?1:.72;
-      const wing = new T.SphereGeometry(1,12,6).scale(.7*s*w,1.36*s*w,.2*s)
-        .rotateZ(-a*top*.8).translate(x+a*s*w,y+top*.78*s*w,-q);
-      put(wing,top>0?rose:grape);
-      oval(x+a*s*w,y+top*.78*s*w,q-.18*s,.35*s,.35*s,.075*s,top>0?pink:peach);
-    }
-    oval(x,y,q,.18*s,s,.26*s,silver);
-    for (const a of [-1,1]) rod([x,y+.7*s,q],[x+a*.5*s,y+1.4*s,q],.045*s,silver);
-  }
-  function palm(x,q,h) {
-    disc(x,1,q,2.05,2,pool,true);
-    disc(x,2,q,2.18,.25,tile);
-    oval(x,2.15,q,2,.5,2,frost);
-    const a = x + .9;
-    rod([x,2,q],[a,h,q],.26,[.26,.15,.1]);
-    for(let j=0;j<10;j++) {
-      const u=j*2.4, dx=Math.sin(u), dz=Math.cos(u), v=j%3;
-      for(let k=0;k<3;k++) {
-        const b=k*1.25, e=b+1.25;
-        const leaf = d => [a+dx*d,h+d*(1.1-.16*v)-d*d*.31,q+dz*d];
-        rod(leaf(b),leaf(e),k===1?.32:.18,v?green:[.42,.31,.12]);
-      }
-    }
-  }
-  function shop(a,q,i) {
-    const trim = [pool,rose,grape,steel][(i+index+(a>0?1:0))%4];
-    box(a*25,3,q,6,10,15.96,ink,true);
-    box(a*21.9,6,q,.55,1.85,15.9,trim);
-    box(a*21,5.1,q,2.5,.3,15.95,bone);
-    box(a*20,4.86,q,.16,.14,12,random()<.35?tube:steel);
-    box(a*21.3,2.6,q-7.6,1.5,8,1,tile,true);
-    const stuck = random()<.32;
-    box(a*21.92,2.4,q,.24,5,14,glass);
-    for(let j=0;j<12;j++) {
-      if (stuck && j<5) continue;
-      box(a*21.6,.22+j*.4,q,.34,.37,14.35,j%4?steel:[.23,.28,.31]);
-    }
-    if(stuck) {
-      rod([a*21.3,.6,q-6],[a*21.3,2.2,q+6],.13,bone);
-      box(a*21.3,2.25,q,.18,.2,14,ink);
-    }
-    // Missing fascia panels, empty poster cases and the tracks of sliding doors.
-    for(let j=0;j<7;j++) if(random()>.25) box(a*21.56,6,q-6+2*j,.2,.82,1.45,random()<.14?peach:bone);
-    box(a*20.3,2.8,q-7.6,.45,3,2.2,steel);
-    box(a*20.03,2.8,q-7.6,.12,2.7,1.9,random()<.4?rose:ink);
-    for (const d of [-1,1]) box(a*(19+d*.23),1.25,q,.09,.09,15.9,silver);
-    oval(a*20,1.1,q+4,3,1.1+random(),5,frost);
-  }
-
-  const atrium = index>=7 && index<14, garage=index>=14 && index<18;
-  const aquarium=index>=18 && index<21, courtyard=index>=21;
-  // The terrace is open to the sky. The old header was low enough to
-  // intercept a jump even after riding cleanly off the end of the deck.
-  for(const a of [-1,1]) {
-    if (!garage && !aquarium) for(let i=0;i<2;i++) shop(a,start+8+i*16,i);
-    else box(a*24,4,mid,4,12,BAY,garage?steel:glass,true);
-    const levels=atrium?5:garage?1:courtyard?0:2;
-    for(let j=1;j<=levels;j++) {
-      const h=j*7, width=atrium?7+j*.82:6;
-      box(a*24,h+3.5,mid,4,7,BAY, j%2?grape:pool,true);
-      box(a*(22-width/2),h-.42,mid,width,.84,BAY,bone,true);
-      box(a*(22-width),h-.38,mid,.22,.58,BAY,j%2?rose:pool);
-      box(a*(22-width),h+1.1,mid,.12,.12,BAY,steel);
-      for(let k=0;k<8;k++) {
-        const z=start+2+4*k;
-        box(a*21.8,h+3,z,.6,5.5,3.6,glass);
-        box(a*(22-width),h+.55,z,.1,1.1,.1,silver);
-        if(random()<.43) box(a*21.4,h+5.3,z,.19,.12,3,k%2?pink:aqua);
-      }
-    }
-    for (const x of [17,20]) box(a*x,1.13,mid,1.9,.12,32,tile);
-    if(!garage && !aquarium && index%3===0) palm(a*18,start+10,7);
-    // Water-damaged expansion joints and snow piled against the outer wall.
-    box(a*27,-5,mid,1.5,24,BAY,bone,true);
-    for(let i=0;i<4;i++) box(a*27.9,2,start+i*8,.65,18,.6,steel);
-  }
-
-  if(!garage && !aquarium && !courtyard) {
-    const h=atrium?41:20;
-    for(const a of [-1,1]) {
-      box(a*20,h,mid,16,.68,32,bone,true);
-      for(let j=0;j<4;j++) {
-        const q=start+4+j*8;
-        rod([a*12,h,q-4],[0,h+5,q-4],.27,steel);
-        if(random()>.36) box(a*6,h+2.5,q,12.8,.21,7.7,[.34,.56,.63,.16],false,-a*.395);
-        else if(random()<.6) rod([a*11,h,q],[a*9,h-3,q+2],.09,steel);
-      }
-    }
-    box(0,h+5,mid,.45,.5,32,silver);
-    if(index%2===1 && !atrium) {
-      const y=index===5?14:11;
-      rod([0,h+5,mid],[0,y,mid],.04,steel);
-      butterfly(0,y,mid,1.6);
-    }
-  }
-
-  if(index===0) {
-    // The pylon sits just beyond the outside edge of the turn. Its base
-    // follows the approach snow, which still has the mountain's original grade.
-    const z=-115, x=plazaLine(z)-MALL_X+12, t=from+z;
-    const y=height(centre(t)+MALL_X+x,t)-plazaFloor(t);
-    for(const a of [-1,1]) box(x+a*3,y+4,z,.61,10,.74,steel,true);
-    sign('PARADISE PLAZA',x,y+9,z,.205,pink,[3,11]);
-    butterfly(x,y+12,z,1.18);
-    box(x,y+6.36,z,8,2.07,.34,pool);
-    box(x,y+6.36,z-.21,4,.22,.16,tube);
-    for(const a of [-1,1]) rod([x+2,y+6.36,z-.26],[x+1,y+6.36+a*.68,z-.26],.16,tube);
-  }
-
-  if(index===23) {
-    // One surviving pier, with the exit letters still bolted to its side.
-    box(-21,9,PLAZA,6,22,4,tile,true);
-    sign('EXIT',-17,12,PLAZA-2.5,.56,peach,[1]);
-    for(let j=0;j<4;j++) rod([-21+j,18,PLAZA],[-22+j,21+j,PLAZA+1],.14,steel);
-  }
-  if(index===0) {
-    const q=0;
-    for(const a of [-1,1]) {
-      box(a*25,10,q,13,25,4,tile,true);
-      for(let j=0;j<5;j++) box(a*(20+2.4*j),11,q-2.15,.42,22,.41,steel);
-      box(a*23,2,q-3,6,8,1.1,glass,true);
-      oval(a*24,.1,q-5,5,2.6,5,frost);
-    }
-    box(0,16,q,40,11,3,grape,true);
-    box(0,10,q-2,48,1,7,rose,true);
-    box(0,10.6,q-2,48,.3,7,frost);
-    for(let i=-7;i<=7;i++) box(i*3,9.4,q-5,.18,.18,.22,i===3||i===-6?ink:peach);
-    sign('PARADISE PLAZA',0,14.5,q-1.7,.49,pink,[3,11]);
-    butterfly(0,23,q-2,3.4);
-    for(const a of [-1,1]) {
-      box(a*16,4,q,2.1,9,1.4,silver,true);
-      for(let j=0;j<3;j++) box(a*(16.4+j*.62),4,q-2,.22,8,.41,aqua);
-    }
-  }
-
-  // The last shop to close left its window displays behind.
-  if(index===1 || index===8 || index===12 || index===22) {
-    const a=index%2?1:-1, x=a*16, z=mid-4;
-    box(x,1,z,5,1,9,grape,true);
-    box(x,1.55,z,5.1,.12,9.1,tile);
-    for(let j=-1;j<=1;j++) {
-      const q=z+2.65*j, h=3.05;
-      oval(x,h,q,.51,.82,.4,bone);
-      if(j!==1) oval(x,h+1.12,q,.32,.44,.34,bone);
-      for(const b of [-1,1]) {
-        rod([x,h-.4,q+b*.16],[x+b*.22,1.6,q+b*.26],.17,bone);
-        if(j===0 || b===a) rod([x,h+.48,q+b*.35],[x-.46*a,h-.32,q+b*.7],.13,bone);
-      }
-    }
-    sign(index===1?'SALE':'CLOSED',x,5.65,z-4.6,.2,index===1?peach:tile,[2]);
-    for(const b of [-1,1]) rod([x+1.65*b,6,z-4.6],[x+1.65*b,7,z-4.6],.045,steel);
-  }
-  if(index%3===1 && !garage && !aquarium && !courtyard) {
-    // A broken light box hangs by one end. Cable loops drape down
-    // from exposed ceiling channels, above the snow line.
-    const a=index%2?1:-1;
-    box(12*a,5.8,mid,4.8,.45,1.2,steel,false,a*.39);
-    box(12*a,5.58,mid,4.5,.15,1,tube,false,a*.39);
-    for(let i=0;i<9;i++) {
-      const wire=k=>[a*(10+k*.5),6.7-3*Math.sin(Math.PI*k/9),mid-1];
-      rod(wire(i),wire(i+1),.047,ink);
-    }
-  }
-  if(index<14 && index>0) {
-    for(const a of [-1,1]) {
-      const x=a*(atrium?14:16);
-      // Drifts spilled through holes in the gallery roof, over the parapet.
-      const z=mid+random()*16-8;
-      oval(x,7.12,z,1.3,.48,3.8,frost);
-      for(let j=-3;j<=3;j++) {
-        const h=.42+random()*2;
-        put(new T.ConeGeometry(.115,h,5).rotateX(Math.PI).translate(x-a,7-h*.5,-z-j*.45),tile);
-      }
-      for(let j=0;j<12;j++) {
-        const d=mid+random()*29-14.5;
-        box(a*(9+random()*7),.07,d,.3+random()*.44,.045,.42,random()<.5?bone:grape,false,random()*.19);
-      }
-    }
-  }
-
-  // The former food court. Half the chairs have been stacked for a closing
-  // shift that never ended. The little islands leave a clear centre aisle.
-  if(index>=2 && index<=5) {
-    for(const a of [-1,1]) for(const z of [start+6,start+21]) {
-      if(a<0 && index>=4) continue;
-      const x=a*(index===3?10:13+random()*2);
-      disc(x,1,z,1.45,.26,bone,true);
-      disc(x,.55,z,.22,1.1,steel);
-      for(let j=0;j<3;j++) {
-        const dx=x+Math.cos(j*2.1)*2,dz=z+Math.sin(j*2.1)*2;
-        for(let k=0;k<(j===1?4:1);k++) {
-          box(dx,.6+k*.21,dz,1,.22,1,rose);
-          box(dx,.98+k*.21,dz+.45,1,.85,.17,rose);
-        }
-        for(const l of [-1,1]) box(dx+.4*l,.29,dz,.09,.6,.8,steel);
-      }
-      oval(x,.04,z+1,2.7,.64,2.6,frost);
-    }
-    if(index===2) for(const a of [-1,1]) rod([a*7,10,mid],[a*7,22,mid],.065,steel);
-    if(index===2) sign('FOOD COURT',0,9,mid,.34,tube,[1,6,7]);
-  }
-
-  // Closed escalators with two continuous riding surfaces. Their combined
-  // grade stays downhill, including the climb to the first mezzanine.
-  const ramp = (side,q,h0,h1) => {
-    const x=side*9.25, width=10.5, light=side<0?pink:aqua;
-    const slope=(h1-h0)/32;
-    const g=new T.BoxGeometry(width,.68,32,1,1,12), pos=g.attributes.position;
-    for(let i=0;i<pos.count;i++) pos.setY(i,pos.getY(i)+h0-.34+slope*(16-pos.getZ(i)));
-    put(g.translate(x,0,-q-16),tile,true);
-    for(let j=0;j<32;j++) box(x,h0+slope*(j+.5)+.025,q+j+.5,width,.05,.16,steel);
-    for(const a of [-1,1]) {
-      const u=x+(width/2-.15)*a;
-      if(h1>h0) {
-        // Readable from the snow and from above during a jump.
-        for(let j=0;j<4;j++) {
-          const z=q+j*8, y=h0+j*8*slope+.09;
-          rod([x+a*3,y,z],[x,y+2*slope,z+2],.18,light);
-        }
-        if(h0<0) for(let j=1;j<=3;j++) {
-          const z=q-j*7;
-          rod([x+a*3,.13,z],[x,.13,z+2],.17,light);
-        }
-      }
-      for(let i=0;i<8;i++) {
-        const y=h0+i*4*slope,z=q+i*4;
-        rod([u,y+.9,z],[u,y+.9+4*slope,z+4],.15,i%4===3?ink:light);
-        box(u,y+.4,z,.09,.85,.11,silver);
-      }
-    }
-  };
-  if(index===5 || index===6) ramp(-1,start,index===5?-.2:3.4,index===5?3.4:7);
-  if(atrium) {
-    box(-9.25,6.58,mid,10.5,.84,32,tile,true);
-    box(-4,6.7,mid,.2,.24,32,pink);
-    // Inlaid terrazzo diamonds above, dead fluorescent strips below.
-    for(const x of [-13.8,-4.7]) {
-      box(x,7.02,mid,.28,.04,32,grape);
-      for(let j=0;j<4;j++) {
-        const z=start+4+8*j;
-        box(x,6.06,z,.6,.22,6,ink);
-        box(x,5.93,z,.32,.09,5.6,(j+index)%3?steel:tube);
-        box(x,7.05,z,.16,.04,4,(j+index)%4?pink:steel);
-      }
-    }
-    for(const a of [-1,1]) for(const b of [-1,1]) {
-      rod([-9.25,7.02,mid+6*b],[-9.25+a*3.6,7.02,mid],.14,rose);
-      rod([-9.25,7.02,mid+4*b],[-9.25+a*2.4,7.02,mid],.12,pool);
-    }
-    for(let j=0;j<3;j++) oval(-14,7,start+4+9*j,1.4,.32,3.6,frost);
-    for(const a of [-1,1]) {
-      box(a*19,20,start,1.6,42,1.65,tile,true);
-      for(let j=1;j<=5;j++) box(a*19,j*7-1,start,2,.4,2,rose);
-    }
-    if(index===7) for(const a of [-1,1]) rod([a*7,19,mid],[a*7,43,mid],.08,steel);
-    if(index===7) sign('PARADISE',0,18,mid,.42,peach,[2,4,6]);
-    if(index===10) {
-      // Frozen splash pool, concentric balconies and a dead kinetic mobile.
-      const x=8;
-      disc(x,.65,mid,5.5,1.4,pool,true);
-      disc(x,1.38,mid,5.3,.14,[.36,.69,.78,.12]);
-      ring(x,1.44,mid,5.35,.18,silver);
-      for(let i=0;i<3;i++) {
-        disc(x,2+i*2,mid,.77,2.3,steel,true);
-        disc(x,3+i*2,mid,3.4-i,.48,tile,true);
-        ring(x,3.2+i*2,mid,3.3-i,.14,i===1?ink:aqua);
-        for(let j=0;j<12;j++) {
-          const u=tau*j/12, px=x+(3.2-i)*Math.sin(u),z=mid+(3.2-i)*Math.cos(u);
-          rod([px,3.1+i*2,z],[px,2+i*2-random(),z],.08,frost);
-        }
-      }
-      for(let j=0;j<6;j++) {
-        const r=16*Math.pow(.77,j), y=19+4*j;
-        ring(0,y,mid,r,.64,bone);
-        ring(0,y-.56,mid,r,.14,j===2?ink:pink);
-        for(const a of [-1,1]) rod([a*r,y,mid],[a*r,41,mid],.06,steel);
-      }
-      butterfly(0,14,mid,3.25);
-      rod([0,16,mid],[0,43,mid],.08,silver);
-    }
-  }
-  if(index===14 || index===15) ramp(-1,start,index===14?7:3.4,index===14?3.4:-.2);
-
-  // A grindable chrome divider past the fountain.
-  for(let q=Math.max(336,start);q<Math.min(432,start+32);q+=4) {
-    rod([-3,.91,q],[-3,.91,q+4],.09,silver);
-    box(-3,.46,q,.1,.92,.1,steel);
-  }
-
-  if(garage) {
-    box(0,index===14?16:12,mid,48,1,32,steel,true);
-    for(const a of [-1,1]) {
-      box(a*16,5,mid,2.2,13,2.2,bone,true);
-      box(a*16,3,mid,2.3,1.6,2.3,peach);
-      for(let k=0;k<4;k++) {
-        if(index===14 && a<0) continue;
-        const z=start+4+k*8;
-        box(a*5,10.8,z,7,.28,.55,ink);
-        if(random()>.48) box(a*5,10.58,z,6.8,.15,.2,tube);
-        rod([a*9,11,z-4],[a*9,11,z+4],.26,rose);
-      }
-      sign('P2',a*15,5,mid-1.3,.27,tube);
-    }
-    // Salt-stained cars in the last row. The central aisle remains open.
-    for (const a of [-1,1]) {
-      const x=18*a,z=mid-8;
-      box(x,1.8,z,4.5,1.5,7.6,index%2?grape:pool,true);
-      box(x,2.95,z,4,1.05,4.3,glass);
-      box(x,3.5,z,4.1,.2,4.5,steel);
-      oval(x,3.56,z,2.2,.58,2.9,frost);
-      for(const b of [-1,1]) {
-        box(x+1.55*b,1.85,z-3.86,.86,.41,.21,steel);
-        for(const c of [-1,1]) oval(x+2*b,1.35,z+2.4*c,.45,.84,.84,ink);
-      }
-      oval(x,1.22,z-3,3.7,1.05,2.7,frost);
-      for (let j=0;j<4;j++) box(10*a,.045,start+j*8,6,.07,.25,bone);
-    }
-    if(index===14) for(const a of [-1,1]) rod([5+a*5,9,start+5],[5+a*5,12,start+5],.08,steel);
-    if(index===14) sign('PARKING',5,8,start+5,.35,peach,[2]);
-  }
-
-  if(aquarium) {
-    for(const a of [-1,1]) {
-      box(a*19.8,6,mid,2,14,32,pool,true);
-      for(let j=0;j<8;j++) {
-        const z=start+2+j*4;
-        box(a*18.7,5,z,.32,9,3.9,[.025,.19,.26,.06]);
-        box(a*18.4,8,z,.1,1+random()*2,3.6,[.11,.65,.69,1.12]);
-      }
-    }
-    // An empty ocean tunnel with the carcass of a suspended display whale.
-    for(let k=0;k<4;k++) for(let j=0;j<16;j++) {
-      const point = i => [18*Math.cos(i*Math.PI/16),5+14*Math.sin(i*Math.PI/16),start+8*k];
-      const p=point(j);
-      rod(p,point(j+1),.24,steel);
-      if(j%2===0) rod(p,[p[0],p[1],p[2]+8],.11,j===8?aqua:pool);
-    }
-    if(index===18) {
-      rod([-11,16,mid],[11,16,mid],.26,bone);
-      for(let j=-7;j<=7;j++) {
-        const x=j*1.26, r=2.8*Math.sqrt(1-j*j/60);
-        for(const a of [-1,1]) rod([x,16,mid],[x,14.5,mid+a*r],.15,tile);
-        if(j%3===0) rod([x,16,mid],[x,20,mid],.05,silver);
-      }
-      oval(-10,16,mid,3,1.8,2.25,bone);
-    }
-    box(0,20,mid,46,.8,32,glass,true);
-    // Stair out to the snow-covered terrace on the right.
-    ramp(1,start,(index-18)*3-.2,(index-17)*3-.2);
-  }
-  if(index===21 || index===22) {
-    box(9.25,8.4,mid,10.5,.8,32,frost,true);
-    for(const x of [4.3,13.9]) box(x,8.82,mid,.25,.07,32,pool);
-    if(index===22) {
-      for(let j=0;j<3;j++) for(const a of [-1,1])
-        rod([9.25+3*a,8.87,mid+j*5],[9.25,8.87,mid+j*5+2],.17,pool);
-      for(const x of [-20,-10]) box(x,11,mid,.32,9,.45,steel);
-      sign('THANK YOU',-15,15,mid,.37,pink,[1,6]);
-      butterfly(-15,19,mid,1.7);
-    }
-    box(14.4,9.2,mid,.2,.9,32,pool);
-    for(let j=0;j<4;j++) {
-      box(14.5,9.7,start+8*j,.6,1,.6,steel);
-      oval(14.5,10.3,start+8*j,.52,.52,.52,j===2?ink:peach);
-    }
-  }
-
-  // Shuttered concessions jut out into the concourse. These alternate
-  // sides, keeping the sightline to the next escalator open.
-  const kiosk = {1:[-9,'PHOTO'],4:[10,'SODA'],9:[11,'PEARL'],13:[10,'VIDEO'],21:[-10,'TAXI']}[index];
-  if(kiosk) {
-    const [x,name]=kiosk, trim=index%2?rose:pool;
-    box(x,1.2,mid,6,2.4,8,trim,true);
-    box(x,2.4,mid,6.5,.3,8.4,bone);
-    box(x,3.65,mid,5.5,2.4,7.4,ink,true);
-    for(let i=0;i<8;i++) box(x,4.8-i*.26,mid-3.75,5.44,.23,.16,steel);
-    for(let i=-4;i<=4;i++) {
-      if(i===2) continue;
-      box(x+i*.8,5,mid,.79,.36,9,i%2?trim:tile,false,i===3?.3:0);
-    }
-    sign(name,x,5.9,mid-4.6,.25,index%2?pink:aqua,[2]);
-    oval(x-1,0,mid-4,3.4,1.15,2.2,frost);
-    // A drift of printouts from the last shift.
-    for(let i=0;i<15;i++) {
-      const sheet=new T.BoxGeometry(.42,.035,.6).rotateY(i*2.4);
-      put(sheet.translate(x*.6+Math.sin(i)*2,.11,-mid+5+i*.6),i%4?bone:rose);
-    }
-  }
-  // A dead carousel below the balcony. Some poles have lost their mounts.
-  if(index===8) {
-    const x=10, z=mid;
-    disc(x,.46,z,6.2,.98,grape,true);
-    ring(x,.98,z,6,.18,peach);
-    disc(x,4,z,.8,7,rose,true);
-    for(let j=0;j<12;j++) {
-      const a=tau*j/12, dx=Math.cos(a), dz=Math.sin(a);
-      const u=x+4.5*dx, v=z+4.5*dz, y=2.7+.53*Math.sin(a*3);
-      rod([u,1,v],[u,6,v],.09,silver);
-      if(j%3) {
-        oval(u,y,v,1.16,.53,.45,tile);
-        oval(u,y+.46,v,.52,.29,.52,rose);
-        rod([u+.68,y,v],[u+1.03,y+.99,v],.32,bone);
-        oval(u+1.28,y+.99,v,.57,.31,.32,bone);
-        for(const d of [-1,1]) rod([u+.65*d,y,v],[u+1.15*d,y-.89,v],.12,bone);
-      }
-      const roof = new T.CylinderGeometry(.15,6.3,3,3,1,false,a,tau/12);
-      put(roof.translate(x,7.5,-z),j%2?rose:bone);
-      oval(x+5.92*dx,5.93,z+5.92*dz,.48,.74,.48,j%4?grape:pink);
-    }
-    oval(x-2,.94,z-4,3,1,2,frost);
-  }
-  // Sun-bleached sale pennants and a clock stopped just before closing.
-  if(atrium && index%2) {
-    for(const a of [-1,1]) {
-      const x=9*a;
-      rod([x,41,mid],[x,23,mid],.08,steel);
-      box(x,19,mid,5,9,.16,a>0?rose:pool);
-      for(let j=0;j<6;j++) box(x-2+j*.8,14,mid,.76,1+random()*4,.15,a>0?rose:pool);
-      butterfly(x,19,mid-.4,1.06);
-    }
-  }
-  if(index===13) {
-    const z=mid-10;
-    for(const a of [-1,1]) rod([3*a,17,z],[3*a,40,z],.11,silver);
-    put(new T.CylinderGeometry(5,5,.75,36).rotateX(Math.PI/2).translate(0,16,-z),ink);
-    for(let i=0;i<12;i++) {
-      const a=tau*i/12;
-      box(4.3*Math.sin(a),16+4.3*Math.cos(a),z-.46,.24,.8,.14,i===4?steel:peach,false,-a);
-    }
-    rod([0,16,z-.66],[-3,16.3,z-.66],.21,tile);
-    rod([0,16,z-.66],[-2,19.46,z-.66],.13,pink);
-  }
-  if(index===16) {
-    const x=9;
-    box(x,2.4,mid,5,5,6,rose,true);
-    box(x,3.5,mid,5.2,2.3,6.2,glass);
-    box(x,5,mid,6,.35,7,bone);
-    sign('PAY',x,5.9,mid-3,.29,peach,[1]);
-    box(6,1,mid-4,1,2,1,steel,true);
-    for(let j=0;j<8;j++) box(6-.27*j,2+.82*j,mid-4,.34,.91,.3,j%2?rose:bone,false,.32);
-    oval(x,.2,mid-2,4,1.55,4,frost);
-  }
-  // Faded aquarium mobiles trail loose streamers above the left aisle.
-  if(aquarium) for(let j=0;j<3;j++) {
-    const x=-6-3*j,z=start+6+j*9,y=9+2*Math.cos(j+index);
-    rod([x,y,z],[x,20,z],.05,steel);
-    put(new T.SphereGeometry(2.35,12,5,0,tau,0,tau/4).translate(x,y,-z),j===1?rose:pool);
-    ring(x,y,z,2.34,.12,j===1?pink:aqua);
-    for(let k=-2;k<=2;k++) {
-      const u=x+k*.7;
-      rod([u,y,z],[u+.65,y-2,z+1],.07,tile);
-      rod([u+.65,y-2,z+1],[u,y-4+random(),z+2],.06,j===1?rose:pool);
-    }
-  }
-  // Mesh positions are relative to the beginning of the mall. Section
-  // boundaries use identical samples, independent of the streaming order.
-  const bend = parts => {
-    const g=merge(parts), p=g.attributes.position, wear=new Float32Array(p.count);
-    for(let i=0;i<p.count;i++) {
-      const q=-p.getZ(i), y=p.getY(i), x=p.getX(i);
-      p.setXYZ(i,x+centre(from+q)-centre(from),y-SLOPE*q,-q);
-      wear[i]=Math.abs(x)>18?.78:y>5?.52:.26;
-    }
-    g.setAttribute('wear',new T.BufferAttribute(wear,1));
-    g.computeVertexNormals();
-    return g;
-  };
-  return [bend(shell),bend(detail)];
 }
+const FLOOR = new THREE.Vector3(0, 1, .25).normalize(), ID = new THREE.Quaternion(), M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+const rows = ({ x, y, z, w }) => { const a = M[0], b = M[1], c = M[2]; a[0] = 1 - 2 * (y * y + z * z); a[1] = 2 * (x * y - z * w); a[2] = 2 * (x * z + y * w); b[0] = 2 * (x * y + z * w); b[1] = 1 - 2 * (x * x + z * z); b[2] = 2 * (y * z - x * w); c[0] = 2 * (x * z - y * w); c[1] = 2 * (y * z + x * w); c[2] = 1 - 2 * (x * x + y * y); return M; };
+const join = a => { const l = a.updateRanges.sort((p, q) => p.start - q.start), o = []; for (const r of l) { const e = o[o.length - 1]; if (e && r.start <= e.start + e.count + 900) e.count = Math.max(e.count, r.start + r.count - e.start); else o.push({ start: r.start, count: r.count }); } a.clearUpdateRanges(); for (const r of o) a.addUpdateRange(r.start, r.count); }; // a few long stretches go over quicker than hundreds of short ones
 
 export class Plaza {
-  constructor(scene,solid) {
-    this.group=new T.Group();
-    scene.add(this.group);
-    this.solid=solid;
-    this.material=solidMaterial({rust:true});
-    this.bays=new Map();
+  constructor(scene, solid) {
+    this.group = new THREE.Group(); scene.add(this.group); this.solid = solid; this.bays = new Map(); this.hits = []; this.inside = 0; this.gone = new Set(); this.making = null; this.from = null;
+    this.material = mallMaterial(); this.wreck = new Wreck(this.material);
+    const sheet = new THREE.PlaneGeometry(2, 1, 8, 6).translate(0, .5, 0); this.rays = new THREE.InstancedMesh(sheet, shaftMaterial(), SHEETS); this.rays.frustumCulled = false; this.rays.count = 0; this.rays.visible = false; this.rays.renderOrder = 2.5;
+    this.glow = new Glow(this.group, 40); this.group.add(this.wreck.mesh, this.rays); this.group.visible = false; this.m = new THREE.Matrix4();
   }
-  clear() {
-    for(const pair of this.bays.values()) for(const m of pair) {
-      this.solid.shapes.delete(m.geometry);
-      m.geometry.dispose();
-    }
-    this.solid.all=this.solid.all.filter(o=>o.mesh.parent!==this.group);
-    this.group.clear();
-    this.bays.clear();
-    this.from=null;
+  // what has to be known to the graphics card before you get here
+  get shaders() { return [this.material, this.rays.material]; }
+  drop(i, all) { const b = this.bays.get(i); if (!b) return; for (const k of all ? ['shell', 'detail', 'roof'] : ['detail']) { const m = b[k]; if (!m) continue; this.group.remove(m); m.geometry.dispose(); b[k] = null; } if (all) { this.solid.shapes.delete(b.hull); b.hull.dispose(); this.bays.delete(i); } b.things = []; }
+  clear() { const own = new Set([...this.bays.values()].map(b => b.shell)); this.solid.all = this.solid.all.filter(o => !own.has(o.mesh)); for (const i of [...this.bays.keys()]) this.drop(i, true); this.wreck.clear(); this.gone.clear(); this.hits = []; this.making = null; this.from = null; }
+  add(i, parts, shape) {
+    const mesh = g => { const m = new THREE.Mesh(g, this.material); g.computeBoundingSphere(); this.group.add(m); return m; }, b = { ...parts, hull: shape, shell: mesh(parts.shell), detail: mesh(parts.detail), roof: parts.roof && mesh(parts.roof) }; b.shell.userData.plaza = true; if (b.roof) b.roof.renderOrder = 1; this.solid.add(b.shell, { as: shape }); this.bays.set(i, b);
+    b.things = parts.things.map((o, k) => this.place(o, `${i} ${k}`, b)).filter(Boolean); return b;
   }
-  update(S,off) {
-    const p=plazaAt(S.t,890);
-    if(this.bays.size && this.from!==p?.from) this.clear();
-    this.group.visible=!!p;
-    this.inside=p ? smooth(0,22,Math.min(p.q,PLAZA-p.q)) *
-      (1-smooth(16,24,S.y-plazaFloor(S.t))) *
-      (1-smooth(18,25,Math.abs(S.x-centre(S.t)-MALL_X))) : 0;
-    if(!p) return;
-    this.from=p.from;
-    this.group.position.set(centre(p.from)+MALL_X-off.x,plazaFloor(p.from)-off.y,-p.from-off.z);
-    // Prepare one bay per frame until caught up. A direct start inside
-    // the building must have collision geometry before the next step.
-    const here=Math.floor(p.q/BAY);
-    for(let i=Math.max(0,here-2);i<Math.min(PLAZA/BAY,Math.max(1,here+22));i++) {
-      if(this.bays.has(i)) continue;
-      const pair=plazaBay(p.from,i).map(g=>new T.Mesh(g,this.material));
-      this.bays.set(i,pair);
-      this.group.add(...pair);
-      pair[0].userData.plaza=true;
-      this.solid.add(pair[0]);
-      if(i>here+1) break;
-    }
-    for(const [i,[structure,detail]] of this.bays) {
-      structure.visible=i>=here-4 && (i===0 || i<=here+22);
-      detail.visible=structure.visible && (i===0 || i<=here+8);
-    }
+  // one of the things in there, as the board will meet it (ride.js)
+  place(o, key, b) {
+    const t = this.from + o.q, d = (centre(t + 1) - centre(t - 1)) / 2, c = Math.cos(o.ry), n = Math.sin(o.ry), [hx, hz, r, h] = o.shape, long = hx >= hz ? [c, n] : [-n, c], X = long[0] + d * long[1], T = long[1]; // the bend of the run leans long things over with it
+    const ry = hx >= hz ? Math.atan2(T, X) : Math.atan2(-X, T), wall = Math.abs(o.x) > 19.7 && o.y < 1 && /window|shutter|boards|doors/.test(o.type) ? .55 : 0; /* the shop fronts give when you lean on them */
+    const it = { kind: 'mall', type: o.type, x: centre(t) + MALL_X + o.x, t, y: plazaFloor(t) + o.y, ry, s: 1, shape: [hx * o.s + (hx < hz ? wall : 0), hz * o.s + (hx >= hz ? wall : 0), r * o.s, h * o.s], gives: o.gives, light: !o.heavy, sound: o.sound, water: o.water, key, bay: b, bits: o.bits, mx: o.x, my: o.y, mq: o.q, gone: false }; if (this.gone.has(key)) { it.gone = true; this.take(it); } return it;
   }
+  take(o) { const X = o.bay.detail?.geometry.index; if (!X || !o.bits.length) return; const a = o.bits[0][2], b = o.bits[o.bits.length - 1][3]; X.array.fill(0, a, b); X.addUpdateRange(a, b - a); X.needsUpdate = true; } // out of the mesh it was in
+  // Ridden into. The nearer a piece is to where you hit it, the harder it goes, and away from you; the rest of it comes down after
+  smash(o, S, v, { near = true } = {}) {
+    if (!o.bay.detail || !o.bits.length) return; const P = new THREE.Vector3(S.x - centre(this.from) - MALL_X, S.y + .8 - plazaFloor(this.from), -(S.t - this.from)), ux = Math.sin(S.dir), uz = -Math.cos(S.dir), big = o.light ? 1 : .7, side = Math.sign((o.mx - (S.x - centre(S.t) - MALL_X)) || 1);
+    const src = o.bay.detail.geometry; this.wreck.take(src, o.bits, p => {
+      const dx = p.p[0] - P.x, dy = p.p[1] - P.y, dz = p.p[2] - P.z, d = Math.hypot(dx, dy * .7, dz), k = Math.exp(-d / (1.6 + v * .05)), heavy = 1 / (1 + p.r * .8), go = (.25 + .85 * Math.random()) * v * k * heavy * big, out = (1.2 + .10 * v) * k, across = dx * -uz + dz * ux, a = (Math.abs(across) < .25 ? side * rnd(.2, 1) : Math.sign(across)) * out * rnd(.3, 1.4);
+      p.u[0] = ux * go - uz * a + rnd(-1, 1) * k; p.u[1] = (1 + .16 * v) * k * heavy * rnd(.2, 1.25) + (-SLOPE * go); p.u[2] = uz * go + ux * a + rnd(-1, 1) * k; const s = (2 + 9 * k) * heavy; p.w[0] = rnd(-s, s); p.w[1] = rnd(-s, s); p.w[2] = rnd(-s, s); p.wait = Math.max(0, d - 1) * rnd(.02, .07); });
+    this.take(o); o.gone = true; this.gone.add(o.key);
+    if (near) for (const q of this.hits) if (!q.gone && Math.abs(q.t - o.t) < 3 && Math.hypot(q.x - S.x, q.t - S.t - 1) < (q.light ? 1.9 : 0) && Math.abs(q.y - o.y) < 1 && q.type !== 'rail') this.smash(q, S, v * .6, { near: false }); // and whatever stood right behind it
+  }
+  update(S, off, dt = 1 / 60) {
+    const p = plazaAt(S.t, FAR); if (this.from !== null && this.from !== p?.from) this.clear(); this.group.visible = !!p;
+    this.inside = p ? smooth(0, 22, Math.min(p.q, 690 - p.q)) * (1 - smooth(44, 50, S.y - plazaFloor(S.t))) * (1 - smooth(20, 25, Math.abs(S.x - centre(S.t) - MALL_X))) : 0; this.sealed = false; if (!p) { U.uMallAt.value.w = 0; return; }
+    const from = this.from = p.from, now = p.q > -260 && p.q < PLAZA; this.group.position.set(centre(from) + MALL_X - off.x, plazaFloor(from) - off.y, -from - off.z);
+    // the light in there, a bit at a time. It is the same for every one of these, so it only has to be worked out once
+    if (!U.uMall.value) { this.baking ||= bake(); const end = performance.now() + (now ? 1e9 : 2); let r; while (!(r = this.baking.next()).done) if (performance.now() > end) break; if (r.done) { U.uMall.value = volume(r.value); this.baking = null; } }
+    U.uMallAt.value.set(-from - off.z, plazaFloor(from) - off.y, 290 + MALL_X - off.x, U.uMall.value ? 1 : 0); U.uMallP.value.set((from * .0045 + 1) % TAU, (from * .0127 + .4) % TAU, (from * .031) % TAU);
+    // the parts of it: what is right in front of you has to be there, and the rest is done in spare moments
+    const here = Math.floor(p.q / BAY); for (const i of this.bays.keys()) if (i < here - BACK) this.drop(i);
+    for (const end = performance.now() + 2.5; ;) { let i = Math.max(0, here - 2); while (i < BAYS && this.bays.has(i)) i++; if (i >= Math.min(BAYS, Math.max(1, here + AHEAD))) break; const late = i <= here + 2 && now; if (this.making?.i !== i) this.making = { i, go: bay(from, i) }; let r; do r = this.making.go.next(); while (!r.done && (late || performance.now() < end)); if (!r.done) break; this.add(i, r.value, hull(from, i)); this.making = null; if (!late && performance.now() > end) break; }
+    this.hits = []; for (const [i, b] of this.bays) { b.shell.visible = i >= here - 4 && (i === 0 || i <= here + AHEAD); if (b.roof) b.roof.visible = b.shell.visible; if (b.detail) b.detail.visible = b.shell.visible && (i === 0 || i <= here + CLOSE); if (Math.abs(i - here) < 2) for (const o of b.things) if (!o.gone && Math.abs(o.t - S.t) < 12) this.hits.push(o); }
+    const c0 = centre(from); if (this.wreck.lots.length) this.wreck.update(dt, (x, y, z) => { const q = -z, t = from + q, mx = x - (centre(t) - c0), fy = y + SLOPE * q; return q > 0 && q < PLAZA && Math.abs(mx) < 22 ? floorAt(mx, q, fy + .5) - SLOPE * q + .02 : height(x + c0 + MALL_X, t) - plazaFloor(from); },
+      o => { const q = -o.p[2], side = centre(from + q) - c0, mx = o.p[0] - side; if (q > 0 && q < 730 && Math.abs(mx) > 20.9) { o.p[0] = side + Math.sign(mx) * 20.9; o.u[0] *= -.3; } }, S.dream ? null : { x: S.x - c0 - MALL_X, y: S.y - plazaFloor(from), z: -(S.t - from), ux: Math.sin(S.dir), uz: -Math.cos(S.dir), v: S.v });
+    this.sealed = this.inside > .5 && p.q > 16 && p.q < 655 && Math.abs(S.x - centre(S.t) - MALL_X) < 21 && S.y - plazaFloor(S.t) < 14; this.beams(p.q, S); this.signs(p.q, S);
+  }
+  beams(q, S) { const n = this.rays; n.count = 0; if (q > -90 && q < 448 && U.uMall.value) for (let i = Math.max(0, Math.floor((q - 14) / ROWS)); i < 448 / ROWS && n.count < SHEETS; i++) { const Q = (i + .5) * ROWS, r = roofAt(Q), e = this.m.elements, t = this.from + Q; e.fill(0); e[0] = 1; e[4] = r.side + 3 ; e[5] = Q; e[10] = 1; e[12] = centre(t) - centre(this.from); e[13] = r.side + 3 - SLOPE * Q; e[14] = -Q; e[15] = 1; n.setMatrixAt(n.count++, this.m); } n.visible = n.count > 0; if (n.count) n.instanceMatrix.needsUpdate = true; }
+  signs(q, S) { const g = this.glow, c0 = centre(this.from), k = .55 + .45 * U.uNight.value; g.mesh.count = 0; const add = (x, y, z, w, h, far, c, v) => g.add(ROUND, x + centre(this.from + z) - c0, y - SLOPE * z, -z + .6, w, h, far, c, v * k);
+    for (const s of SIGNS) if (s.q > q - 4 && s.q < q + 260) add(s.x, s.y, s.q, s.text.length * s.size * .52, s.size * 2.1, 320, s.c, .30); if (q < 20) { add(0, 21, -2, 9, 8, 420, PINK, .25); for (const a of [-1, 1]) add(a * 22, 2.4, -14, 11, 3, 300, AQUA, .16); } for (const [x, y, z, w, h, c, v] of [[0, 24, 336, 12, 12, PINK, .30], [8, 2.4, 336, 7, 3.5, AQUA, .35], [10.2, 5, 272, 8, 4.5, PEACH, .30], [0, 14.5, 48, 5, 4, PINK, .25], [0, 14.5, 112, 5, 4, PINK, .25], [0, 15.5, 176, 5, 4, PINK, .25]]) if (z > q - 4 && z < q + 190) add(x, y, z, w, h, 200, c, v);
+    for (const d of DECKS) if (d.ramp) for (let z = d.q0 + 4; z < d.q1; z += 16) if (z > q - 4 && z < q + 90) for (const x of [d.x0, d.x1]) add(x, deckY(d, z) + .3, z, 3.2, 2.2, 110, d.c ? AQUA : PINK, .13); g.done(); }
+  // from in there you only see out at the two ends: the part of the view that they take up, or null for none of it, so that the towns behind the walls needn't be drawn
+  outside(vp, off) {
+    const v = this.v4 ??= new THREE.Vector4(), f = this.from; let a = 2, b = 2, c = -2, d = -2; for (const [q, w, h] of [[0, 15.5, 10], [OPEN, 21.6, 18.8]]) { const t = f + q; let x0 = 9, y0 = 9, x1 = -9, y1 = -9, back = 0; for (const x of [-w, w]) for (const y of [-3, h]) { v.set(centre(t) + MALL_X + x - off.x, plazaFloor(t) + y - off.y, -t - off.z, 1).applyMatrix4(vp); if (v.w < .5) { back++; continue; } x0 = Math.min(x0, v.x / v.w); x1 = Math.max(x1, v.x / v.w); y0 = Math.min(y0, v.y / v.w); y1 = Math.max(y1, v.y / v.w); } if (back === 4) continue; if (back) return vp; if (x0 > 1 || x1 < -1 || y0 > 1 || y1 < -1) continue; a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); }
+    if (c < a) return null; a = Math.max(a, -1); b = Math.max(b, -1); c = Math.min(c, 1); d = Math.min(d, 1); return (this.crop ??= new THREE.Matrix4()).set(2 / (c - a), 0, 0, -(c + a) / (c - a), 0, 2 / (d - b), 0, -(d + b) / (d - b), 0, 0, 1, 0, 0, 0, 0, 1).multiply(vp);
+  }
+  // what throws no shadow, and is only in the way while shadows are drawn
+  shade(on) { this.rays.visible = !on && this.rays.count > 0; this.glow.mesh.visible = !on && this.glow.mesh.count > 0; for (const b of this.bays.values()) if (b.roof) { if (on) { b.was = b.roof.visible; b.roof.visible = false; } else b.roof.visible = b.was; } }
 }

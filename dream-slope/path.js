@@ -118,7 +118,7 @@ function plazaSnow(y, t, d, q) {
   const w = 11 + 24 * spread;
   const blend = smooth(-APPROACH, -120, end) * smooth(4, 14, d) * (1 - smooth(w, w + 16, Math.abs(u)));
   if (!blend) return y;
-  const lip = 1.45 * smooth(12, 22, Math.abs(u)) * smooth(-36, 0, end);
+  const lip = .4 * smooth(16, 21, Math.abs(u)) * smooth(-36, 0, end);
   const level = plazaFloor(t) + (base(t) - plazaFloor(t)) * (1 - smooth(-145, -12, end));
   return y + blend * (level + lip - y);
 }
