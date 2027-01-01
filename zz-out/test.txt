@@ -1,0 +1,107 @@
+✔ point at something new to read it, and the shopkeeper looks where you point (6297.494246ms)
+✔ on a screen of any speed the table moves by the time that went by, and a finished wave does not keep you waiting (1195.49623ms)
+✖ tear a pack, turn the cards, throw them, buy another: phone (13126.471399ms)
+✖ tear a pack, turn the cards, throw them, buy another: short phone on its side (14532.634134ms)
+✖ tear a pack, turn the cards, throw them, buy another: desktop (16510.403992ms)
+✔ dares, card backs and what is new: phone (13718.381257ms)
+✔ dares, card backs and what is new: small phone (13099.580773ms)
+✔ dares, card backs and what is new: short phone on its side (14052.063367ms)
+✔ dares, card backs and what is new: desktop (20413.73161ms)
+✖ a thing in the basement lights up and moves by itself: wide (688.365093ms)
+✔ a thing in the basement lights up and moves by itself: upright (2755.857665ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 7
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 116647.310102
+
+✖ failing tests:
+
+test at test/browser/house-edge.browser.test.cjs:59:3
+✖ tear a pack, turn the cards, throw them, buy another: phone (13126.471399ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   98,
+  -   91,
+      1,
+      1,
+      'deck'
+    ]
+  
+      at TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:112:14)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 98, 1, 1, 'deck' ],
+    expected: [ 91, 1, 1, 'deck' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/browser/house-edge.browser.test.cjs:59:3
+✖ tear a pack, turn the cards, throw them, buy another: short phone on its side (14532.634134ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   98,
+  -   91,
+      1,
+      1,
+      'deck'
+    ]
+  
+      at TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:112:14)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 98, 1, 1, 'deck' ],
+    expected: [ 91, 1, 1, 'deck' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/browser/house-edge.browser.test.cjs:59:3
+✖ tear a pack, turn the cards, throw them, buy another: desktop (16510.403992ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   98,
+  -   91,
+      1,
+      1,
+      'deck'
+    ]
+  
+      at TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:112:14)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 98, 1, 1, 'deck' ],
+    expected: [ 91, 1, 1, 'deck' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/browser/house-edge.browser.test.cjs:274:3
+✖ a thing in the basement lights up and moves by itself: wide (688.365093ms)
+  AssertionError [ERR_ASSERTION]: wash takes some of the room with it: 6
+      at TestContext.<anonymous> (/home/runner/work/emergent-toys/emergent-toys/test/browser/house-edge.browser.test.cjs:287:110)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
