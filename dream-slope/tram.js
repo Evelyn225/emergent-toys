@@ -13,7 +13,7 @@ const card = () => { const g = new THREE.BufferGeometry(); g.setAttribute('posit
 export class Tram {
   over = null; // the same train, a bit earlier, going across in front of you (crossing.js)
   constructor(group, on) {
-    this.way = new Tramway(on); this.group = new THREE.Group(); this.group.visible = false; group.add(this.group); const mat = solidMaterial({ cap: .12 }), bare = solidMaterial({ cap: .5 }), inst = (g, n, m = mat) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; this.group.add(o); return o; };
+    this.way = new Tramway(on); this.group = new THREE.Group(); this.group.visible = false; group.add(this.group); const mat = solidMaterial({ cap: .12, firm: true }), bare = solidMaterial({ cap: .5, firm: true }), inst = (g, n, m = mat) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; this.group.add(o); return o; };
     for (const m of [mat, bare]) m.uniforms.uClear = { value: 0 }; // other things melt away in front of the camera. This is what you are standing on
     const both = (make, n) => { const o = inst(make(false), n); o.fine = inst(make(true), n); let k = 0; o.fine.onBeforeRender = (r, s, cam) => { k = o.fine.count; if (cam.isOrthographicCamera) o.fine.count = 0; }; o.fine.onAfterRender = () => { o.fine.count = k; }; return o; }; // the plainer one is enough to throw a shadow
     this.rails = inst(track(), 290, bare); this.cars = { ramp: both(ramp, 1), coach: both(f => coach(3, f), 4), other: both(f => coach(8, f), 4), flat: both(flat, 2), lamps: both(lamps, 1), engine: both(front, 1) };

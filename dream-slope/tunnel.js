@@ -33,7 +33,7 @@ export function signs(n) {
 export class Tunnels {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.m = new THREE.Matrix4(); this.e = new THREE.Euler(); this.way = new Tramway(); this.now = null; this.within = 0;
-    const own = boreMaterial(), solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
+    const own = boreMaterial(), solid = solidMaterial({ cap: .9, firm: true }), bare = solidMaterial({ cap: .45, firm: true }), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
     this.bays = inst(bay(), own, N + 16); this.glass = inst(fan(), own, 2); this.lamps = inst(lamps2(), bare, 20); this.dark = inst(depths(), bare, 4); this.posts = inst(post_(), solid, 40); this.boards = inst(board(), solid, 2); this.arrows = inst(arrow(), bare, 14); this.glow = new Glow(this.group, 90);
     this.all = [this.bays, this.glass, this.lamps, this.dark, this.posts, this.boards, this.arrows, this.glow.mesh]; this.data = new Float32Array(80 * 4); const x = U.uBoreMap.value = this.map = new THREE.DataTexture(this.data, 80, 1, THREE.RGBAFormat, THREE.FloatType); x.minFilter = x.magFilter = THREE.NearestFilter; x.needsUpdate = true;
   }

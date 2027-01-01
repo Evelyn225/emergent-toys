@@ -58,9 +58,9 @@ export class Dream {
   // later: leave the making of it to whoever asked, a piece at a time, so that the page can breathe between them
   constructor(scene, on = () => {}, lattice, later) { this.on = on; if (!later) for (const _ of this.make(scene, lattice)); }
   *make(scene, lattice) {
-    const on = this.on, add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25 });
-    this.who = add(visitor(), solidMaterial({})); this.who.visible = false; this.giants = new THREE.Group(); scene.add(this.who, this.giants); yield;
-    const w = add(whale(), solidMaterial({ out: true, swim: true })); w.scale.setScalar(26); yield; const e = new THREE.Group(), hide = solidMaterial({}); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24); yield;
+    const on = this.on, add = (g, m) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o; }, plain = solidMaterial({ cap: .25, firm: true });
+    this.who = add(visitor(), solidMaterial({ firm: true })); this.who.visible = false; this.giants = new THREE.Group(); scene.add(this.who, this.giants); yield;
+    const w = add(whale(), solidMaterial({ out: true, swim: true })); w.scale.setScalar(26); yield; const e = new THREE.Group(), hide = solidMaterial({ firm: true }); e.add(add(elephant(), hide)); this.legs = [-1, 1].flatMap(x => [-.24, .36].map(z => { const a = new THREE.Group(), b = new THREE.Group(); a.position.set(x * .165, -.10, z); b.position.y = -2.4; a.add(add(shank(), hide), b); b.add(add(shank(), hide)); e.add(a); return { a, b, at: (x > 0 ? .5 : 0) + (z > 0 ? .25 : 0) }; })); e.scale.setScalar(24); yield;
     const r = add(standing(4), plain); r.scale.setScalar(44); yield;
     this.spider = new Spider(scene, on); yield;
     this.kinds = [{ spider: 1 }, { o: w, body: BODY.whale, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, body: BODY.elephant, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, body: BODY.walker, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }

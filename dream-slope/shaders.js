@@ -1,9 +1,10 @@
 // One lighting model for everything: a sun with three shadow cascades, sky light, and air that thickens with distance.
 import * as THREE from './three.module.min.js';
+import { WOB, FIRM, wobble } from './wobble.js';
 import { MALL, FLOOR } from './plaza-glsl.js';
 
 export const U = { // shared by every material
-  uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
+  uTime: { value: 0 }, uWob: WOB, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uGlowR: { value: [1, 1, 1, 1] }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
@@ -201,12 +202,12 @@ mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m
 #else
 #define IM mat4(1.)
 #endif
-`;
+`, WIN = VIN + wobble; // and the same for what wobbles
 
 const DITHER = 'bayer(gl_FragCoord.xy)'; // things come and go a grain at a time, in the old way: a small square of thresholds, repeated
 export const cityMaterial = (bake, fade, overgrown = 0) => new THREE.ShaderMaterial({
   uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { OUT: 1, ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}), OVERGROWN: overgrown.toFixed(3) }, side: THREE.DoubleSide,
-  vertexShader: /* glsl */`${VIN}
+  vertexShader: /* glsl */`${WIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 #ifdef FADE
 flat varying vec2 vShow;
@@ -217,7 +218,7 @@ void main() {
 #endif
   mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); vP = w.xyz; mat3 r = mat3(m); vS = length(r[0]); vN = r * normal.xyz; vUv = uv; vM = misc; vT = tint;
   vec3 q = floor((m[3].xyz) / 80. + .5); vM.y = mod(misc.y + q.x * 37. + q.z * 91. + q.y * 53., 256.);
-  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position = wob(vP, vN);
 }`,
   fragmentShader: /* glsl */`${LIGHT}
 uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace;
@@ -382,10 +383,10 @@ ${FLOOR}  gl_FragColor = vec4(air(c, vP), 1.);
 
 // The cathedral. What each part is made of is a number on its corners (K in nave.js)
 export const naveMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
-  vertexShader: /* glsl */`${VIN}
+  vertexShader: /* glsl */`${WIN}
 attribute vec4 color; attribute float kind; varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec2 vShow;
 void main() { mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); float lo = instanceMatrix[0][3], hi = instanceMatrix[1][3], d = distance((m * vec4(0., 1., abs(instanceMatrix[2][2]) > 0. ? -4. : 0., 1.)).xyz, cameraPosition);
-  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = wob(vP, vN); }`,
   fragmentShader: /* glsl */`${LIGHT}
 varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec2 vShow;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.55); }
@@ -467,10 +468,10 @@ void main() { float d = distance(vW, cameraPosition); vec3 c;
   gl_FragColor = vec4(c, 0.); }` });
 // The alley: K in alley.js says what each part is made of. tex: across and up a window, and how big it is, or which sign
 export const alleyMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
-  vertexShader: /* glsl */`${VIN}
+  vertexShader: /* glsl */`${WIN}
 attribute vec4 color, tex; attribute float kind; varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec4 vTx; varying vec2 vShow;
 void main() { mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); float lo = instanceMatrix[0][3], hi = instanceMatrix[1][3], d = distance((m * vec4(0., 1., -4., 1.)).xyz, cameraPosition);
-  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vTx = tex; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  vShow = vec2(hi > 0. ? smoothstep(hi * .8, hi, d) : 0., lo > 0. ? smoothstep(lo * .8, lo, d) : 1.); vC = vec4(color.rgb * color.rgb, color.a); vK = kind; vI = instanceMatrix[2][3]; vTx = tex; vP = w.xyz; vO = position; vN = transpose(inverse(mat3(m))) * normal; gl_Position = wob(vP, vN); }`,
   fragmentShader: /* glsl */`${LIGHT} uniform sampler2DArray uFacade;
 varying vec4 vC; varying vec3 vP, vN, vO; flat varying float vK, vI; varying vec4 vTx; varying vec2 vShow;
 const float LONG_[16] = float[16](4., 4., 3., 2., 3., 2., 2., 3., 2., 2., 4., 3., 2., 3., 2., 3.); // how many characters each strip has (NEON in textures.js)
@@ -539,10 +540,12 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
+// Firm: it doesn't wobble (wobble.js)
+const firm = o => o.firm || o.hands || o.joints || o.board || o.keep || o.far || o.bore || o.concourse || o.kumo || o.swim || o.crag;
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  uniforms: { ...U, ...(firm(o) ? { uWob: FIRM } : {}), uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
-  vertexShader: /* glsl */`${VIN}
+  vertexShader: /* glsl */`${WIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
 attribute float wear; varying float vWear;
@@ -584,7 +587,7 @@ void main() {
 #ifdef SWAY
   w.xz += sin(uTime * 1.7 + w.x * .3 + w.z * .21) * .012 * p.y;
 #endif
-  vP = w.xyz; vN = mat3(m) * n; gl_Position = projectionMatrix * viewMatrix * w;
+  vP = w.xyz; vN = mat3(m) * n; gl_Position = wob(vP, vN);
 #ifdef HANDS
   // measured from your eye, not from the middle of the world: out there a float is a tenth of a millimetre wide, and so is a playing card
   { vec4 e = modelViewMatrix * IM * vec4(p, 1.); vR = transpose(mat3(viewMatrix)) * e.xyz; vP = cameraPosition + vR; gl_Position = projectionMatrix * e; }

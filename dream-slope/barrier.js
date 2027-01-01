@@ -30,7 +30,7 @@ export class Barrier {
     this.way = way; this.tram = tram; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const solid = solidMaterial({ cap: .75 }), bare = solidMaterial({ cap: .3 }), clean = solidMaterial({ cap: 0 }), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
     clean.uniforms.uClear = { value: 0 }; // the camera behind you goes over the bar, so it needn't melt away in front of it
     // Keep the surface under the board visible when the chase camera comes close.
-    const floor = solidMaterial({ cap: .3 });
+    const floor = solidMaterial({ cap: .3, firm: true });
     floor.uniforms.uClear = { value: 0 };
     this.rails = inst(track(), floor, 26); this.deck = inst(deck(), floor, 1); this.masts = inst(mast(), solid, 2); this.arms = inst(arm(), clean, 2); this.lit = inst(lit(), bare, 4); this.dark = inst(crossingDepths(), bare, 2); this.all = [this.rails, this.deck, this.masts, this.arms, this.lit, this.dark]; this.glow = new Glow(haze, 8); this.m = new THREE.Matrix4(); this.s = new THREE.Matrix4(); this.beat = 0;
   }

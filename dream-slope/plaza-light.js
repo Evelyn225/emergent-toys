@@ -2,6 +2,7 @@
 // in there looks things up in, so that a hundred dying tubes cost no more than one. Then what the place is made of, and the light hanging in the air of it
 import * as THREE from './three.module.min.js';
 import { U, LIGHT } from './shaders.js';
+import { wobble } from './wobble.js';
 import { clamp, smooth } from './util.js';
 import { DECKS, deckY, galleries, roofAt, open, lamps, PANE } from './plaza-plan.js';
 
@@ -42,8 +43,8 @@ export function volume(data) { const t = new THREE.Data3DTexture(data, NX, NY, N
 export const K = { paint: 0, tile: 1, ceiling: 2, room: 3, shutter: 4, glow: 5, metal: 6, plastic: 7, cloth: 8, ice: 9, board: 10, snow: 11, concrete: 12, tank: 13, back: 14, glass: 15, roof: 16, poster: 17, glaze: 18, stone: 19 };
 // mall: where it is in the mall, before the run bends it. info: which of those, and a number of its own. tex: across and up a pane, and how big it is; for a light, how strong, and whether it is steady
 export const mallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, defines: { OUT: 1, MALL: 1 }, side: THREE.DoubleSide,
-  vertexShader: /* glsl */`attribute vec3 mall; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
-void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vM = mall; vC = color; vT = tex; vI = info; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  vertexShader: /* glsl */`${wobble}attribute vec3 mall; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vM = mall; vC = color; vT = tex; vI = info; gl_Position = wob(vP, vN); }`,
   fragmentShader: /* glsl */`${LIGHT}
 uniform float uClear; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
 vec4 nz(vec2 p) { return texture(uNoise, p); }

@@ -35,8 +35,8 @@ function coach(last) { // 20 m: a long lit room with a raised roof
 
 export class Train {
   constructor(group, on = () => {}) {
-    this.on = on; this.group = new THREE.Group(); group.add(this.group); this.group.visible = false; const mat = solidMaterial({ cap: .8 }), bare = solidMaterial({ cap: .3 }), N = Math.ceil(2 * REACH / SPAN), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
-    this.line = inst(span(), mat, N); this.engine = inst(engine(), bare, 1); this.coaches = inst(coach(), bare, CARS - 1); this.last = inst(coach(true), bare, 1); this.steam = inst(paint(new THREE.IcosahedronGeometry(1, 2), [.93, .94, .97], .95), solidMaterial({}), 46);
+    this.on = on; this.group = new THREE.Group(); group.add(this.group); this.group.visible = false; const mat = solidMaterial({ cap: .8, firm: true }), bare = solidMaterial({ cap: .3, firm: true }), N = Math.ceil(2 * REACH / SPAN), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
+    this.line = inst(span(), mat, N); this.engine = inst(engine(), bare, 1); this.coaches = inst(coach(), bare, CARS - 1); this.last = inst(coach(true), bare, 1); this.steam = inst(paint(new THREE.IcosahedronGeometry(1, 2), [.93, .94, .97], .95), solidMaterial({ firm: true }), 46);
     this.now = null; this.next = 75 + Math.random() * 45; this.puffs = Array.from({ length: 46 }, () => ({ age: 9 })); this.n = 0; this.m = new THREE.Matrix4(); this.e = new THREE.Euler(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3();
   }
   // along the next line there is that is far enough off not to be put down in front of you (room.js)
