@@ -13,11 +13,11 @@ const WRIST = [-.012, -.022, .074], KEY = 'dream-slope-dress', AT = new THREE.Ve
 const mitt = o => o.mitt || MITT, sheet = o => o.cloth ??= o.paint ? o.paint() : cloth(o); // a picture is painted the first time somebody puts it on
 
 export class Dress {
-  constructor(self, vm, held) { Object.assign(this, { self, vm, held }); this.on = { outfit: 0, board: 0, charm: 0 }; this.swing = new Swing(.080); this.beads = new THREE.Mesh(new THREE.BufferGeometry(), held.mat); this.beads.matrixAutoUpdate = this.beads.frustumCulled = this.beads.visible = false; held.root.add(this.beads);
-    this.arm = new THREE.Mesh(sleeve(OUTFITS[0]), solidMaterial({ hands: true, wear: true })); this.arm.matrixAutoUpdate = this.arm.frustumCulled = false; this.arm.material.uniforms.uWear.value = sheet(OUTFITS[0]); held.root.add(this.arm); this.lean = this.drop = 0; vm.wear(OUTFITS[0], BOARDS[0], null, sheet(OUTFITS[0])); }
-  // say which by name, as many as you like. What isn't said stays on, and a name nobody knows is the first
+  constructor(self, vm, held) { Object.assign(this, { self, vm, held }); this.on = { outfit: -1, board: -1, charm: -1 }; /* nothing, until somebody calls wear, so that only what you have on is ever sewn */ this.swing = new Swing(.080); this.beads = new THREE.Mesh(new THREE.BufferGeometry(), held.mat); this.beads.matrixAutoUpdate = this.beads.frustumCulled = this.beads.visible = false; held.root.add(this.beads);
+    this.arm = new THREE.Mesh(new THREE.BufferGeometry(), solidMaterial({ hands: true, wear: true })); this.arm.matrixAutoUpdate = this.arm.frustumCulled = false; held.root.add(this.arm); this.lean = this.drop = 0; }
+  // say which by name, as many as you like. What isn't said stays on, or is the first if nothing was yet, and a name nobody knows is the first
   wear(names) {
-    const was = { ...this.on }; for (const k in RAILS) if (names[k] !== undefined) this.on[k] = Math.max(0, RAILS[k].findIndex(q => q.name === names[k])); const { outfit, board, charm } = this.on; if (outfit === was.outfit && board === was.board && charm === was.charm) return;
+    const was = { ...this.on }; for (const k in RAILS) if (names[k] !== undefined) this.on[k] = Math.max(0, RAILS[k].findIndex(q => q.name === names[k])); else this.on[k] = Math.max(0, this.on[k]); const { outfit, board, charm } = this.on; if (outfit === was.outfit && board === was.board && charm === was.charm) return;
     const o = OUTFITS[outfit], b = BOARDS[board], c = CHARMS[charm], map = b.draw ? boardMap(board) : null;
     this.self.wear({ outfit: o, board: b, charm: c }); Object.assign(this.self.material.uniforms.uMap, { value: map }); this.self.material.uniforms.uWear.value = sheet(o); this.vm.wear(o, b, map, sheet(o)); this.held.hand.wear(mitt(o));
     if (outfit !== was.outfit) { this.arm.geometry.dispose(); this.arm.geometry = sleeve(o); this.arm.material.uniforms.uWear.value = sheet(o); }

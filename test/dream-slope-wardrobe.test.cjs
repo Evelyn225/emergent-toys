@@ -13,9 +13,14 @@ test('everything you can put on is made of numbers, hangs on bones that exist, a
   }
 });
 
-test('what you had on before there was a choice is what you have on until you choose', async () => {
-  const { riderGeometry, OUTFITS: WHO } = await load('rider.js'), { OUTFITS, BOARDS, CHARMS } = await load('wardrobe.js'), a = riderGeometry(WHO.you).attributes, b = riderGeometry(OUTFITS[0], { board: BOARDS[0], charm: CHARMS[0] }).attributes;
-  for (const k of ['position', 'normal', 'color', 'skin', 'uv']) assert.ok(a[k].array.length === b[k].array.length && a[k].array.every((v, i) => v === b[k].array[i]), k);
+test('until you choose you have on the classic, and only what you have on is sewn', async () => {
+  const { riderGeometry } = await load('rider.js'), { OUTFITS, BOARDS, CHARMS } = await load('wardrobe.js'), { Dress } = await load('dress.js'), THREE = await load('three.module.min.js'), a = riderGeometry(OUTFITS[0], { board: BOARDS[0], charm: CHARMS[0] }).attributes, had = OUTFITS.map(o => o.cloth);
+  const put = [], uniforms = { uMap: {}, uWear: {} }; OUTFITS.forEach(o => { o.cloth = o.name; }); // the pictures need a page to be painted on
+  const wardrobe = () => new Dress({ wear: o => put.push(o.outfit.name), material: { uniforms } }, { wear: (o, b) => put.push(o.name, b.name) }, { mat: null, root: new THREE.Group(), hand: { wear: m => put.push(m === OUTFITS[0].mitt) } });
+  try {
+    const d = wardrobe(); assert.deepEqual(put, []); d.wear({}); assert.deepEqual(d.names, { outfit: 'classic', board: 'classic', charm: 'none' }); assert.deepEqual(put, ['classic', 'classic', 'classic', true], 'seen from behind, through your own eyes, and the glove'); assert.ok(d.arm.geometry.index.count > 0, 'and its sleeve');
+    d.wear({}); assert.equal(put.length, 4, 'nothing new, nothing to do'); d.wear({ charm: 'star' }); assert.deepEqual(d.names, { outfit: 'classic', board: 'classic', charm: 'star' }, 'what is not said stays on'); put.length = 0; wardrobe().wear({ outfit: 'silver' }); assert.ok(!put.includes(true), 'somebody who chose does not wait for the classic');
+  } finally { OUTFITS.forEach((o, i) => { o.cloth = had[i]; }); }
   assert.ok(a.uv.array.every((v, i) => i & 1 || v < .001 || v > 1.5), 'its board has no picture to look for');
 });
 
@@ -32,7 +37,7 @@ test('the hair hangs from the head, and the scarf from the neck', async () => {
 });
 
 test('two bunches of hair stay on their own sides of the head', async () => {
-  const { Rider } = await load('rider.js'), { OUTFITS } = await load('wardrobe.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.find(o => o.tail?.two)), side = new THREE.Vector3(), l = new THREE.Vector3(), q = new THREE.Vector3();
+  const { Rider } = await load('rider.js'), { OUTFITS } = await load('wardrobe.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.find(o => o.tail?.two && !o.tail.cloth)) /* the two ends of a scarf may cross */, side = new THREE.Vector3(), l = new THREE.Vector3(), q = new THREE.Vector3();
   for (const way of [0, 1.3, Math.PI]) for (let n = 0; n < 150; n++) { r.pose(1 / 60, { crouch: .4, lean: Math.sin(n / 11), speed: 8 + n / 6, way, air: n % 60 > 40 }); if (n < 60) continue; /* time to turn round */ side.set(0, 0, 1).transformDirection(r.bones[2]);
     for (let i = 0; i < 5; i++) { l.set(0, -.175 * i, -.1).applyMatrix4(r.bones[14 + i]); q.set(0, -.175 * i, .1).applyMatrix4(r.bones[14 + i]).sub(l); assert.ok(q.dot(side) > .01, `crossed over at ${way}, link ${i}: ${q.dot(side).toFixed(3)}`); } }
 });
