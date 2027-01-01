@@ -31,14 +31,20 @@ function openDares(back, keepPage) {
     if (back) leave = back; mode = 'dares'; shown = []; pack = pile = null; stamping = null; hover = [-999, -999]; if (!keepPage) darePage = 0; const n = waiting(); slips = { list: dareList(), on: null };
     say('Challenges', n ? n === 1 ? 'One is done. Collect its reward.' : n + ' are done. Collect all their rewards.' : book.dares.length + ' of ' + H.DARES.length + ' done.'); layDares();
 }
+let dareFoot = 0;      // how much of the screen the buttons take: a second row when there is something to collect on a narrow phone
 function dareGrid() {
-    const low = HH < 480, cols = W >= 1060 ? 3 : W >= 640 ? 2 : 1, snug = low || cols < 2, top = low ? 58 : cols < 2 ? 158 : underSign() - 4, bot = low ? 62 : cols < 2 ? 70 : 92, room = HH - top - bot, gap = snug ? 8 : 12, tall = snug ? 74 : 92, h = clamp(room / Math.max(1, Math.floor(room / (tall + gap))) - gap, tall, tall + 12), rows = Math.max(1, Math.floor((room + gap) / (h + gap))), w = Math.min((W - 16 - (cols - 1) * gap) / cols, 400), per = rows * cols;
+    const low = HH < 480, cols = W >= 1060 ? 3 : W >= 640 ? 2 : 1, snug = low || cols < 2, top = low ? 58 : cols < 2 ? 158 : underSign() - 4, bot = low ? 62 : Math.max(dareFoot, cols < 2 ? 70 : 92), room = HH - top - bot, gap = snug ? 8 : 12, tall = snug ? 74 : 92, h = clamp(room / Math.max(1, Math.floor(room / (tall + gap))) - gap, tall, tall + 12), rows = Math.max(1, Math.floor((room + gap) / (h + gap))), w = Math.min((W - 16 - (cols - 1) * gap) / cols, 400), per = rows * cols;
     return { snug, cols, rows, w, h, gap, per, pages: Math.ceil(H.DARES.length / per), top: top + (room - rows * (h + gap) + gap) / 2 };
 }
 function slipSpots() { const G = dareGrid(); darePage = Math.min(darePage, G.pages - 1); return slips.list.slice(darePage * G.per, darePage * G.per + G.per).map((d, i) => ({ d, x: W / 2 + (i % G.cols - (G.cols - 1) / 2) * (G.w + G.gap), y: G.top + Math.floor(i / G.cols) * (G.h + G.gap) + G.h / 2, w: G.w, h: G.h, tilt: (((i * 7 + darePage * 3) % 5) - 2) * 0.004 })); }
 function layDares() {
-    const G = dareGrid(); $('pockets').replaceChildren(...slipSpots().map(s => { const b = document.createElement('button'), prize = prizeOf(s.d); b.style.cssText = 'left:' + (s.x - s.w / 2) + 'px;top:' + (s.y - s.h / 2) + 'px;width:' + s.w + 'px;height:' + s.h + 'px'; b.setAttribute('aria-label', s.d.name + '. ' + s.d.does + ' Pays ' + prize.name + '. ' + (book.met.includes(s.d.id) ? 'Done, tap to collect' : book.dares.includes(s.d.id) ? 'Collected' : 'Not done yet')); b.addEventListener('click', () => { wake(); tapDare(s); }); return b; }));
-    buttons(...(waiting() ? [['Collect all', collectAll, true]] : []), ...(G.pages > 1 ? [['More ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
+    // Twice, because the room that is left decides whether there are more pages, and so which buttons there are.
+    for (let i = 0; i < 2; i++) {
+        const G = dareGrid(); darePage = Math.min(darePage, G.pages - 1);
+        buttons(...(waiting() ? [['Collect all', collectAll, true]] : []), ...(G.pages > 1 ? [['More ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
+        dareFoot = Math.ceil(HH - $('do').getBoundingClientRect().top) + 6;
+    }
+    $('pockets').replaceChildren(...slipSpots().map(s => { const b = document.createElement('button'), prize = prizeOf(s.d); b.style.cssText = 'left:' + (s.x - s.w / 2) + 'px;top:' + (s.y - s.h / 2) + 'px;width:' + s.w + 'px;height:' + s.h + 'px'; b.setAttribute('aria-label', s.d.name + '. ' + s.d.does + ' Pays ' + prize.name + '. ' + (book.met.includes(s.d.id) ? 'Done, tap to collect' : book.dares.includes(s.d.id) ? 'Collected' : 'Not done yet')); b.addEventListener('click', () => { wake(); tapDare(s); }); return b; }));
 }
 function collectAll() {
     if (mode !== 'dares' || stamping || !waiting()) return;
