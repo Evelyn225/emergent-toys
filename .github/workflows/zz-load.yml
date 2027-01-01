@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        x: ['seed=1', 'seed=2']
+        x: ['seed=1', 'seed=2', 'seed=4']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -20,4 +20,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: node tools/zz-load.mjs . "${{ matrix.x }}"
-        env: { DIRS: '1', RIDE: '66', STEP: '1', TRY: '.;.', QUICK: '1' }
+        env: { DIRS: '1', RIDE: '66', STEP: '1', TRY: 'game;.;game;.', QUICK: '1' }
