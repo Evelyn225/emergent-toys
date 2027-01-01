@@ -3,6 +3,7 @@
 // until the last is done. Asked for early, the driver makes several at once on threads of its own while the towns and the hill are
 // still being built, and only what is left has to be waited for at the end.
 import * as THREE from './three.module.min.js';
+import { INDOORS, indoors } from './shaders.js';
 
 const PLANE = new THREE.PlaneGeometry(2, 2), breathe = ms => new Promise(r => setTimeout(r, ms));
 
@@ -50,4 +51,25 @@ export class Ready {
       const ms = performance.now() - t; n = ms < 20 ? Math.min(128, n * 2) : ms > 45 ? Math.max(8, n >> 1) : n;
     }
   }
+  // While you ride: the light for the halls a long way down, and the halls themselves (see INDOORS in shaders.js). Never more than a few with
+  // the driver at a time, and one thing a frame, so that you don't notice. Nothing changes over until it is ready. places: groups that are
+  // not in the scene yet. far: how far down you are
+  async indoors(scene, places, cam, to, far) {
+    const wide = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)), frame = () => new Promise(r => requestAnimationFrame(r)), rest = this.rest = { scene, places: new Set(places), list: INDOORS.list }; let busy = [];
+    const asked = o => { this.one.children = [o]; this.r.compile(this.one, this.cam); this.one.children = []; return this.r.properties.get(o.material).currentProgram; }, kind = o => o.isInstancedMesh ? 1 : 0;
+    const start = async make => { while ((busy = busy.filter(p => !p.isReady())).length >= (far() > 1200 ? 99 : wide) && this.rest) await frame(); if (!this.rest) return null; const p = make(); if (!busy.includes(p)) busy.push(p); await frame(); return p; };
+    const until = async l => { while (this.rest && l.some(p => p && !p.isReady())) await frame(); return this.rest; };
+    const one = (group, had = new Map()) => { group.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; let l = had.get(o.material); if (!l) had.set(o.material, l = []); if (!l[kind(o)]) l[kind(o)] = o; }); return had; };
+    const jobs = []; for (const g of places) { const wait = []; for (const l of one(g).values()) for (const o of l) if (o) wait.push(await start(() => asked(kind(o) ? new THREE.InstancedMesh(PLANE, o.material, 1) : new THREE.Mesh(PLANE, o.material)))); jobs.push([g, wait]); if (!this.rest) return; }
+    const on = one(scene), ask = []; for (const e of rest.list) { const l = (on.get(e.m) || [new THREE.Mesh(PLANE, e.m)]).filter(o => o), wait = []; for (const o of l) { const p = await start(() => { indoors(e, true); try { return asked(o); } finally { indoors(e, false); } }); if (!p) return; wait.push(p); } ask.push([e, l, wait]); }
+    for (const [g, wait] of jobs) {
+      if (!await until(wait)) return; const l = []; g.traverse(o => { if (o.isMesh) l.push(o); });
+      for (const o of l) { const { count, visible } = o; if (o.isInstancedMesh) o.count = Math.max(1, count); o.visible = true; try { this.send(o, cam, to()); } finally { if (o.isInstancedMesh) o.count = count; o.visible = visible; } await frame(); if (!this.rest) return; }
+      scene.add(g); rest.places.delete(g);
+    }
+    for (const [e, l, wait] of ask) { if (!await until(wait)) return; indoors(e, true); e.on = true; for (const o of l) { this.send(o, cam, to()); await frame(); if (!this.rest) return; } }
+    this.finish();
+  }
+  // no more waiting: you are nearly there
+  finish() { const r = this.rest; if (!r) return; this.rest = null; INDOORS.all = true; for (const g of r.places) r.scene.add(g); for (const e of r.list) if (!e.on) indoors(e, true); r.list.length = 0; }
 }
