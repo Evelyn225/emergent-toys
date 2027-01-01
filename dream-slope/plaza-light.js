@@ -83,7 +83,7 @@ void main() {
   if (k > 20 && id == 777. && length(vec2(q.x * 1.5, q.z - uTide.y)) + (nz(q.xz / 7.).r - .5) * 9. + (sm.g - .5) * 3. < uTide.z) discard;
   if (k == 22) { // the wave. tex: how thin it is there, how much foam, and a place on it that the water runs along
     vec2 f = vT.zw; float a = nz(vec2(f.x / 2.3, f.y / 13.)).r, b = nz(vec2(f.x / .9 + 4., f.y / 6.)).g, d = nz(vec2(f.x / 5.1, f.y / 4.3) + uTime * .05).b; vec3 day = uSkyCol * 1.35 + uSunCol * mix(.20, .5, uNight);
-    if (vT.x < 0. && a * .5 + b * .3 + d * .2 + (bayer(gl_FragCoord.xy) - .5) * .08 < -vT.x) discard; // still falling, and in rags
+    if (vT.x < 0. && a * .40 + b * .42 + d * .18 + (bayer(gl_FragCoord.xy) - .5) * .08 < -vT.x) discard; // still falling, and in rags
     N = unit(N + (vec3(a, b, d) - .5) * .55, G); vec3 R = reflect(-V, N); float fr = .05 + .75 * pow(1. - facing(N, V), 3.), thin = clamp(abs(vT.x) + (a - .5) * .7, 0., 1.);
     c = mix(alb * .30, alb * 1.5 + vec3(.04, .10, .07), smoothstep(.25, .8, a * .6 + d * .4)) * (day * .75 + own * .5) + mix(vec3(.10, .42, .30), vec3(.62, 1., .74), thin) * thin * thin * (day * .62 + vec3(.05, .09, .07) * uNight); // the light comes through where there is least of it
     float lamp = smoothstep(.02, .10, R.y) * smoothstep(.62, .30, R.y) * smoothstep(.25, .6, abs(R.x)) * step(.35, fract(vM.z / 4. + R.z * 2.5 + b * .6)); c += fr * (mix(vec3(1., .60, .26) * mix(.55, 1.1, uNight) * lamp, vec3(.50, .80, .66) * day, smoothstep(.35, .7, R.y)) * 1.2); // and it has the lamps and the roof in it
