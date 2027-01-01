@@ -8,7 +8,7 @@ jobs:
   shoot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { zone: [0, 1, 2, 3, 4, 5] } }
+    strategy: { fail-fast: false, matrix: { zone: ['k:ledges,carved', 'k:columns,ice', 'k:wave,spires', 'k:tumble,roots', 'k:wall,shrine'] } }
     steps:
       - uses: actions/checkout@v4
       - if: hashFiles('zz-before') != ''
@@ -18,10 +18,10 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      - run: node tools/zz-cliffs.mjs $([ -f zz-before ] && echo game || echo .) out $([ -f zz-before ] && echo before || echo after) ${{ matrix.zone }}
+      - run: node tools/zz-cliffs.mjs $([ -f zz-before ] && echo game || echo .) out $([ -f zz-before ] && echo before || echo after) '${{ matrix.zone }}'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "z${{ matrix.zone }}", path: out }
+        with: { name: "z${{ strategy.job-index }}", path: out }
   keep:
     needs: shoot
     if: always()
