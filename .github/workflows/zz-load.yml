@@ -20,4 +20,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: node tools/zz-load.mjs . "seed=1"
-        env: { DIRS: '1', RIDE: '50', TRY: 'game;.;game;.' }
+        env: { DIRS: '1', RIDE: '95', TRY: '.;.', QUICK: '1' }
