@@ -4,7 +4,7 @@ import { clamp, lerp, smooth, damp, noise, hash2 } from './util.js';
 import { CELL, ZONE, nave, centre, heading, ground as height, base, halfWidth, grade, rail, railTop, flume, GAP, reseed, zoneOf, becoming } from './path.js';
 import { buildFacades, buildNoise } from './textures.js';
 import { Tilt } from './tilt.js';
-import { U, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMaterial, depthMaterial } from './shaders.js';
+import { U, INDOORS, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMaterial, depthMaterial } from './shaders.js';
 import { MOODS, DAY, DUSK, NIGHT, DAYLONG, EMBER, sky, Skies, carveMoon, backdrop } from './sky.js';
 import { Lattice } from './lattice.js';
 import { TURN } from './halls.js';
@@ -51,10 +51,10 @@ const LEVELS = [ // the picture is scaled to what the machine can do
 let level = Q.has('q') ? clamp(+Q.get('q') | 0, 0, 3) : 2, auto = !Q.has('q');
 
 async function start() {
-  reseed(Q.has('seed') ? +Q.get('seed') || 0 : 1 + Math.floor(Math.random() * 9000));
+  reseed(Q.has('seed') ? +Q.get('seed') || 0 : 1 + Math.floor(Math.random() * 9000)); 
   const say = (s, p) => { $('load-bar').style.setProperty('--p', p); $('load-text').textContent = s; };
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch { $('load-text').textContent = 'This one needs WebGL 2, which this browser has switched off.'; return; }
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false; INDOORS.all = Q.has('t') || Q.has('show') || !renderer.extensions.has('KHR_parallel_shader_compile'); // see shaders.js
   canvas.addEventListener('webglcontextlost', () => location.reload());
   const towns = Q.has('ss') ? null : loadTowns();
   await Promise.allSettled([document.fonts.load('40px DreamSign', '夢'), document.fonts.load('40px DreamDot', '夢')]);
@@ -147,12 +147,12 @@ async function start() {
     const f = flakes, B = 26, dust = 1 - .55 * Math.max(hall.roof, bores.within, plaza.inside) /* no snow falls indoors, only dust */, w = x => ((x % B) + B) % B; for (let i = 0; i < f.n; i++) { const a = hash2(i, 1) * B, b = hash2(i, 2) * B, c = hash2(i, 3) * B, h = hash2(i, 4), T = U.uTime.value; f.P[i * 3] = eye.x - B / 2 + w(a + T * .7 + Math.sin(T * .8 + i) * .4 - eye.x); f.P[i * 3 + 1] = eye.y - B / 2 + w(b - T * (.8 + h * .7) - eye.y); f.P[i * 3 + 2] = eye.z - B * .8 + w(c + T * .3 - eye.z); f.D[i * 4] = (.35 + .6 * h) * dust; f.D[i * 4 + 1] = (.018 + .028 * h) * (.4 + .6 * dust); f.D[i * 4 + 2] = 1; } f.g.attributes.position.needsUpdate = f.g.attributes.dat.needsUpdate = true;
   }
 
-  const hall = new Halls(new Nave(scene), new Alley(scene)); await hall.build(snowing); ready.ask(scene);
+  const hall = new Halls(new Nave(scene), new Alley(scene)); await hall.build(snowing); const places = INDOORS.all ? [] : [hall.nave.group, hall.alley.group]; scene.remove(...places); /* they come in once they are ready: see Ready.indoors */ ready.ask(scene);
   const dream = new Dream(scene, (what, p) => { if (what === 'met') { S.white = calm ? .3 : .8; S.shake = .5; } else if (what === 'shift') { sound.shift(true); rumble(.5, .3, 400); } else if (what === 'train') sound.whistle(-p); else if (what === 'stomp') { const far = Math.hypot(p.x - S.x, p.y - S.y, p.t - S.t), k = clamp(1.15 - far / 190); sound.stomp(k * k); if (k > .55 && !calm) S.shake = Math.max(S.shake || 0, (k - .5) * .35); if (k > .6) rumble(k * .4, .1, 160); if (far < 260) for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, q = 3 + Math.random() * 8; puff(p.x - off.x + Math.cos(a), p.y - off.y + .3, -p.t - off.z + Math.sin(a), Math.cos(a) * q, 2 + Math.random() * 6, Math.sin(a) * q, .5 + Math.random() * 1.1, .8 + Math.random() * 1.1, .7); } } else { sound.shift(false); } }, lattice, true); for (const _ of dream.make(scene, lattice)) await snowing(); ready.ask(scene); ready.soon(dream.chutes.mat); ready.soon(dream.chutes.water); /* there may be no slide yet for a long way */
 
   for (const k of ['library', 'store', 'room']) { dream.solid.add(terrain.sets[k]); for (const i of [0, 1]) dream.solid.add(terrain.sets[`cog${i}${k}`], { spin: () => U.uTime.value * TURN[i] }); }
   // ---- riding. x is across, t along, th the angle off straight down
-  const plaza = new Plaza(scene, dream.solid);
+  const plaza = new Plaza(scene, dream.solid); if (!INDOORS.all) { places.push(plaza.group); scene.remove(plaza.group); }
   const t0 = Math.max(60, +Q.get('t') || 96), S = new Ride(t0); Object.assign(S, { roll: 0, pitch: -.1, yaw: heading(t0), zone: -1 }); await snowing(); const tram = new Tram(scene, () => sound.toot()); S.tram = tram.way; await snowing(); const bores = new Tunnels(scene), haze = new Haze(scene); await snowing(); const beams = new Beams(scene), lamps_ = new Floods(scene), lifts = new Lifts(scene, dream, k => terrain.chunks.get(k)?.things || terrain.things(k)); dream.lifts = lifts.lines; await snowing(); const wool = new Yarn(scene); await wool.build(snowing); const cross = S.gate = tram.over = new Crossing((what, v) => { if (what === 'ding') sound.ding(v, cross.beat & 1); else sound.toot(); }), barrier = new Barrier(scene, cross, tram, haze.group); ready.ask(scene);
   const R = { t: t0 + 15, x: centre(t0 + 15), lean: 0, y: 0, vy: 0, crouch: .5, th: 0 }; R.y = height(R.x, R.t);
   { const go = t => { S.t = t; S.x = centre(S.t); S.y = height(S.x, S.t); S.th = S.dir = S.yaw = heading(S.t); R.t = S.t + 15; R.x = centre(R.t); R.y = height(R.x, R.t); }, now = (Q.get('show') || '').split(','); if (now.includes('plaza')) {
@@ -409,7 +409,7 @@ async function start() {
   const n = terrain.update(S.t, off, 0, 1700); for (let i = n; i > 0; i -= 3) { terrain.update(S.t, off, 3, 1700); say('waiting for snow', .68 + .04 * (1 - i / n)); await tick(); }
 
   terrain.debris.puff = puff; const there = new THREE.Vector3();
-  function step(dt) { draw.dt = dt; tip_(dt); terrain.eyeX = S.x; terrain.eyeY = S.y; terrain.fade(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.rush = !!opening || !document.body.classList.contains('ready'); /* slides are built a length a frame, except while nobody can see */ dream.update(dt, S, off, clock - input.at < 9 && !opening); plaza.update(S, off, dt); dream.solid.update(dt, S, off); { const q = dream.chutes.unsent.shift(); if (q) ready.send(q, cam, post.scene); } /* a slide is built out of sight: without this, all of it went to the card in the one frame it came into view */ if (!opening) terrain.debris.update(dt, off, there.set(S.x, S.y, -S.t)); }
+  function step(dt) { draw.dt = dt; tip_(dt); terrain.eyeX = S.x; terrain.eyeY = S.y; terrain.fade(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); if (ready.rest && S.t > 2100) ready.finish(); dream.rush = !!opening || !document.body.classList.contains('ready'); /* slides are built a length a frame, except while nobody can see */ dream.update(dt, S, off, clock - input.at < 9 && !opening); plaza.update(S, off, dt); dream.solid.update(dt, S, off); { const q = dream.chutes.unsent.shift(); if (q) ready.send(q, cam, post.scene); } /* a slide is built out of sight: without this, all of it went to the card in the one frame it came into view */ if (!opening) terrain.debris.update(dt, off, there.set(S.x, S.y, -S.t)); }
   const bar = $('boost-bar'), lag = $('boost-lag'), box = $('boost'), pts = $('score'), chain = $('chain'); let shown = 0, trail = 0, combo = 0;
   function hud(dt = 1 / 60) {
     trail = S.boost > trail ? S.boost : damp(trail, S.boost, 2.2, dt); bar.style.transform = `scaleX(${S.boost.toFixed(3)})`; lag.style.transform = `scaleX(${trail.toFixed(3)})`; box.classList.toggle('on', S.boosting > .3); box.classList.toggle('full', S.boost > .995);
@@ -434,9 +434,9 @@ async function start() {
   scene.traverseVisible(m => { if (m.isMesh || m.isPoints) casters.push(m); });
   ready.prime(casters, () => renderer.render(scene, casc[2].c));
   scene.overrideMaterial = null; dream.spider.group.visible = false; for (const o of giants) o.visible = false; held.warm(false); terrain.debris.warm(false); lattice.warm(false); hall.warm(false); lattice.shadow.group.visible = false; terrain.lay(S.t, off); await ready.caught();
-  step(1 / 60); draw(); await ready.caught(); document.body.classList.add('ready'); setTimeout(() => plaza.shaders.forEach((m, i) => ready.soon(m, i)), 4000); /* a long way off yet, so the driver can do these while you ride */
+  step(1 / 60); draw(); await ready.caught(); document.body.classList.add('ready'); const indoors = INDOORS.all ? null : ready.indoors(scene, places, cam, () => post.scene, () => S.t); // while you ride
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { plaza, dress, self, off, tram, near, lifts, beams, floods: lamps_, hall, dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, cam, vm, look, step, draw_: draw, info: renderer.info, terrain, lattice, hold() { manual = true; }, at(h) { hour0 = ((h - clock * 24 / DAYLONG) % 24 + 24) % 24; now.t = -1e9; }, tip(y) { head.ty = head.y = y; head.at = clock; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { plaza, indoors, dress, self, off, tram, near, lifts, beams, floods: lamps_, hall, dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, cam, vm, look, step, draw_: draw, info: renderer.info, terrain, lattice, hold() { manual = true; }, at(h) { hour0 = ((h - clock * 24 / DAYLONG) % 24 + 24) % 24; now.t = -1e9; }, tip(y) { head.ty = head.y = y; head.at = clock; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
   window.dreamSlope.deck = deck;
 }
