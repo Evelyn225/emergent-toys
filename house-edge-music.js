@@ -11,7 +11,9 @@ const SONGS = [
     { file: 'bobo-b-sides', name: 'Bobo B Sides', rise: 1.8 },
     { file: 'bobo-c-sides', name: 'Bobo C Sides to Be Honest', from: 5.16, rise: 0.3 },
     { file: 'capricornian-foe', name: 'Fight with a Capricornian Foe', loop: 96, rise: 0.05 },
-    { file: 'crystallize', name: 'Crystallize', rise: 1.2 }
+    { file: 'crystallize', name: 'Crystallize', rise: 1.2 },
+    { file: 'felt-and-flick', name: 'Felt and Flick', rise: 0.45 },
+    { file: 'loaded-groove', name: 'Loaded Groove', rise: 0.45 }
 ];
 let quiet = false, tuneGain = null, tuneTone = null, fuzz = null, tune = -1, station = MENU, offAir = 0;
 try { quiet = localStorage.getItem('house-edge-music') === '0'; } catch (e) {}
@@ -20,10 +22,11 @@ const hushed = () => quiet || muted, inMenus = () => META.includes(mode);
 function songNow() {
     if (inMenus()) return station; station = MENU; if (mode === 'over' || mode === 'finale') return tune < 0 ? WAVES : tune;
     if (mode === 'fight') return songFor(g.wave);
-    if (mode === 'shop') return g.picking() ? WAVES : STORE;
-    return g.wave && tune === STORE ? STORE : WAVES;  // keep the store music through its deck and packs
+    if (mode === 'shop') return g.picking() ? ordinary(g.wave) : STORE;
+    return g.wave && tune === STORE ? STORE : ordinary(g.wave);  // keep the store music through its deck and packs
 }
-function songFor(wave) { const boss = H.bossOf(wave, g.tour); return !boss ? WAVES : boss[0] === 'house' ? HOUSE : BOSS; }
+const ordinary = wave => [WAVES, 5, 6][Math.floor(Math.max(0, wave - 1) / 2) % 3];
+function songFor(wave) { const boss = H.bossOf(wave, g.tour); return !boss ? ordinary(wave) : boss[0] === 'house' ? HOUSE : BOSS; }
 function fetchSong(s) {
     if (s.asked) return; s.asked = true; s.level = s.at = 0; s.gain = ac.createGain(); s.gain.gain.value = 0; s.gain.connect(tuneTone); const url = 'audio/house-edge/' + s.file + '.mp3';
     if (s.loop) fetch(url).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b)).then(b => { s.sound = b; }).catch(() => { s.asked = false; s.retry = now + 5; });

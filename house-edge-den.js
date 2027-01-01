@@ -83,7 +83,7 @@ const tape = (c, x, y, w, h, r = 0) => { c.save(); c.translate(x, y); c.rotate(r
 // A rack with goods on it: one board to every row.
 let racked = [{ y: 300, h: 100, l: 40, r: 300 }];
 function rackRows() {
-    const at = mode === 'board' && board ? board.items.map((_, i) => boardAt(i)) : mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : []; if (!at.length) return racked; const rows = new Map(); for (const [x, y, h] of at) { const k = Math.round(y), r = rows.get(k) || { y, h, l: 1e9, r: -1e9 }; r.l = Math.min(r.l, x - h * 0.4); r.r = Math.max(r.r, x + h * 0.4); rows.set(k, r); } return racked = [...rows.values()];
+    const at = mode === 'board' && board ? board.items.map((_, i) => boardAt(i)) : mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : []; if (!at.length) return racked; const rows = new Map(); for (const [x, y, h] of at) { const k = Math.round(y), r = rows.get(k) || { y, h, l: 1e9, r: -1e9 }; r.l = Math.min(r.l, x - h * 0.44); r.r = Math.max(r.r, x + h * 0.44); rows.set(k, r); } return racked = [...rows.values()];
 }
 const rackTop = () => { const r = rackRows()[0]; return r ? r.y - r.h / 2 - (HH < 480 ? 8 : 14) : 200; };
 const SPOT = {
@@ -93,9 +93,9 @@ const SPOT = {
         dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lit = [];
         // The boards stop inside the posts, and the posts stand a little proud of the top board, with a plastic cap on each.
         const post = x => { down(c, 'steel', x, top - 13, h); c.fillStyle = INK; c.fillRect(x - 1, top - 17, 17, 6); c.fillStyle = '#4a4640'; c.fillRect(x, top - 16, 15, 4); c.fillStyle = '#7d776c'; c.fillRect(x, top - 16, 15, 1); }, bolt = (x, y) => { c.fillStyle = INK; c.fillRect(x + 5, y + 5, 5, 5); c.fillStyle = '#c9c2a4'; c.fillRect(x + 6, y + 6, 3, 3); c.fillStyle = '#fff6d8'; c.fillRect(x + 6, y + 6, 1, 1); }, boards = [];
-        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
+        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); c.fillStyle = '#0c060480'; for (const [x, cy, ch] of (mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : [])) { if (Math.round(cy) !== Math.round(k.y)) continue; c.beginPath(); c.ellipse(x / u, y - 1, ch * 0.32 / u, 3, 0, 0, 7); c.fill(); } lip(y - 1); }
         // Below what is for sale: shelves of what is not.
-        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { for (let x = mid - 78 - (n % 2) * 40, i = n; x > l - 60; x -= 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); for (let x = mid + 80 - (n % 2) * 40, i = n + 1; x < r + 60; x += 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
+        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { const count = Math.max(0, Math.floor((r - l - 18) / 150)); for (let i = 0; i < count; i++) { const name = (i + n) % 2 ? 'stockb' : 'stocka'; bit(c, name, mid + (i - (count - 1) / 2) * 150, y - BITS[name][3] / 2 - 1); } c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
         c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } for (const x of [l - 9, r - 6]) { post(x); for (const y of boards) bolt(x, y); }
         const roof = 46 / u + 24; if (w > 420 && top - roof > 62) { const x = Math.min(w - 62, r - 58), y = Math.round(roof + 30); bit(c, 'open', x, y); lit.push([x, y]); }
         lamplight(c, w, h, cx, h * 0.4, Math.min(w, h) * 0.62, 0.9, true);
@@ -145,11 +145,11 @@ const running = () => g.wave > 0;
 let denFoot = 1e9;       // where the buttons start, when there are two rows of them
 function denSpots() {
     const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Challenges', hot: n > 0, act: () => openDares(back) });
-    if (book.runs) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
+    if (book.wins || book.shown) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
     if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) });
     list.push({ ...px('binder'), id: 'binder', text: 'Binder ' + H.found(book) + '/' + H.POCKETS(), act: () => openBinder(back) });
     if (!on && myLevel() >= H.DAILY_LEVEL) list.push({ ...px('today'), id: 'today', text: "Today's run", act: () => begin({ daily: today() }) });
-    const side = Math.min(W * 0.34, z.table[1] * 0.86 * z.u), dh = denCard() * 0.72, dy = Math.min(ty - dh * 0.55, denFoot - dh * 1.1 - 12); if (!on && mine().decks.length > 1) list.push({ x: W / 2 - side - dh * 0.4, y: dy, w: dh * 0.8, h: dh * 1.1, id: 'deck', text: deckOf(book.deck).name, act: () => openDecks(back) });
+    const side = Math.min(W * 0.34, z.table[1] * 0.86 * z.u), dh = denCard() * 0.72, dy = Math.min(ty - dh * 0.55, denFoot - dh * 1.1 - 12); if (!on) { const h = denCard() * 1.08, y = Math.min(ty - denCard() * 0.08, denFoot - h / 2 - 16); list.push({ x: W / 2 - h * 0.36, y: y - h / 2, w: h * 0.72, h, id: 'deck', text: book.deckNews.length ? 'New deck!' : deckOf(book.deck).name, hot: book.deckNews.length > 0, act: () => openDecks(back) }); }
     if (!on && book.table > 1) list.push({ x: W / 2 + side - dh * 0.4, y: dy, w: dh * 0.8, h: dh * 1.1, id: 'level', text: 'Table ' + g.table, act: nextTable });
     // Only what is on the screen, above the buttons, and clear of whatever stands in front of it.
     const foot = Math.min(z.foot * z.u, denFoot - 10), near = list.filter(s => s.id === 'deck' || s.id === 'level'); return list.map(s => {
@@ -163,9 +163,9 @@ function layDen() { toy9.over = ''; denFoot = $('do').getBoundingClientRect().to
 const knock = id => { buzz(10); if (id === 'room') { tone(150, 95, 0.09, 0.5); tone(720, 420, 0.22, 0.05, 'sawtooth', 0.05); } else if (id === 'dares') { hiss(2600, 1400, 0.05, 0.6, 2); hiss(3800, 2200, 0.05, 0.4, 2, 'bandpass', 0.05); } else if (id === 'tree') { tone(330, 250, 0.06, 0.4, 'square'); clay(1, 0.8); } else if (id === 'binder') { tone(130, 80, 0.08, 0.5); hiss(900, 2800, 0.14, 0.4); } else if (id === 'today') hiss(1400, 5200, 0.16, 0.7, 1.5); else clay(2, 0.9); };
 // What stands on the table: your best cards if there is a run waiting, and a pack if there is not.
 function denCards(put) {
-    const z = denPlan(), h = denCard(), y = onTable() - h * 0.08, sway = calm.matches ? 0 : Math.sin(now * 1.1) * 0.16;
+    const z = denPlan(), h = denCard(), y = Math.min(onTable() - h * 0.08, denFoot - h * 0.54 - 16), sway = calm.matches ? 0 : Math.sin(now * 1.1) * 0.16;
     if (running()) { const n = finest.length, gap = h * 0.42; finest.forEach((c, i) => { const k = i - (n - 1) / 2, a = calm.matches ? 1 : clamp((now - endAt - i * 0.06) / 0.35, 0, 1), e = 1 - (1 - a) ** 3; put(W / 2 + k * gap * e, mix(HH + h, y + k * k * h * 0.03, e), i * 4, { q: qm(qz(-k * 0.09 * e), qy(sway * 0.8 + Math.sin(now + i) * 0.05)), h, cell: c.kind, finish: c.finish }); }); return; }
-    put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(g.start).pack] ?? PACK, finish: 1 }); const d = denSpots().find(s => s.id === 'deck'); if (d) put(d.x + d.w / 2, d.y + d.h / 2, 10, { q: qm(qz(0.07), qy(0.25 + sway * 0.4)), h: d.h * 0.92, cell: deckCell(book.deck), glow: pointedAt() === 'deck' ? LIFT9 : 0 });
+    put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(book.deck).pack] ?? PACK, finish: 1 });
 }
 function denOver() {
     o2.globalAlpha = 1; nightOver(); const low = HH < 480; for (const s of denSpots()) {
@@ -205,7 +205,10 @@ function surface(name) {
     const pixels = new Uint32Array(headCtx.getImageData(0, 0, KEEP, CHIN9).data.buffer);
     const points = [], colors = [], side = name === 'left' || name === 'right';
     // Sample inside each texel so rotation leaves no gaps between neighbouring pixels.
-    for (let i = 0; i < pixels.length; i++) if (pixels[i]) {
+    for (let i = 0; i < pixels.length; i++) if (pixels[i] >>> 24) {
+        const sx = i % KEEP, sy = Math.floor(i / KEEP);
+        // Long silhouette whiskers on the source plane detach when the face turns. Keep the fur and muzzle, omit the outer strands.
+        if (!side && sy >= 32 && sy <= 62 && (sx < 20 || sx > 75)) continue;
         for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
             const x = i % KEEP - 50 + a / 3, y = Math.floor(i / KEEP) - 37 + b / 3;
             const skull = Math.max(0, 1 - (x / 29) ** 2 - (y / 28) ** 2);
@@ -251,7 +254,7 @@ function keeperOver(dt) {
     if (art && z.k > 0.35) {
         const take = keeper.reach > 0.25, cell = (take ? TAKE : 0) * KEEP, bob = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 - keeper.mood * 2), part = (a, b, w, h) => o2.drawImage(art, cell + a, b, w, h, x + a * z.k, top + b * z.k, w * z.k, h * z.k);
         part(0, 0, KEEP, SILL); if (!take) { const h = turnedHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
-        for (const a of take ? [10] : [10, 71]) { o2.fillStyle = '#0c060470'; o2.fillRect(x + (a + 2) * z.k, top + 94 * z.k, 16 * z.k, 2 * z.k); part(a, SILL, 19, 4); }
+        for (const a of take ? [10] : [10, 71]) { for (const [rx, ry, color] of [[10, 2.8, '#0c060432'], [8, 1.6, '#0c06045c']]) { o2.fillStyle = color; o2.beginPath(); o2.ellipse(x + (a + 10) * z.k, top + 94 * z.k, rx * z.k, ry * z.k, 0, 0, 7); o2.fill(); } part(a, SILL, 19, 4); }
     } o2.imageSmoothingEnabled = was;
     for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 31 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 30 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
 }

@@ -30,7 +30,7 @@ const collectButton = back => waiting() ? [['Collect ' + (waiting() > 1 ? waitin
 const dareList = () => { const rank = d => book.met.includes(d.id) ? 0 : book.dares.includes(d.id) ? 2 : 1; return H.DARES.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map(x => x.d); };
 function openDares(back, keepPage) {
     if (back) leave = back; mode = 'dares'; shown = []; pack = pile = null; stamping = null; hover = [-999, -999]; if (!keepPage) darePage = 0; const n = waiting(); slips = { list: dareList(), on: null };
-    say('Challenges', n ? n === 1 ? 'One is done. Tap it to collect.' : n + ' are done. Tap them to collect.' : book.dares.length + ' of ' + H.DARES.length + ' done.'); layDares();
+    say('Challenges', n ? n === 1 ? 'One is done. Collect its reward.' : n + ' are done. Collect all their rewards.' : book.dares.length + ' of ' + H.DARES.length + ' done.'); layDares();
 }
 function dareGrid() {
     const low = HH < 480, cols = W >= 1060 ? 3 : W >= 640 ? 2 : 1, snug = low || cols < 2, top = low ? 58 : cols < 2 ? 158 : underSign() - 4, bot = low ? 62 : cols < 2 ? 70 : 92, room = HH - top - bot, gap = snug ? 8 : 12, tall = snug ? 74 : 92, h = clamp(room / Math.max(1, Math.floor(room / (tall + gap))) - gap, tall, tall + 12), rows = Math.max(1, Math.floor((room + gap) / (h + gap))), w = Math.min((W - 16 - (cols - 1) * gap) / cols, 400), per = rows * cols;
@@ -39,7 +39,18 @@ function dareGrid() {
 function slipSpots() { const G = dareGrid(); darePage = Math.min(darePage, G.pages - 1); return slips.list.slice(darePage * G.per, darePage * G.per + G.per).map((d, i) => ({ d, x: W / 2 + (i % G.cols - (G.cols - 1) / 2) * (G.w + G.gap), y: G.top + Math.floor(i / G.cols) * (G.h + G.gap) + G.h / 2, w: G.w, h: G.h, tilt: (((i * 7 + darePage * 3) % 5) - 2) * 0.004 })); }
 function layDares() {
     const G = dareGrid(); $('pockets').replaceChildren(...slipSpots().map(s => { const b = document.createElement('button'), prize = prizeOf(s.d); b.style.cssText = 'left:' + (s.x - s.w / 2) + 'px;top:' + (s.y - s.h / 2) + 'px;width:' + s.w + 'px;height:' + s.h + 'px'; b.setAttribute('aria-label', s.d.name + '. ' + s.d.does + ' Pays ' + prize.name + '. ' + (book.met.includes(s.d.id) ? 'Done, tap to collect' : book.dares.includes(s.d.id) ? 'Collected' : 'Not done yet')); b.addEventListener('click', () => { wake(); tapDare(s); }); return b; }));
-    buttons(...(G.pages > 1 ? [['More ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
+    buttons(...(waiting() ? [['Collect all', collectAll, true]] : []), ...(G.pages > 1 ? [['More ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
+}
+function collectAll() {
+    if (stamping || !waiting()) return;
+    const done = H.DARES.filter(d => book.met.includes(d.id)), prizes = done.map(prizeOf);
+    keep(b => { for (const d of done) H.claim(b, d.id); });
+    rememberDecks(prizes);
+    const tickets = prizes.reduce((n, p) => n + (p.tickets || 0), 0), items = prizes.filter(p => !p.tickets);
+    [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', i * 0.06));
+    const back = leave;
+    if (items.length) { openBoard(items, ['Rewards collected', tickets ? '+' + tickets + ' tickets, plus these unlocks.' : 'New unlocks.'], () => buttons(['Done', back, 'big'])); }
+    else { say('Rewards collected', '+' + tickets + ' tickets.'); buttons(['Done', back, 'big']); }
 }
 function tapDare(s) {
     if (stamping) return; const prize = prizeOf(s.d); slips.on = s.d.id; if (!book.met.includes(s.d.id)) { hiss(1500, 3000, 0.06, 0.4); buzz(6); return say(prize.name, (prize.tickets ? 'Spend them on upgrades.' : prize.does) + (book.dares.includes(s.d.id) ? ' Collected.' : '')); }
@@ -48,9 +59,9 @@ function tapDare(s) {
 // The stamp lands, and then what it was for turns over.
 function moveStamp(dt) {
     const s = stamping; if (!s) return; s.t += dt * (calm.matches ? 2 : 1); const at = slipSpots().find(x => x.d.id === s.id);
-    if (!s.hit && s.t > 0.2) { s.hit = true; keep(b => H.claim(b, s.id)); shake = 1.2; tone(120, 42, 0.22, 1); hiss(900, 200, 0.1, 1.2, 0.7, 'lowpass'); hiss(2600, 1200, 0.03, 0.8, 3); buzz(45); if (at) screenBurst(at.x, at.y, 26, '#ee3e4e', 360); if (s.prize.tickets) { [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', 0.12 + i * 0.06)); if (at) screenBurst(at.x - at.w * 0.38, at.y, 30, '#ffce54', 420); } }
-    if (s.t < 0.95) return; stamping = null; const p = s.prize; if (p.tickets) { say('+' + p.name, 'You have ' + book.tickets + ' tickets.'); slips.list = dareList(); return layDares(); }
-    const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the challenges', more, !p.back], ...(p.note === 'Deck' ? [['Pick a deck', () => openDecks(more)]] : [])));
+    if (!s.hit && s.t > 0.2) { s.hit = true; keep(b => H.claim(b, s.id)); rememberDecks([s.prize]); shake = 1.2; tone(120, 42, 0.22, 1); hiss(900, 200, 0.1, 1.2, 0.7, 'lowpass'); hiss(2600, 1200, 0.03, 0.8, 3); buzz(45); if (at) screenBurst(at.x, at.y, 26, '#ee3e4e', 360); if (s.prize.tickets) { [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', 0.12 + i * 0.06)); if (at) screenBurst(at.x - at.w * 0.38, at.y, 30, '#ffce54', 420); } }
+    if (s.t < 0.55) return; stamping = null; const p = s.prize; if (p.tickets) { say('+' + p.name, 'You have ' + book.tickets + ' tickets.'); slips.list = dareList(); return layDares(); }
+    const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the challenges', more, !p.back], ));
 }
 const wrapped = (text, room) => { const out = ['']; for (const w of text.split(' ')) { const t = (out[out.length - 1] + ' ' + w).trim(); if (o2.measureText(t).width > room && out[out.length - 1]) out.push(w); else out[out.length - 1] = t; } return out; };
 // The small pictures are shrunk once and kept. Shrinking a big one well, for every picture in every frame, is slow and takes a lot of memory.

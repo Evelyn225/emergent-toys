@@ -29,14 +29,16 @@ function boardOver() {
 // ---------- what a run starts with
 // Given somewhere to go back to, it only sets the deck for next time, so a run that can still go on is not lost.
 function openDecks(back) {
-    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'The cards you start a run with.'],
+    keep(b => { b.deckNews = []; });
+    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.deck === d.id ? 'Selected' : book.beat.includes(d.id) ? 'Beaten' : '' })), ['Starting deck', 'Choose the cards you start a run with.'],
         it => buttons(...(it && !it.lock ? [[back ? running() ? 'Use it next run' : 'Use the ' + it.name : 'Play the ' + it.name, () => { keep(b => { b.deck = it.id; }); [0, 5, 12].forEach((n, i) => tone(494 * 2 ** (n / 12), 496 * 2 ** (n / 12), 0.2, 0.14, 'triangle', i * 0.06)); hiss(900, 3600, 0.16, 0.5); back ? back() : begin(); }, true]] : []), ['Back', () => back ? back() : begin(), !(it && !it.lock)]));
 }
 // ---------- what the last run opened
+function rememberDecks(items) { const ids = items.filter(it => it.note === 'Deck').map(it => H.DECKS.find(d => deckCell(d.id) === it.cell)?.id).filter(Boolean); if (ids.length) keep(b => { b.deckNews = [...new Set([...b.deckNews, ...ids])]; }); }
 const newThings = (from, to) => H.LEVELS.slice(from - 1, to - 1).flatMap(l => [...l.decks.map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...l.kinds.filter(k => !book.early.includes(k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...l.charms.map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))]);
 function openNews(back) {
-    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'Added since you last played.' : 'You unlocked these.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
-    openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', () => openNews(back), true]] : []), [back ? 'Back' : g.wave ? 'Play again' : 'Play', () => back ? back() : begin(), !more], ...(decks ? [['Pick a deck', () => openDecks(back)]] : [])));
+    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.3 + i * 0.1 })); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'Added since you last played.' : 'You unlocked these.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
+    openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', () => openNews(back), true]] : []), [back ? 'Continue' : 'Main menu', () => back ? back() : basement(), !more]));
 }
 
 // ---------- three cards made into one
