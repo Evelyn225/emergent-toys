@@ -1,0 +1,29 @@
+name: Dream Slope wipeout pictures (scratch)
+on: { push: { branches: [dream-slope-wipeouts-scratch] } }
+concurrency: { group: zz-wipe, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { part: [back, eyes, outfits, hands] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/zz-wipe.cjs ${{ matrix.part }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "wipe-${{ matrix.part }}", path: out }
+  keep:
+    needs: shots
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: zz-out }
+      - run: |
+          git add -A && git -c user.name=Eve -c user.email=35784752+Evelyn225@users.noreply.github.com commit -qm "Scratch pictures" && git push -q
