@@ -7,11 +7,11 @@ permissions:
 jobs:
   time:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, dream-slope-everything]
+        ref: [main, f2d98f2abd3461a39c26ed73a008725b2a8efd6e, 4fef05613818f3ec6c80ddccc949296a3135af1e]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
