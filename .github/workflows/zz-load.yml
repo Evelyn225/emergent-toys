@@ -1,0 +1,23 @@
+name: Dream Slope sky load times (scratch)
+on:
+  push:
+    branches: [dream-slope-sky-scratch]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        x: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: game }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - shell: bash
+        run: for i in 1 2 3; do echo "#### MAIN"; QUICK=1 TRY= node tools/zz-load.mjs game seed=1; echo "#### SKY"; QUICK=1 TRY= node tools/zz-load.mjs . seed=1; done
