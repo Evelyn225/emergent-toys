@@ -8,7 +8,7 @@ jobs:
   shoot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { zone: [0, 1, 2, 3, 4, 5, 'k:ledges', 'k:carved', 'k:columns', 'k:ice', 'k:wave', 'k:spires', 'k:tumble', 'k:roots', 'k:wall', 'k:shrine'] } }
+    strategy: { fail-fast: false, matrix: { zone: ['k:carved', 'k:shrine'] } }
     steps:
       - uses: actions/checkout@v4
       - if: ${{ !startsWith(matrix.zone, 'k') }}

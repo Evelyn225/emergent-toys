@@ -541,7 +541,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.cliffs ? { CLIFFS: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
@@ -812,11 +812,11 @@ void main() {
   }
   c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
+  c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
 #ifdef CLIFFS
   if (kind > 9) c = alb * mix(.95, 3.4, uNight); // a light behind it
   else if (kind == 3) { vec3 R = reflect(-V, N); float f = .05 + .55 * pow(1. - facing(N, V), 4.), deep = .35 + .65 * texture(uNoise, vec2(vO.x / 7. + vC.b, vO.y / 19.)).b; c += skyTex(R) * f * ao * .8 + vec3(.03, .26, .40) * deep * (uSkyCol * .55 + uSunCol * .07 * (.4 + .6 * sh) + .05 * uNight) * ao; } // light that has been in the ice and come out again
 #endif
-  c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
 #ifdef FAR
   if (vC.a < 1.) c += alb * vec3(1., .86, .56) * (.05 + .10 * pow(1. - facing(N, V), 2.)) * uNight; // there is a light on inside
 #endif
