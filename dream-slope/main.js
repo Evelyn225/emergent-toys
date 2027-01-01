@@ -322,8 +322,25 @@ async function start() {
   const lock = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not allowed here: holding the button down and dragging does the same */ } }; let locked = false, drag = false;
   document.addEventListener('pointerlockchange', () => { const had = locked; locked = document.pointerLockElement === canvas; document.body.classList.toggle('looking', locked); if (had && !locked) pause(); });
   canvas.addEventListener('mousedown', e => { drag = e.button === 0; }); addEventListener('mouseup', () => { drag = false; }); addEventListener('mousemove', e => { if ((locked || drag) && !menu.open && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) turn(e.movementX * .0024, -e.movementY * .0024); });
-  const fingers = new Map(); canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { if (e.button === 0) { wake(); lock(); } return; } canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, now: e.clientY, rest: e.clientY, lead: !fingers.size, at: clock, popped: 0 }); wake(); if (fingers.size > 1 && !tilt.on) { if (S.air) input.jump = 1; input.boost = 1; } });
-  canvas.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (f) f.now = e.clientY; if (!f || !f.lead) return; const w = Math.min(150, innerWidth * .22); if (!tilt.on) input.axis = clamp((e.clientX - f.x) / w, -1, 1); input.at = clock; if (S.air) { if (f.air) { const q = (f.air - e.clientY) / w; input.pitch = Math.abs(q) > .45 ? clamp(q, -1, 1) : 0; } else f.air = e.clientY; } else { input.pitch = 0; if (f.air) { f.air = 0; f.y = e.clientY; f.popped = 0; } if (e.clientY > f.y) f.y += (e.clientY - f.y) * .3; if (!f.popped && f.y - e.clientY > 50) { f.popped = 1; S.load = Math.max(S.load, .7); input.pop = 1; } } });
+  const fingers = new Map(); canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { if (e.button === 0) { wake(); lock(); } return; } canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, trail: [[e.timeStamp, e.clientX, e.clientY]], now: e.clientY, rest: e.clientY, lead: !fingers.size, at: clock, popped: 0 }); wake(); if (fingers.size > 1 && !tilt.on) { if (S.air) input.jump = 1; input.boost = 1; } });
+  canvas.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (f) f.now = e.clientY; if (!f || !f.lead) return; const w = Math.min(150, innerWidth * .22); if (!tilt.on) input.axis = clamp((e.clientX - f.x) / w, -1, 1); input.at = clock; if (S.air) { if (f.air) { const q = (f.air - e.clientY) / w; input.pitch = Math.abs(q) > .45 ? clamp(q, -1, 1) : 0; } else f.air = e.clientY; } else {
+      input.pitch = 0;
+      if (f.air) { f.air = 0; f.trail.length = 0; f.popped = 0; }
+      if (f.popped) return;
+      // Measure a short flick independently of the steering origin. Returning
+      // from a brake to neutral shouldn't count toward the jump distance.
+      const trail = f.trail;
+      while (trail.length && e.timeStamp - trail[0][0] > 180) trail.shift();
+      trail.push([e.timeStamp, e.clientX, Math.min(f.rest, e.clientY)]);
+      for (const [, x, y] of trail) {
+        const rise = y - e.clientY;
+        if (rise >= 72 && rise > 1.5 * Math.abs(e.clientX - x)) {
+          f.popped = 1; S.load = Math.max(S.load, .7); input.pop = 1;
+          break;
+        }
+      }
+    }
+  });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { fingers.delete(e.pointerId); if (!fingers.size) input.axis = input.pitch = input.d = 0; else fingers.values().next().value.lead = true; if (fingers.size < 2) { input.boost = 0; input.jump = 0; } input.at = clock; });
   // or the phone itself is the steering: then a thumb held on the right boosts (or grabs, in the air), and one on the left brakes
   const tilt = new Tilt(), TILT = 'dream-slope-tilt', recall = () => { try { return localStorage.getItem(TILT) === '1'; } catch { return false; } }; let asking = false;
