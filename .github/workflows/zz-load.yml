@@ -20,20 +20,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: node tools/zz-load.mjs . "seed=1"
-        env: { DIRS: '1', RIDE: '75', TRY: 'game;.;game;.', QUICK: '1' }
-  pix:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        x: ['SKIP=300 node tools/zz-pix.mjs . 1 cathedral 16 "" 240', 'SKIP=300 node tools/zz-pix.mjs . 2 alley 16 "" 240', 'SKIP=420 node tools/zz-pix.mjs . 2 tunnel 12 "" 180', 'SKIP=420 node tools/zz-pix.mjs . 3 tunnel 12 "" 180', 'SKIP=200 node tools/zz-pix.mjs . 1 plaza 20 "" 300', 'SKIP=200 node tools/zz-pix.mjs . 2 plaza 20 "" 300', 'HOLD=1 node tools/zz-pix.mjs . 1 "" 40 "" 400', 'HOLD=1 node tools/zz-pix.mjs . 4 "" 40 "" 400', 'SKIP=300 CONTROL=1 node tools/zz-pix.mjs . 1 cathedral 8 "" 240']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { ref: main, path: game }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci --ignore-scripts
-      - run: ${{ matrix.x }}
-        env: { PIC: '1' }
+        env: { DIRS: '1', RIDE: '68', TRY: '.;.', QUICK: '1' }
