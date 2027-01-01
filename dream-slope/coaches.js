@@ -114,10 +114,42 @@ export function track() { // four metres of it, with a light under every other s
 }
 // the mouth of a tunnel, facing back up the hill, with 0 at the floor of it: dressed stone round an arch as wide as the way through, and lit so that you
 // can see from a long way off that it is open. bar: with a stone across it under the glass, where no train comes
+// A true annular wedge. The keystone and its neighbours share radial
+// joints, so the inner edge never dips below the clearance of the bore.
+function archBlock(l, a, b, inner, outer, back, front, colour, gloss=.82) {
+  const point = (t,r,z) => [Math.cos(t)*r, SPRING+Math.sin(t)*r, z];
+  const ring = z => [point(a,inner,z),point(a,outer,z),point(b,outer,z),point(b,inner,z)];
+  const v = [...ring(front),...ring(back)], p = [];
+  for (const [i,j,k,m] of [[0,1,2,3],[7,6,5,4],[4,5,1,0],[5,6,2,1],[6,7,3,2],[7,4,0,3]]) {
+    p.push(...v[i],...v[j],...v[k],...v[i],...v[k],...v[m]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.computeVertexNormals();
+  l.push(paint(g,colour,gloss));
+}
+
 export function portal(bar) {
   const l = [], r = rng(61), W = WIDE, Y = SPRING, stone = () => { const k = r.range(.78, 1.12); return [.40 * k, .37 * k, .35 * k]; }, pale = [.62, .58, .52];
   for (let row = -2; row < 21; row++) { const y = .3 + row * .6; for (let i = -10; i <= 10; i++) { const x = (i + (row & 1 ? .5 : 0)) * .95, a = Math.abs(x), tall = a < 6.4 ? 12.4 : a < 8 ? 10 : 7.2; if (y > tall || a > 9.1 || (y < Y ? a - .47 < W + .3 : Math.hypot(Math.max(0, a - .4), y - Y) < W + .5)) continue; l.push(box(.91, .56, .9 + r.range(-.05, .05), x, y, 0, stone(), .9)); } }
-  const n = 24; for (let i = 0; i <= n; i++) { const a = i / n * PI, key = i === n / 2; put(l, new THREE.BoxGeometry(.60, key ? 1.35 : .86, 1.35), key ? CREAM : i & 1 ? pale : stone(), .85, at(Math.cos(a) * (W + .42), Y + Math.sin(a) * (W + .42), .12, 0, 0, a - Q)); } for (const s of [-1, 1]) for (let i = -1; i < 11; i++) l.push(box(i & 1 ? .74 : .92, .56, 1.35, s * (W + .46), .28 + i * .585, .12, i & 1 ? pale : stone(), .85));
+  // Recessed mortar under the individual blocks. No daylight between them.
+  const count = 25;
+  for (let i=0; i<count; i++) {
+    const a = i*PI/count, b = (i+1)*PI/count, key = i===12;
+    archBlock(l,a,b,W+.06,W+1.18,-.64,.55,IRON);
+    archBlock(l,a+.004,b-.004,W+.012,key ? W+1.25 : W+.97,.51,key ? 1.08 : .8,
+      key ? CREAM : i%2 ? pale : stone());
+    archBlock(l,a,b,W+1.01,W+1.14,.55,.85,TEAL,.42);
+    archBlock(l,a,b,W+.14,W+.207,.8,.83,GOLD,.32);
+  }
+  for (const s of [-1,1]) {
+    l.push(box(1.13,Y+1,1.22,s*(W+.59),(Y-1)/2,-.05,IRON));
+    for (let i=-1; i<11; i++) {
+      l.push(box(i%2 ? .85 : .92,.55,1.35,s*(W+.475),.28+i*.585,.12,i%2 ? pale : stone(),.85));
+    }
+    l.push(box(.067,Y,.09,s*(W+.17),Y/2,.81,GOLD,.3));
+    l.push(box(1.42,.24,1.72,s*(W+.72),Y-.12,.11,TEAL,.5));
+  }
   l.push(box(13.4, .36, 1.6, 0, 12.55, .1, pale, .85), box(13.0, .24, 1.4, 0, 12.25, .1, stone(), .85)); for (let i = -10; i <= 10; i++) l.push(box(.28, .32, .42, i * .62, 12.0, .62, pale, .85));
   for (const s of [-1, 1]) { l.push(box(1.0, 13.6, 1.5, s * 6.5, 6.3, .05, pale, .85), box(1.3, .32, 1.75, s * 6.5, 13.2, .05, stone(), .85), box(1.8, .28, 1.3, s * 7.6, 10.2, 0, pale, .85), box(1.4, .28, 1.3, s * 8.6, 7.4, 0, pale, .85)); ball(l, .46, s * 6.5, 13.75, .05, pale, .85, [1, 1, 1], 12);
     for (const [x, y, k] of [[5.5, 4.4, 2.1], [6.5, 9.4, 1.7]]) { beam(l, [s * x, y + .1, .5], [s * x, y + .7, 1.55], .07, .07, IRON); lantern(l, s * x, y, 1.55, k); } }
@@ -127,6 +159,39 @@ export function portal(bar) {
   return merge(l);
 }
 // what you see of one from too far off to see in: the dark, and the lamps going away down it
+// Only the crossing is seen almost side-on. Return the masonry into the
+// snow bank and carry the stepped wings well past the thin front wall.
+// Like depths(), these measurements are before the crossing's .55 scale.
+export function crossingDepths() {
+  const l = [depths()], slate = [.19,.23,.28], ash = [.43,.45,.46];
+  for (let i=0;i<32;i++) {
+    const a=i*PI/32,b=(i+1)*PI/32;
+    archBlock(l,a,b,WIDE+.02,WIDE+1.5,-6.4,-.38,slate);
+  }
+  l.push(box(13,1.44,6,0,11.67,-3.33,slate),box(13.5,.36,6,0,12.54,-3.33,ash));
+  for (const s of [-1,1]) {
+    l.push(box(2.16,12.6,6,5.5*s,5.2,-3.34,slate));
+    // Stepped retaining walls. The uphill face is what the rider sees first.
+    for (let j=0;j<3;j++) {
+      const x = s*(7.43+j*1.63), h = 10.2-j*2.65;
+      l.push(box(1.65,h+2,7.1,x,h/2-1,-2.98,slate));
+      for (let row=0; row<Math.floor(h/1.25); row++) {
+        for (let k=0;k<3;k++) {
+          l.push(box(1.76,1.18,2.31,x,.61+row*1.25,-.49-2.37*k,(row+k)%2 ? ash : [.34,.35,.38]));
+        }
+      }
+      l.push(box(1.91,.36,7.5,x,h,-2.98,TEAL),box(1.96,.14,7.55,x,h+.22,-2.98,CREAM));
+    }
+    // A glazed signal drum with louvres, visible across the slope.
+    const x = s*7.46;
+    l.push(pipe(.54,.64,1.47,x,11.21,-1.47,LIT,2.15,12));
+    for (const y of [10.54,10.87,11.2,11.53,11.86]) l.push(pipe(.73,.73,.09,x,y,-1.47,TEAL,.42,12));
+    l.push(pipe(.1,.96,.87,x,12.33,-1.47,COPPER,.31,12));
+    ball(l,.19,x,12.86,-1.47,GOLD);
+  }
+  return merge(l);
+}
+
 export function depths() {
   const l = []; for (let i = 0; i < 5; i++) { const k = 1 / (1 + i * .62), z = -1.3 + i * .03, c = [.115, .058, .026].map(v => v * (1 - i * .15)), y = 2.2 * (1 - k); l.push(box(WIDE * 2 * k, SPRING * k, .02, 0, y + SPRING * k / 2, z, c, 1)); put(l, new THREE.CylinderGeometry(WIDE * k, WIDE * k, .02, 22, 1, false, 0, PI), c, 1, at(0, y + SPRING * k, z, Q, 0, 0).multiply(new THREE.Matrix4().makeRotationY(Q))); for (const s of [-1, 1]) ball(l, .17 * k, s * WIDE * k * .9, y + 3.7 * k, z + .08, LIT, 3.6 - i * .4, [1, 1.25, .4], 6); } return merge(l);
 }

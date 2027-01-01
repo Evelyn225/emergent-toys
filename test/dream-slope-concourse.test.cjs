@@ -73,3 +73,19 @@ test('both streets can be ridden straight through and bypassed on either side', 
   }
   P.reseed(0);
 });
+
+test('crossing portals have a deep return behind the facing and keep the train opening clear', async () => {
+  const { portal, crossingDepths } = await import('../dream-slope/coaches.js');
+  const { WIDE, SPRING } = await import('../dream-slope/path.js');
+  const back = crossingDepths();
+  back.computeBoundingBox();
+  assert.ok(back.boundingBox.min.z < -6);
+  for (const g of [portal(false), portal(true), back]) {
+    for (const attr of Object.values(g.attributes)) assert.ok(attr.array.every(Number.isFinite));
+    assert.ok(g.index.array.every(i => i < g.attributes.position.count));
+  }
+  const p = portal(false).attributes.position;
+  for (let i=0; i<p.count; i++) {
+    if (p.getY(i) > 0) assert.ok(Math.hypot(p.getX(i), Math.max(0,p.getY(i)-SPRING)) >= WIDE-.15);
+  }
+});
