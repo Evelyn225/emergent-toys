@@ -94,6 +94,29 @@ export function tangle(kind, lod) {
     for (const p of pts) p.z = fold(p.z);
     pts[0] = start;
     thread(l, pts, thin, q.pick(WOOL), sides); });
+  // A three-strand plait pulled down into scallops. Its pom-poms mark the
+  // low points. Use the same anchors for both distances so it never jumps.
+  const braid = (u, phase) => {
+    const a = TAU * 6 * u + phase;
+    return V((2*u-1)*W, 8.4 - 2.15*Math.sin(2*Math.PI*u)**2 + .15*Math.sin(a),
+      -4 - kind*2 + .16*Math.sin(2*a));
+  };
+  for (let j=0; j<3; j++) {
+    const steps = lod ? 32 : 96;
+    thread(l, Array.from({length: steps+1}, (_,i) => braid(i/steps, TAU*j/3)),
+      .116, WOOL[(kind*2+j*3)%WOOL.length], sides);
+  }
+  for (const u of [.25,.75]) {
+    const p = braid(u,0);
+    thread(l,[p,p.clone().add(V(0,-.47,0))],.044,WOOL[8],sides);
+    for (let j=0;j<6;j++) {
+      const a = TAU*j/6;
+      const q = p.clone().add(V(.26*Math.cos(a),-.48+.26*Math.sin(a),0));
+      l.push(paint(new THREE.IcosahedronGeometry(.19,lod ? 0 : 1),WOOL[(kind+7)%10],.86,new THREE.Matrix4().setPosition(q)));
+    }
+    l.push(paint(new THREE.IcosahedronGeometry(.215,1),LAMPS[kind%3],2.2,
+      new THREE.Matrix4().setPosition(p.clone().add(V(0,-.48,.07)))));
+  }
   each(14, (q, i) => { const x = q.range(-8, 8), y = q.range(6.8, 9.4); l.push(paint(new THREE.IcosahedronGeometry(.14, lod ? 0 : 1), LAMPS[i % 3], 3.6, new THREE.Matrix4().setPosition(nearest(V(x, y, -q() * LEN))))); }); // and a few lamps lost in it
   for (const g of l) for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); return merge(l);
 }

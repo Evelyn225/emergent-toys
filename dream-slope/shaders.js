@@ -747,7 +747,7 @@ void main() {
     c *= 1. - .42 * (1.-edge.x*edge.y) * (1.-smoothstep(.15,.8,max(px.x,px.y)));
   }
   if (vC.a < .05) {
-    vec2 p = vec2(vO.x,vP.z + uOff.z) * .066;
+    vec2 p = vec2(vO.x,vP.z) * .066;
     vec3 a = texture(uNoise,p+uTime*.016).rgb;
     vec3 b = texture(uNoise,p.yx*1.7-uTime*.022).rgb;
     float line = pow(max(0.,1.-abs(a.r+b.b-1.)),9.);

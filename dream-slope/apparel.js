@@ -105,10 +105,21 @@ export function styleRider(P, outfit, g, source, kinds) {
     disc(.032, .009, s * .128, outfit.scarf);
     disc(.013, .005, s * .133, outfit.trim);
   }
+  // A star inset in each ear cup, flush with the raised centre button.
+  for (const s of [-1,1]) for (let j=0;j<4;j++) {
+    const a = j*Math.PI/2;
+    const g = new THREE.ConeGeometry(.008,.021,5).translate(0,.018,0)
+      .rotateZ(a).translate(-.009,.122,s*.133);
+    P.put(g,[...outfit.trim,.22],[HEAD,HEAD,0]);
+  }
   // Chunky buckles on the compression straps, and a reinforced handle above the zip.
   for (const s of [-1, 1]) {
     const block = (w, h, x, tint) => P.put(new THREE.BoxGeometry(.012, h, w).translate(x, .188, .066 * s), [...tint, .32], [CHEST, CHEST, 0]);
     block(.037, .045, -.255, outfit.trim);
     block(.025, .028, -.258, outfit.strap);
+    // Reflective chevrons across the pocket, readable from the chase camera.
+    const tape = new THREE.BoxGeometry(.006,.012,.073).rotateX(-s*.33)
+      .translate(-.258,.128,s*.034);
+    P.put(tape,[...outfit.trim,.19],[CHEST,CHEST,0]);
   }
 }

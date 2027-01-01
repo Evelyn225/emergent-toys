@@ -198,7 +198,7 @@ function diving() {
   return finish();
 }
 
-// A Sierpinski carpet viewed edge on down the length of the pool.
+// A recursive grid seen head on down the length of the pool.
 // Build the border out of four strips, then repeat in each corner opening.
 function gallery() {
   const { slab, finish } = kit();
@@ -220,17 +220,62 @@ function gallery() {
   return finish();
 }
 
+// Paired ticket machines under the station clock. The enamel lid wraps
+// the ends of the oval window bands that run down both platforms.
+function tickets() {
+  const { slab, oval, glint, finish } = kit();
+  for (const s of [-1,1]) {
+    const x = 14*s;
+    slab(x,3,.08,7.96,9,.22,berry);
+    oval(x,8,.12,4,2.3,.76,milk);
+    oval(x,8,.29,3.3,1.78,.72,glass);
+    glint(x,8,1.1,1.42,lemon);
+    for (const d of [-1,1]) {
+      glint(x+d*1.83,8,1,.62,neon);
+      const u = x + d*1.55;
+      slab(u,2,.28,2.66,5.92,.32,lilac);
+      slab(u,3.35,.47,2.34,2.19,.17,plum);
+      slab(u,3.49,.58,1.95,1.42,.09,mint);
+      slab(u,1.69,.54,1.48,.38,.24,glass);
+      slab(u,1.69,.68,1.22,.08,.07,lemon);
+    }
+    slab(x,5.45,.47,7.84,.68,1.1,pearl);
+    slab(x,5.26,1.04,7.73,.13,.06,neon);
+  }
+  return finish();
+}
+
+function depthMarkers() {
+  const { slab, rod, add, finish } = kit();
+  for (const s of [-1,1]) {
+    const x = 14*s;
+    slab(x,6,.06,7.94,16,.22,blue);
+    slab(x,8,.21,5.64,12,.21,white);
+    slab(x,8,.36,1.23,12,.18,ink);
+    slab(x,3,.37,4,.96,.19,ink);
+    for (let j=0; j<12; j++) slab(x+s*3.35,j+1,.23,j%3 ? .51 : 1,.17,.19,light);
+    add(new T.TorusGeometry(1.52,.4,8,32).translate(x,10,.81),coral);
+    for (const e of [-1,1]) {
+      slab(x,10+e*1.5,.82,.48,.83,.83,milk);
+      rod([x+e*2.57,1,.47],[x+e*2.57,13.7,.47],.084,pearl);
+    }
+  }
+  return finish();
+}
+
 // Small fixed batches, shared by every appearance. Keep the sky open above
 // the jump and use the towers to mark the edges of the submerged stretches.
 export const concourses = {
   sugar: [
     [platform, () => true],
+    [tickets, i => i===0],
     [dial, i => i===0 || i===15],
     [ribbon, i => [0,4,8,12,15].includes(i)],
     [railRoof, i => i>4 && i<12 && i!==8]
   ],
   tide: [
     [basin, () => true],
+    [depthMarkers, i => i===0],
     [ceiling, i => (i>=1 && i<=4) || (i>=10 && i<=14)],
     [diving, i => [0,5,9,15].includes(i)],
     [gallery, i => [1,3,6,8,11,13].includes(i)]
