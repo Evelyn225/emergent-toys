@@ -123,7 +123,7 @@ async function start() {
   // snow that gives: how a board sits in it, and what it leaves
   const snow = new Snow(renderer, scene), loose = (x, t) => HILL.powder?.(x, t) ?? 0; let struck = 0; snow.cut0 = snow.felt = 0; const stamps = (snow.draws || []).flatMap(d => ready.ask(d.s));
   const carve = () => {
-    const fall = S.spill?.down || 0, e = clamp(S.edge ?? S.lean, -1, 1), K = Math.max(fall, Math.min(1, S.skid)), a = fall > .5 ? Math.PI / 2 : S.dir - S.th + S.skew, on = !S.air && !S.grind && !S.way && !S.roof && S.v > .2, hold = on ? 1 - smooth(.15, .6, bareness(S.x, S.t)) : 0, sink = S.sink ?? loose(S.x, S.t) * .5, deep = (.022 + sink + .055 * Math.abs(e) * (1 - K) + .075 * K) * hold, heap = q => deep * (.30 + .95 * Math.max(0, q) + .35 * K);
+    const fall = S.spill?.down || 0, e = clamp(S.edge ?? S.lean, -1, 1), K = Math.max(fall * .5, Math.min(1, S.skid)), a = fall > .5 ? Math.PI / 2 : S.dir - S.th + S.skew, on = !S.air && !S.grind && !S.way && !S.roof && S.v > .2, hold = on ? 1 - smooth(.15, .6, bareness(S.x, S.t)) : 0, sink = S.sink ?? loose(S.x, S.t) * .5, deep = (.022 + sink + .055 * Math.abs(e) * (1 - K) + .075 * K) * hold, heap = q => deep * (.30 + .95 * Math.max(0, q) + .35 * K);
     snow.cut0 = on ? deep : 0; snow.sweep(0, S.x, S.t, on && deep > .008, (.135 * Math.abs(Math.cos(a)) + .72 * Math.abs(Math.sin(a))) * (1 - .4 * Math.abs(e) * (1 - K)), deep, heap(-e), heap(e), .62 * Math.abs(Math.cos(a)) + .1);
     if (S.hit > struck + .12 && !S.air && !S.way && !S.roof) snow.crater(S.x + Math.sin(S.dir) * .2, S.t + Math.cos(S.dir) * .2, .42 + .35 * S.hit, (.04 + .15 * S.hit + sink) * hold); struck = S.hit;
     const up = R.y > height(R.x, R.t) + .05, d2 = up ? 0 : (.03 + loose(R.x, R.t) * .45 + .06 * Math.abs(R.lean)) * (1 - smooth(.15, .6, bareness(R.x, R.t))); snow.sweep(1, R.x, R.t, d2 > .008, .14 + .10 * Math.abs(R.lean), d2, d2 * (.3 + Math.max(0, -R.lean)), d2 * (.3 + Math.max(0, R.lean)), .4);
@@ -192,8 +192,8 @@ async function start() {
     else if (what === 'clip') { sound.smash('stake', .3); rumble(.3, .3, 140); }
     else if (what === 'arch') sound.note([0, 1, 2, 3, 4, 5, 4, 2][arch++ % 8], .07);
     else if (what === 'yarn') { sound.note(4, .05); sound.note(7, .035, .09); }
-    else if (what === 'wipe') { rumble(.8, 1, 320); sound.land(11, true); sound.thump(.8); sound.sour(); burst(80, 5.5); words.trick([['いたっ'], ['wipeout']], 0, '', true); if (!chase) S.white = Math.max(S.white, calm ? .15 : .4); /* a face full of snow */ }
-    else if (what === 'knock') { rumble(.3 * o, .7 * o, 130); sound.thump(.2 + .6 * o); burst(14 + 40 * o, 4.5); }
+    else if (what === 'wipe') { rumble(.8, 1, 320); sound.land(11, true); sound.thump(.8); sound.sour(); burst(36, 5.5); words.trick([['いたっ'], ['wipeout']], 0, '', true); if (!chase) S.white = Math.max(S.white, calm ? .15 : .4); /* a face full of snow */ }
+    else if (what === 'knock') { rumble(.3 * o, .7 * o, 130); sound.thump(.2 + .6 * o); burst(5 + 14 * o, 4.5); }
     else if (what === 'up') sound.swish();
     else if (what === 'land') { rumble(.3, o.bad ? .9 : Math.min(.7, .15 + o.air * .3), o.bad ? 280 : 140);
       if (o.hit > 1.5) { sound.land(o.hit, o.bad); burst(24 + o.hit * 7, 3.4); }
@@ -225,7 +225,7 @@ async function start() {
     // snow off the edges: as much as the board pushes out of its way
     const some = q => Math.floor(q) + (Math.random() < q % 1 ? 1 : 0), rnd = (a, b) => a + Math.random() * (b - a);
     if (!S.air && !S.grind && !S.way && !S.roof && S.v > .8) {
-      const e = clamp(S.edge ?? S.lean, -1, 1), K = Math.max(S.spill?.down || 0, Math.min(1, S.skid)), sg = -Math.sign(e), v = Math.min(S.v, 34), sink = S.sink ?? loose(S.x, S.t) * .5, out = snow.cut0 * v * (.25 + 1.3 * Math.abs(e) + 1.5 * K), yaw = S.dir - S.skew, bx = Math.sin(yaw), bt = Math.cos(yaw), y0 = S.y - off.y, rx = dir[1], rt = -dir[0]; // out: roughly litres a hundredth of a second
+      const e = clamp(S.edge ?? S.lean, -1, 1), K = Math.max(S.spill?.down || 0, Math.min(1, S.skid)), sg = -Math.sign(e), v = Math.min(S.v, 34), sink = S.sink ?? loose(S.x, S.t) * .5, out = snow.cut0 * v * (.25 + 1.3 * Math.abs(e) + 1.5 * K) * (S.spill ? .2 : 1) /* not so much that you can't see yourself go over */, yaw = S.dir - S.skew, bx = Math.sin(yaw), bt = Math.cos(yaw), y0 = S.y - off.y, rx = dir[1], rt = -dir[0]; // out: roughly litres a hundredth of a second
       const throw_ = (n, kind) => { for (let i = some(n); i > 0; i--) {
         const q = rnd(-.72, .66), r = Math.random(), brake = Math.random() < K * 1.2, x = S.x + bx * q + (brake ? dir[0] * rnd(.12, .4) : rx * sg * .12), t = S.t + bt * q + (brake ? dir[1] * rnd(.12, .4) : rt * sg * .12);
         // on an edge it peels off to the outside of the turn and is left behind; on the brakes it is ploughed on ahead, low

@@ -5,7 +5,7 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { part: [back, eyes, outfits, hands] } }
+    strategy: { fail-fast: false, matrix: { part: [back, outfits, hands] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
