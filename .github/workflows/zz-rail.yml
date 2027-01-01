@@ -1,0 +1,31 @@
+name: Dream Slope rail pictures (scratch)
+on: { push: { branches: [dream-slope-rail-duck-scratch] } }
+concurrency: { group: zz-rail, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { part: [gaps-old, gaps-new, back, side, eyes, outfits] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: 7eaebbf2eef307253e931cb0775154eee06009d2, path: old }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/zz-rail.cjs ${{ matrix.part }} ${{ matrix.part == 'gaps-old' && 'old' || '.' }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "rail-${{ matrix.part }}", path: out }
+  keep:
+    needs: shots
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: zz-out }
+      - run: |
+          git add -A && git -c user.name=Eve -c user.email=35784752+Evelyn225@users.noreply.github.com commit -qm "Scratch pictures" && git push -q
