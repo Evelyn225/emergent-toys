@@ -41,11 +41,12 @@ export function volume(data) { const t = new THREE.Data3DTexture(data, NX, NY, N
 // what each part is made of
 export const K = { paint: 0, tile: 1, ceiling: 2, room: 3, shutter: 4, glow: 5, metal: 6, plastic: 7, cloth: 8, ice: 9, board: 10, snow: 11, concrete: 12, tank: 13, back: 14, glass: 15, roof: 16, poster: 17, glaze: 18, stone: 19 };
 // mall: where it is in the mall, before the run bends it. info: which of those, and a number of its own. tex: across and up a pane, and how big it is; for a light, how strong, and whether it is steady
+U.uFeet = { value: 0 }; // how high your board is over the mall's floor
 export const mallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, defines: { OUT: 1, MALL: 1 }, side: THREE.DoubleSide,
   vertexShader: /* glsl */`attribute vec3 mall; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vM = mall; vC = color; vT = tex; vI = info; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */`${LIGHT}
-uniform float uClear; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
+uniform float uClear, uFeet; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 float sq(float x) { return x * x; }
 // behind a shop window: a room, worked out from which way you look into it. Some of it is still on the shelves
@@ -66,7 +67,7 @@ vec3 deep(vec2 p, vec3 r, float id) {
   vec2 b = vec2(fract(p.x / 1.7) - .5, fract(p.y / 2.1 - T * .22 - mh1(vec2(floor(p.x / 1.7), 3.))) - .5); c += vec3(.25, .8, .8) * smoothstep(.055, .03, length(b * vec2(1.7, 2.1))) * step(.55, mh1(vec2(floor(p.x / 1.7), id))) * .5; return c; }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= max(dist, 1e-4); int k = int(vI.x + .5); float id = vI.y; vec3 F = unit(cross(dFdx(vP), dFdy(vP)), vec3(0., 1., 0.)); F *= sign(dot(F, V) + 1e-6); vec3 N = unit(vN, F); if (dot(N, F) < 0.) N = -N; vec3 G = N;
-  if (dist < uClear * .6 && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist)) discard;
+  if (dist < uClear * .6 && !(F.y > .8 && inMall(vP).y < uFeet + .25 + .14 * dist) && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist)) discard; // what comes between you and the chase view, but never the floor you are riding on
   vec3 q = vM, alb = vC.rgb * vC.rgb, add = vec3(0.), c; float ao = vC.a, gloss = .05, snow = 0., hgt = 0., near = 1. - smoothstep(5., 40., dist), mid = 1. - smoothstep(40., 190., dist); vec3 A = abs(vN); vec2 p = A.y > max(A.x, A.z) ? q.xz : A.x > A.z ? q.zy : q.xy;
   vec4 big = nz(p / 11.), sm = nz(p / 2.3), fi = nz(p / .41); vec3 T = unit(vec3(-N.z, 0., N.x), vec3(1., 0., 0.)), r = vec3(dot(-V, T), -V.y, max(dot(V, N), 0.)); // r: which way you look in through a pane
   if (k == 5) { // tubes. tex.x: how bright. tex.y: nought for a steady one, one for one that can't hold it, two for one that has gone

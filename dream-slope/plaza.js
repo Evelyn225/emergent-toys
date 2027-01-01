@@ -99,7 +99,7 @@ export class Plaza {
     const from = this.from = p.from, now = p.q > -260 && p.q < PLAZA; this.group.position.set(centre(from) + MALL_X - off.x, plazaFloor(from) - off.y, -from - off.z);
     // the light in there, a bit at a time. It is the same for every one of these, so it only has to be worked out once
     if (!U.uMall.value) { this.baking ||= bake(); const end = performance.now() + (now ? 1e9 : 2); let r; while (!(r = this.baking.next()).done) if (performance.now() > end) break; if (r.done) { U.uMall.value = volume(r.value); this.baking = null; } }
-    U.uMallAt.value.set(-from - off.z, plazaFloor(from) - off.y, 290 + MALL_X - off.x, U.uMall.value ? 1 : 0); U.uMallP.value.set((from * .0045 + 1) % TAU, (from * .0127 + .4) % TAU, (from * .031) % TAU);
+    U.uMallAt.value.set(-from - off.z, plazaFloor(from) - off.y, 290 + MALL_X - off.x, U.uMall.value ? 1 : 0); U.uFeet.value = Y; U.uMallP.value.set((from * .0045 + 1) % TAU, (from * .0127 + .4) % TAU, (from * .031) % TAU);
     // the parts of it: what is right in front of you has to be there, and the rest is done in spare moments
     const here = Math.floor(p.q / BAY); for (const i of this.bays.keys()) if (i < here - BACK) this.drop(i);
     for (const end = performance.now() + 2.5; ;) { let i = Math.max(0, here - 2); while (i < BAYS && this.bays.has(i)) i++; if (i >= Math.min(BAYS, Math.max(1, here + AHEAD))) break; const late = i <= here + 2 && now; if (this.making?.i !== i) this.making = { i, go: bay(from, i) }; let r; do r = this.making.go.next(); while (!r.done && (late || performance.now() < end)); if (!r.done) break; this.add(i, r.value, hull(from, i)); this.making = null; if (!late && performance.now() > end) break; }
