@@ -24,7 +24,7 @@ function inMall(x, t) {
   const p = plazaAt(t, APPROACH);
   if (!p) return false;
   const d = x - centre(t);
-  return d > 5 && Math.abs(d - plazaLine(p.q)) < (p.q < -45 || p.q > PLAZA + 45 ? 14 : 42);
+  return d > 5 && Math.abs(d - plazaLine(p.q)) < (p.q < -45 || p.q > PLAZA + 45 ? 14 : 34);
 }
 
 export const LEN = 48, WRAP = 2880;

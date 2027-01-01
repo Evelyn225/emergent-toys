@@ -206,7 +206,7 @@ export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (!plazaAt(at, APPROACH + 45) && n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { if ([-46, 0, 46].some(d => forkSnow(at + d)?.sg === sg)) continue; const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { if (sg > 0 && plazaAt(at, APPROACH + 46) && !plazaAt(at, -48)) continue; if ([-46, 0, 46].some(d => forkSnow(at + d)?.sg === sg)) continue; const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
@@ -214,7 +214,7 @@ export function lane(x, t) {
   const p = plazaAt(t, APPROACH);
   if (p && x > centre(t)) {
     const u = Math.abs(x - centre(t) - plazaLine(p.q));
-    return 1 - smooth(5, 8, u);
+    if (u < 8) return 1 - smooth(5, 8, u);
   }
   const way = Math.max(onTrail(x, t), strip(x, t), forkLane(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
@@ -268,10 +268,12 @@ export function hill(x, t) { // without what is heaped up over the tunnels
     const bowl = 1.65 * smooth(1, 8, r) + clamp(u, -7, 7) * branch.bank;
     y += weight * (base(t) - .3 + branch.roll + bowl - y);
   }
+  // Shape the snow before adding the original kickers beside the bypass.
+  const mall = d > 4 && d < 102 && plazaAt(t, APPROACH);
+  if (mall) y = plazaSnow(y, t, d, mall.q);
   if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a)); if (a > 5 && a < 20) y += lump(x, t);
   { const k = strip(x, t); if (k) y += (base(t) - y) * k; }
-  const mall = d > 4 && d < 102 && plazaAt(t, APPROACH);
-  return mall ? plazaSnow(y, t, d, mall.q) : y;
+  return y;
 }
 // loose snow, in metres: none on the groomed run, up to your knees beside it, thin where the wind gets at it or where it is steep
 export function powder(x, t) {
