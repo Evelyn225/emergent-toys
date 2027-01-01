@@ -53,21 +53,23 @@ export class Ready {
   }
   // While you ride: the light for the halls a long way down, and the halls themselves (see INDOORS in shaders.js). Never more than a few with
   // the driver at a time, and one thing a frame, so that you don't notice. Nothing changes over until it is ready. places: groups that are
-  // not in the scene yet. far: how far down you are
+  // not in the scene yet, the nearest first. far: how far down you are
   async indoors(scene, places, cam, to, far) {
     const wide = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)), frame = () => new Promise(r => requestAnimationFrame(r)), rest = this.rest = { scene, places: new Set(places), list: INDOORS.list }; let busy = [];
     const asked = o => { this.one.children = [o]; this.r.compile(this.one, this.cam); this.one.children = []; return this.r.properties.get(o.material).currentProgram; }, kind = o => o.isInstancedMesh ? 1 : 0;
     const start = async make => { while ((busy = busy.filter(p => !p.isReady())).length >= (far() > 1200 ? 99 : wide) && this.rest) await frame(); if (!this.rest) return null; const p = make(); if (!busy.includes(p)) busy.push(p); await frame(); return p; };
     const until = async l => { while (this.rest && l.some(p => p && !p.isReady())) await frame(); return this.rest; };
     const one = (group, had = new Map()) => { group.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; let l = had.get(o.material); if (!l) had.set(o.material, l = []); if (!l[kind(o)]) l[kind(o)] = o; }); return had; };
-    const jobs = []; for (const g of places) { const wait = []; for (const l of one(g).values()) for (const o of l) if (o) wait.push(await start(() => asked(kind(o) ? new THREE.InstancedMesh(PLANE, o.material, 1) : new THREE.Mesh(PLANE, o.material)))); jobs.push([g, wait]); if (!this.rest) return; }
-    const on = one(scene), ask = []; for (const e of rest.list) { const l = (on.get(e.m) || [new THREE.Mesh(PLANE, e.m)]).filter(o => o), wait = []; for (const o of l) { const p = await start(() => { indoors(e, true); try { return asked(o); } finally { indoors(e, false); } }); if (!p) return; wait.push(p); } ask.push([e, l, wait]); }
-    for (const [g, wait] of jobs) {
-      if (!await until(wait)) return; const l = []; g.traverse(o => { if (o.isMesh) l.push(o); });
+    const bring = async g => { // a place: its shaders, then all of it sent over, and only then is it there to be seen
+      const wait = [], l = []; for (const k of one(g).values()) for (const o of k) if (o) { const p = await start(() => asked(kind(o) ? new THREE.InstancedMesh(PLANE, o.material, 1) : new THREE.Mesh(PLANE, o.material))); if (!p) return; wait.push(p); }
+      if (!await until(wait)) return; g.traverse(o => { if (o.isMesh) l.push(o); });
       for (const o of l) { const { count, visible } = o; if (o.isInstancedMesh) o.count = Math.max(1, count); o.visible = true; try { this.send(o, cam, to()); } finally { if (o.isInstancedMesh) o.count = count; o.visible = visible; } await frame(); if (!this.rest) return; }
       scene.add(g); rest.places.delete(g);
-    }
+    };
+    const last = places.pop(); for (const g of places) await bring(g); // the mall is the furthest off
+    const on = one(scene), ask = []; for (const e of rest.list) { if (!this.rest) return; const l = (on.get(e.m) || [new THREE.Mesh(PLANE, e.m)]).filter(o => o), wait = []; for (const o of l) { const p = await start(() => { indoors(e, true); try { return asked(o); } finally { indoors(e, false); } }); if (!p) return; wait.push(p); } ask.push([e, l, wait]); }
     for (const [e, l, wait] of ask) { if (!await until(wait)) return; indoors(e, true); e.on = true; for (const o of l) { this.send(o, cam, to()); await frame(); if (!this.rest) return; } }
+    await bring(last);
     this.finish();
   }
   // no more waiting: you are nearly there
