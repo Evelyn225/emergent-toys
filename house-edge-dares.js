@@ -25,7 +25,6 @@ function tick(x, y, r) { o2.fillStyle = '#2c8a5c'; o2.beginPath(); o2.arc(x, y, 
 
 // ---------- the board they are pinned to
 const waiting = () => book.met.length;
-const collectButton = back => waiting() ? [['Collect ' + (waiting() > 1 ? waiting() + ' challenges' : 'your challenge'), () => openDares(back), true]] : [];
 // Ones to collect come first, then the ones still open, then the ones that are over with.
 const dareList = () => { const rank = d => book.met.includes(d.id) ? 0 : book.dares.includes(d.id) ? 2 : 1; return H.DARES.map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map(x => x.d); };
 function openDares(back, keepPage) {
@@ -42,15 +41,29 @@ function layDares() {
     buttons(...(waiting() ? [['Collect all', collectAll, true]] : []), ...(G.pages > 1 ? [['More ' + (darePage + 1) + '/' + G.pages, () => { darePage = (darePage + 1) % G.pages; hiss(1500, 3200, 0.1, 0.5); layDares(); }]] : []), ['Card backs', () => openBacks()], ['Back', () => { const b = leave; $('pockets').replaceChildren(); b(); }, !waiting()]);
 }
 function collectAll() {
-    if (stamping || !waiting()) return;
+    if (mode !== 'dares' || stamping || !waiting()) return;
     const done = H.DARES.filter(d => book.met.includes(d.id)), prizes = done.map(prizeOf);
     keep(b => { for (const d of done) H.claim(b, d.id); });
     rememberDecks(prizes);
-    const tickets = prizes.reduce((n, p) => n + (p.tickets || 0), 0), items = prizes.filter(p => !p.tickets);
+    const tickets = prizes.reduce((n, p) => n + (p.tickets || 0), 0), unlocks = prizes.filter(p => !p.tickets);
+    // Turn every new thing over in sequence, keeping even a large batch short.
+    const gap = Math.min(0.14, 0.85 / Math.max(1, unlocks.length - 1));
+    const items = unlocks.map((p, i) => ({ ...p, reward: true, in: calm.matches ? 0 : 0.48 + i * gap }));
     [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', i * 0.06));
-    const back = leave;
-    if (items.length) { openBoard(items, ['Rewards collected', tickets ? '+' + tickets + ' tickets, plus these unlocks.' : 'New unlocks.'], () => buttons(['Done', back, 'big'])); }
-    else { say('Rewards collected', '+' + tickets + ' tickets.'); buttons(['Done', back, 'big']); }
+    if (items.length && !calm.matches) screenBurst(W / 2, HH * 0.42, 36, '#ffce54', 280);
+    const back = leave, doneButton = () => buttons(['Done', back, 'big']);
+    if (items.length) {
+        const count = items.length + (items.length === 1 ? ' new unlock.' : ' new unlocks.');
+        openBoard(items, ['Rewards collected', (tickets ? '+' + tickets + ' tickets. ' : '') + count], doneButton);
+    } else {
+        slips.list = dareList(); slips.on = null; layDares();
+        say('Rewards collected', '+' + tickets + ' tickets.'); doneButton();
+        if (!calm.matches) {
+            // The challenge slips cover particles in the middle of the board.
+            const sign = $("say").getBoundingClientRect();
+            for (const x of [sign.left, sign.right]) screenBurst(x, sign.bottom - 12, 22, '#ffce54', 300);
+        }
+    }
 }
 function tapDare(s) {
     if (stamping) return; const prize = prizeOf(s.d); slips.on = s.d.id; if (!book.met.includes(s.d.id)) { hiss(1500, 3000, 0.06, 0.4); buzz(6); return say(prize.name, (prize.tickets ? 'Spend them on upgrades.' : prize.does) + (book.dares.includes(s.d.id) ? ' Collected.' : '')); }

@@ -7,8 +7,6 @@ const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(
 // What a charm that grows is giving right now.
 const growth = id => { const n = !g || !g.own(id) ? 0 : id === 'WALLET' ? g.purse() : id === 'ALBUM' ? Math.floor(g.variety() / 5) : id === 'SHAKER' ? g.shaken() : id === 'CROWN' ? g.crowns : 0; return n ? ' Now +' + n + '.' : ''; };
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
-// Removing a card now earns chips instead of costing them.
-const freeCut = () => g.deck.length > H.MIN_DECK;
 const full = it => it.what === 'charm' && g.charms.length >= g.slots;
 
 // With a mouse, or the Tab key, the sign says what something does as soon as you are on it, and goes back to what it said when you leave.
@@ -128,7 +126,7 @@ function breather(note) {
     const p = document.createElement('p'); p.className = 'pairs'; p.textContent = g.merges() ? 'You can merge three matching cards.' : g.ups ? 'Upgrades cost ' + Math.round(g.ups * H.MONEY.rush * 100) + '% more until the next store.' : 'Pick a card to upgrade it.'; $('say').append(p); layDeck();
 }
 const home = note => camp ? breather(note) : shop(note);
-function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'Removing a card earns chips.'); else say('Your deck', g.deck.length + ' cards.' + (g.merges() ? ' You can merge three matching cards.' : '')); layDeck(); }
+function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'Rarer cards earn more chips when removed.'); else say('Your deck', g.deck.length + ' cards.' + (g.merges() ? ' You can merge three matching cards.' : '')); layDeck(); }
 function layDeck() {
     if (deckBack === 'charms') return layCharms(); sortedDeck = [...g.deck].sort((a, b) => a.kind - b.kind || b.finish - a.finish).map(card => ({ card })); if (camp) { const more = Math.ceil(deckRows().length / (deckGrid(deckRows().length).cols * deckGrid(deckRows().length).rows)) > 1; campButtons(more); campBot = Math.max($('do').offsetHeight + (HH < 480 ? 12 : 30), HH >= 480 && W < 700 ? 238 : 0); if (landing && !landing.t) { const all = deckRows(), G = deckGrid(all.length); deckPage = Math.max(0, Math.floor(all.findIndex(d => d.card === landing.card) / (G.cols * G.rows))); } } deckLayout = calcDeckSpots(); const { pages, list } = deckLayout;
     layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (d.merge ? ', can be merged' : ''), () => work(d), false, () => describe(d.card)]));
@@ -139,11 +137,12 @@ function campButtons(more) { buttons(...(more ? [moreCards] : []), ...(g.shelf.l
 // One card out of the deck, and what can be done with it.
 function work(d) {
     const c = d.card, next = H.FINISHES[c.finish + 1]; chosen = c; describe(c); hiss(1500, 3000, 0.06, 0.4);
-    if (cutting) return buttons(['Remove it, earn chips', () => snip(d), true, !g.canCut()], ['Back', () => shop()]);
-    const three = g.canMerge(c); buttons(...(three ? [['Merge three into one ' + next.name.toLowerCase(), () => fuse(d), true]] : []), ...(next ? [['Upgrade to ' + next.name.toLowerCase() + ', ' + g.polishCost(c) + '{c}', () => shine(d), three ? 'price' : true, !g.canPolish(c)]] : []), [g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove it, earn chips', () => snip(d), false, !g.canCut()], ['Done', () => home()], ...(camp ? [['Next wave', fight, 'big']] : []));
+    const remove = g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove for +' + g.cutPay(c) + '{c}';
+    if (cutting) return buttons([remove, () => snip(d), true, !g.canCut()], ['Back', () => shop()]);
+    const three = g.canMerge(c); buttons(...(three ? [['Merge three into one ' + next.name.toLowerCase(), () => fuse(d), true]] : []), ...(next ? [['Upgrade to ' + next.name.toLowerCase() + ', ' + g.polishCost(c) + '{c}', () => shine(d), three ? 'price' : true, !g.canPolish(c)]] : []), [remove, () => snip(d), false, !g.canCut()], ['Done', () => home()], ...(camp ? [['Next wave', fight, 'big']] : []));
     if (next) { const p = document.createElement('p'); p.className = 'next'; p.textContent = H.upgradeDoes(c); $('do').prepend(p); }
 }
-function snip(d) { if (!g.cut(d.card)) return; const again = cutting; keepRun(); hiss(5200, 2400, 0.09, 0.9, 2); hiss(3600, 1500, 0.14, 0.7, 2); buzz([20, 30, 20]); screenBurst(d.x, d.y, 30, COLOR[d.card.kind], 340); if (camp) breather(); else openDeck(again); say(fullName(d.card) + ' removed', g.deck.length + ' cards left.' + (g.canCut() ? ' The next one ' + ('earns chips') + '.' : '')); }
+function snip(d) { const paid = g.cutPay(d.card); if (!g.cut(d.card)) return; const again = cutting; keepRun(); hiss(5200, 2400, 0.09, 0.9, 2); hiss(3600, 1500, 0.14, 0.7, 2); buzz([20, 30, 20]); screenBurst(d.x, d.y, 30, COLOR[d.card.kind], 340); if (camp) breather(); else openDeck(again); say(fullName(d.card) + ' removed', 'You earned ' + paid + ' chips. ' + g.deck.length + ' cards left.'); }
 function shine(d) {
     if (!g.polish(d.card)) return; keepRun(); const n = d.card.finish; keep(b => H.collect(b, [d.card])); [0, 4, 7, 11, 14].slice(0, n + 1).forEach((x, i) => tone(660 * 2 ** (x / 12), 662 * 2 ** (x / 12), 0.35, 0.13, 'triangle', i * 0.07)); buzz(20 * n); screenBurst(d.x, d.y, 24 + n * 14, n === 3 ? '#ffce54' : SHINE[n], 400); layDeck();
     const now2 = deckSpots().list.find(x => x.card === d.card); if (now2) work({ ...now2, card: d.card }); say(fullName(d.card), H.finishDoes(d.card.kind, n));

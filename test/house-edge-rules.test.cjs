@@ -75,6 +75,27 @@ test('a killed die lands flat and pays the number on top', () => {
   }
 });
 
+test('killed dice and chips can fall off the back and pay exactly once, even at wave end', () => {
+  for (const type of ['die', 'chip']) for (const last of [false, true]) {
+    const z = H.FAR, [g, [e]] = table([[0, z, type]]);
+    if (last) g.queue = [];
+    g.hand[0] = g.make(KIND.SLICE);
+    assert.ok(g.throwCard(0, [0, 4, 7], [0, 0, z], 22));
+    let fell = false; const payments = [];
+    for (let i = 0; i < 450; i++) {
+      g.step(1 / 90);
+      if (e.p[2] < H.BACK_EDGE && e.p[1] < -3) fell = true;
+      payments.push(...g.events.splice(0).filter(event => event.what === 'pay'));
+    }
+    assert.ok(e.dead && fell, type + ' should fall below the rear edge rather than land on invisible felt');
+    assert.ok(!g.enemies.includes(e));
+    assert.strictEqual(payments.length, 1);
+    assert.strictEqual(payments[0].n, H.MONEY.off);
+    assert.strictEqual(payments[0].off, true);
+    if (last) assert.ok(!g.fighting, 'the last falling body still clears the wave');
+  }
+});
+
 test('hands never run dry, even with three cards', () => {
   const g = H.create({ random: rng(5) }); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }];
   for (let n = 0; n < 40; n++) { for (let i = 0; i < 3; i++) if (g.hand[i]) g.throwCard(i, [0, 4, 7], [0, 0, -9], 22); run(g, 0.3); }
@@ -328,6 +349,25 @@ test('removing a card earns chips, and the store has a card that goes with your 
   const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.cutCost(), 0);
   const chips = g.chips; assert.ok(g.cut(g.deck[0])); assert.ok(g.chips > chips); assert.strictEqual(g.cutCost(), 0);
   for (let i = 0; i < 60; i++) { g.deck = [g.make(KIND.FROST)]; g.stock(); const k = g.shelf.find(s => s.card).card.kind; assert.ok(k === KIND.FROST || H.partners(KIND.FROST).includes(k)); }
+});
+
+test('removal pays a fixed positive amount per finish regardless of previous cuts or wave', () => {
+  const g = shopping(0), amounts = [3, 5, 8, 12, 20];
+  g.deck = Array.from({ length: H.MIN_DECK }, () => g.make(KIND.FROST));
+  for (const wave of [3, 12]) {
+    g.wave = wave;
+    for (let f = 0; f < amounts.length; f++) {
+      const card = g.make(KIND.SLICE, f);
+      g.deck.push(card); const before = g.chips;
+      assert.equal(g.cutPay(card), amounts[f]);
+      assert.ok(g.cut(card));
+      assert.equal(g.chips - before, amounts[f]);
+    }
+  }
+  assert.equal(g.deck.length, H.MIN_DECK);
+  assert.ok(!g.cut(g.deck[0]), 'minimum deck size stays intact');
+  const card = g.make(KIND.SLICE, 4); g.deck.push(card); g.fighting = true;
+  assert.ok(!g.cut(card), 'no removing a card mid-wave');
 });
 
 test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {
