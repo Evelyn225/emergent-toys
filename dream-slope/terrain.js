@@ -159,6 +159,7 @@ const ROOM = Object.fromEntries(Object.entries({ gate: [12, 0, ...[-6, -5.2, -4,
 const roomOf = o => o.far ? null : ROOM[o.kind === 'rock' && o.s > 1.3 ? 'boulder' : o.kind.replace(/\d+$/, '')];
 // where else to try, [away from the run, along it], before it is left out
 const ELSEWHERE = [[0, 0], [0, 1.7], [0, -1.7], [1.7, 0], [2, 2], [2, -2], [0, 3.4], [0, -3.4], [3.4, 0], [3, 3], [3, -3]], LINE = new Tramway();
+const DOORS = .2; // how many of the doors that could stand do: about one every five kilometres beside the run
 
 export class Terrain {
   // later: leave the making of all that stands on it to whoever asked, a piece at a time, so that the page can breathe between them
@@ -197,7 +198,7 @@ export class Terrain {
       }
       for (const [o, m] of stay) claim(plot, o, m); for (const [o, m, side] of l) if (side > 0 || side && crags) claim(plot, o, m);
     }
-    return out;
+    return out.filter(o => o.kind !== 'door' || hash2(Math.round(o.t), 53 + seed) < DOORS); // last of all, so that nothing moves into where the others would have been
   }
   stand(k) { // what would like to stand on this strip, the same every time it is asked
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
