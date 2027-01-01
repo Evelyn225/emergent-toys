@@ -25,6 +25,7 @@ function screens(ids, reduced = false) {
     charmOf: id => c.H.CHARMS.find(it => it.id === id),
     charmCell: id => 60 + c.H.CHARMS.findIndex(it => it.id === id)
   });
+  dom.do.getBoundingClientRect = () => ({ top: c.HH - (c.actions.length > 3 ? 110 : 58) });      // a fourth button starts a second row on a phone
   vm.runInContext(src('house-edge.js'), c);
   c.H = vm.runInContext('HouseEdge', c);
   c.book = c.H.book(JSON.stringify({ v: 1, met: ids, tickets: 10, shown: true }));
@@ -85,5 +86,13 @@ test('a large collection still shows every unlock with a bounded reveal time', (
       const [x, y, h] = c.boardAt(i);
       assert.ok(h > 0 && x - h * 0.36 >= 0 && x + h * 0.36 <= W && y - h / 2 >= 0 && y + h / 2 <= HH, 'all rewards fit');
     }
+  }
+});
+
+test('challenges stay clear of the buttons on every page, with or without one to collect', () => {
+  for (const ids of [['MERGE'], []]) for (const [W, HH] of [[320, 568], [375, 667], [393, 852]]) {
+    const { c, dom, click } = screens(ids); Object.assign(c, { W, HH }); c.openDares(() => {});
+    const pages = vm.runInContext('dareGrid().pages', c); assert.ok(pages > 1);
+    for (let i = 0; i < pages; i++, click('More')) for (const slip of dom.pockets.children) { const top = parseFloat(slip.style.cssText.match(/top:([\d.]+)px/)[1]), tall = parseFloat(slip.style.cssText.match(/height:([\d.]+)px/)[1]); assert.ok(top + tall <= dom.do.getBoundingClientRect().top, `${W}x${HH} page ${i + 1}`); }
   }
 });
