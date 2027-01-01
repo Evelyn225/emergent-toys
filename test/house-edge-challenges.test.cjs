@@ -11,7 +11,7 @@ function screens(ids, reduced = false) {
   const dom = { say: element(), pockets: element(), do: element() };
   const quiet = () => {};
   const c = vm.createContext({
-    W: 393, HH: 852, now: 0, PACK: 32, DECK_CELL: 100, BACK: 200,
+    W: 393, HH: 852, now: 0, PACK: 32, DECK_CELL: 100, BACK: 200, myBack: 201,
     mode: 'over', leave: null, shown: [], pack: null, pile: null, hover: [-999, -999],
     calm: { matches: reduced }, SHINE: ['gold','blue','green','red','white'],
     document: { createElement: element }, $: id => dom[id],
@@ -46,6 +46,7 @@ test('results point to the challenge board and never claim rewards directly', ()
   assert.deepEqual(Array.from(items, item => item.note), ['Card', 'Charm', 'Deck', 'Card back']);
   assert.ok(items.every((it, i) => it.reward && it.in > 0 && (!i || it.in > items[i - 1].in)), 'stagger the reveals');
   assert.match(c.words[1], /\+15 tickets/);
+  c.boardCards((x, y, depth, card) => assert.equal(card.back, c.myBack, 'hide charms until their flip'), 0);
   for (let i = 0; i < 100; i++) c.boardCards(() => {}, 1 / 60);
   assert.ok(items.every(it => it.in === 0));
   assert.equal(c.bursts, 5, 'one celebration, then one burst for each reveal');

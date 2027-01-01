@@ -50,7 +50,7 @@ function collectAll() {
     const gap = Math.min(0.14, 0.85 / Math.max(1, unlocks.length - 1));
     const items = unlocks.map((p, i) => ({ ...p, reward: true, in: calm.matches ? 0 : 0.48 + i * gap }));
     [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', i * 0.06));
-    if (!calm.matches) screenBurst(W / 2, HH * 0.42, 36, '#ffce54', 280);
+    if (items.length && !calm.matches) screenBurst(W / 2, HH * 0.42, 36, '#ffce54', 280);
     const back = leave, doneButton = () => buttons(['Done', back, 'big']);
     if (items.length) {
         const count = items.length + (items.length === 1 ? ' new unlock.' : ' new unlocks.');
@@ -58,6 +58,11 @@ function collectAll() {
     } else {
         slips.list = dareList(); slips.on = null; layDares();
         say('Rewards collected', '+' + tickets + ' tickets.'); doneButton();
+        if (!calm.matches) {
+            // The challenge slips cover particles in the middle of the board.
+            const sign = $("say").getBoundingClientRect();
+            for (const x of [sign.left, sign.right]) screenBurst(x, sign.bottom - 12, 22, '#ffce54', 300);
+        }
     }
 }
 function tapDare(s) {

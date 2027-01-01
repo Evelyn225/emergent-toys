@@ -9,9 +9,9 @@ const packDoes = id => packOf(id).does || 'Five cards from ' + listed(g.inPack(i
 const mine = () => H.openTo(book.xp, book.early, book.dares), myLevel = () => H.levelOf(book.xp).n;
 
 function boardAt(i) {
-    const n = board.items.length, low = HH < 480, top = low ? 78 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
-    for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), h = Math.min(w / cols * 0.9 / 0.72, room / rows * 0.88, 290); if (!best || h > best.h) best = { cols, rows, h }; }
-    const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h];
+    const n = board.items.length, reward = board.items[0].reward, low = HH < 480, top = low ? 78 : reward ? 150 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
+    for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), h = Math.min(w / cols * 0.9 / 0.72, room / rows * (reward ? 0.8 : 0.88), 290); if (!best || h > best.h) best = { cols, rows, h }; }
+    const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * (reward ? 1.24 : 1.12), h];
 }
 function openBoard(items, words, ask) { mode = 'board'; shown = []; pack = null; pile = null; hover = [-999, -999]; board = { items, on: -1, ask, words }; say(...words); ask(null); layBoard(); }
 function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', locked. ' + it.lock.text : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); boardTell(it); board.ask(it); }, false, () => boardTell(it)])); }
@@ -27,7 +27,7 @@ function boardCards(put, dt) {
             if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); }
         }
         const on = !animating && board.on === i;
-        put(x, y - (on ? h * 0.04 : pop * h * 0.03), near || on ? 30 : pop * 24, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h: h * (1 + pop * 0.045), cell: it.cell, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : pop * 0.35) });
+        put(x, y - (on ? h * 0.04 : pop * h * 0.03), near || on ? 30 : pop * 24, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h: h * (1 + pop * 0.045), cell: it.cell, back: it.reward ? myBack : undefined, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : pop * 0.35) });
     });
 }
 function boardOver() {
@@ -35,9 +35,17 @@ function boardOver() {
         const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24);
         if (it.reward && it.in > 0.17) return;
         if (it.lock) tag(it.lock.tag, x, y, z, 'paper');
-        else if (it.reward && it.back) { // Unlike cards, card backs do not print their names on the art.
-            o2.font = z + 'px House, Georgia'; const fit = Math.max(10, Math.min(z, z * Math.max(1, h * 0.8 - 14) / Math.max(1, o2.measureText(it.name).width)));
-            tag(it.name, x, y + h * 0.36, fit);
+        else if (it.reward) {
+            // Keep the whole plaque inside its column, even for long card-back names.
+            const text = it.back ? it.name : it.note;
+            o2.save();
+            o2.font = Math.round(z) + 'px House, Georgia';
+            const width = o2.measureText(text).width + Math.round(z) * 0.9 + 6;
+            const scale = Math.min(1, (h * 0.8 - 4) / width, h / 120);
+            o2.translate(x, y + h * (it.back ? 0.36 : -0.57));
+            o2.scale(scale, scale);
+            tag(text, 0, 0, z);
+            o2.restore();
         } else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z);
     });
 }
