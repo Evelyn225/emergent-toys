@@ -209,7 +209,7 @@ export class Ride {
       this.square();
       S.skid = S.skidV = 0;
     }
-    S.load = 0; S.armed = 0; S.grind = 0; S.fifty = false; S.keep = S.assist && Math.abs(S.x - centre(S.t)) < 7 && Math.abs(S.dir - heading(S.t + 6)) < .32; /* going along the path, not leaving it */ S.wind = S.lean; S.log.leave(); S.on('leave', up); }
+    S.load = 0; S.armed = 0; S.grind = 0; S.fifty = false; S.keep = S.assist && Math.abs(S.x - centre(S.t)) < 7 && Math.abs(S.dir - heading(S.t + 6)) < .32; /* going along the path, not leaving it */ S.wind = S.lean; S.takeoffStance = S.face; S.log.leave(); S.on('leave', up); }
 
   inAir(dt, input, s, auto) {
     const S = this, ox = S.x, oy = S.y, ot = S.t; S.air += dt; if (S.air < dt * 1.5) S.help = S.keep ? 1 : 0; S.sink = damp(S.sink, 0, 12, dt); S.soft = damp(S.soft, 0, 2, dt); S.edge = damp(S.edge, 0, 14, dt);
@@ -242,7 +242,10 @@ export class Ride {
     // make the shortest correction to an upright, forward-facing landing.
     S.askS = damp(S.askS, big && turn ? s : 0, 20, dt); S.askF = damp(S.askF, big && over ? f : 0, 18, dt); const rate = 12 + 9 * (1 - smooth(.1, .6, left));
     const settle = (at, v, q) => clamp(-(near(at + v * .16, q) - v * .16) * rate / 3.6, -7, 7);
-    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : soon ? settle(S.spin + S.spun - S.lag, S.spinV, 2 * PI) : 0, turn && big ? 15 : soon ? rate : 25, dt);
+    // A switch rider who never asks for a spin should land switch. Correct
+    // only the residual brake angle. Steering still requests a forward finish.
+    if (turn && big) S.takeoffStance = 0;
+    S.spinV = damp(S.spinV, turn && big ? -S.askS * (input.boost ? 7 : 5) : soon ? settle(S.spin + S.spun - S.lag - (S.takeoffStance || 0), S.spinV, 2 * PI) : 0, turn && big ? 15 : soon ? rate : 25, dt);
     S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : 0, over && left > .3 ? 13 : soon ? rate : 25, dt);
     S.spin += S.spinV * dt; S.flip += S.flipV * dt; const hold = input.jump && S.air > .12; S.grab = damp(S.grab, hold ? 1 : 0, 10, dt); if (hold) S.held += dt;
     { const g = S.log.air(S, dt, s, f, hold); if (g) S.on('grab', g); }
