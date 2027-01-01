@@ -8,12 +8,12 @@ jobs:
   shoot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { zone: ['k:carved', 'k:shrine'] } }
+    strategy: { fail-fast: false, matrix: { zone: ['k:carved,shrine', 'k:wall'] } }
     steps:
       - uses: actions/checkout@v4
       - if: ${{ !startsWith(matrix.zone, 'k') }}
         uses: actions/checkout@v4
-        with: { ref: 7eaebbf2eef307253e931cb0775154eee06009d2, path: game }
+        with: { ref: 31b67b971311b1ae6cd335c5db4d43cadc2b07ef, path: game }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
