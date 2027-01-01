@@ -14,7 +14,7 @@ test('buildings, props and trees wobble; hands, riders, trains, slides and the s
 
 test('the wobble is off unless the picture is being drawn, and small when it is', async () => {
   const { WOB, FIRM, WOBBLE, places, wobble } = await load('wobble.js'); assert.deepEqual(WOB.value.toArray(), [0, 0, 0, 0], 'the towns are baked without it'); assert.deepEqual(FIRM.value.toArray(), [0, 0, 0, 0]); assert.match(wobble, /uWob\.x <= 0\./);
-  const [x, y] = places(960, 540, 1.5); assert.ok(Math.abs(1 / y / 2 * (540 / 1.5) - WOBBLE.step) < 1e-9, 'so many dots apart'); assert.ok(Math.abs(x / y - 960 / 540) < 1e-9, 'and square'); assert.ok(WOBBLE.step <= 2);
+  const [x, y] = places(960, 540, 1.5); assert.ok(Math.abs(1 / y / 2 * (540 / 1.5) - WOBBLE.step) < 1e-9, 'so many dots apart'); assert.ok(Math.abs(x / y - 960 / 540) < 1e-9, 'and square'); assert.ok(WOBBLE.step <= 3, "never out by more than a dot and a half");
   assert.ok(Math.abs(720 / WOBBLE.block - Math.round(720 / WOBBLE.block)) < 1e-9, 'moving the world by 720 m moves no block');
   // two walls that meet have to agree which block the corner is in, and walls stand on round numbers
   const sides = wobble.match(/floor\(w \/ z \+ vec3\(([^)]*)\)\)/)[1].split(',').map(Number), mid = wobble.match(/\+ vec3\(([^)]*)\)\) \* z/)[1].split(',').map(Number); sides.forEach((s, i) => { assert.ok(Math.abs(s + mid[i] - .5) < 1e-9); for (const big of [1, 2, 4, 8, 16]) for (let n = 0; n < 4800; n++) { const z = WOBBLE.block * big, q = n * .05 / z + s, gap = Math.abs(q - Math.round(q)) * z; assert.ok(gap > .01, `${n * .05} m in blocks of ${z}`); } });

@@ -7,7 +7,7 @@ import * as THREE from './three.module.min.js';
 // the same block of the world moves as one, so that a wall goes corner by corner but a statue keeps its face: things had far fewer corners then. Past
 // `by` metres the blocks are twice as big, and again at twice that, so they always look about as big. from, to: metres, where it begins to fade and where
 // it is gone. near: and where it comes in
-export const WOBBLE = { step: 1.5, block: 2.4, by: 40, from: 160, to: 900, near: [.6, 2.4] };
+export const WOBBLE = { step: 2.5, block: 3.6, by: 30, from: 160, to: 900, near: [.6, 2.4] };
 
 // shared by everything that wobbles. x, y: how many places there are from the middle of the screen to the edge, or 0, and then nothing moves. z, w: the
 // shift each frame is given to smooth the edges (post.js), which is taken off first, or things would shiver when nobody is moving
@@ -21,7 +21,7 @@ export const wobble = /* glsl */`uniform vec4 uWob;
 vec4 wob(vec3 w, vec3 n) {
   vec4 e = viewMatrix * vec4(w, 1.), c = projectionMatrix * e; if (uWob.x <= 0. || c.w < ${f(WOBBLE.near[0])} || c.w > ${f(WOBBLE.to)}) return c;
   float z = ${f(WOBBLE.block)} * exp2(floor(log2(max(c.w / ${f(WOBBLE.by)}, 1.))));
-  vec4 m = projectionMatrix * viewMatrix * vec4((floor(w / z + vec3(.131944, .277778, .423611)) + vec3(.368056, .222222, .076389)) * z, 1.); // the middle of its block. Walls stand on round numbers, and the sides of the blocks don't, whatever their size
+  vec4 m = projectionMatrix * viewMatrix * vec4((floor(w / z + vec3(.087963, .185185, .282407)) + vec3(.412037, .314815, .217593)) * z, 1.); // the middle of its block. Walls stand on round numbers, and the sides of the blocks don't, whatever their size
   vec2 s = m.xy / max(m.w, .3) + uWob.zw, d = (floor(s * uWob.xy + .5) / uWob.xy - s) * smoothstep(${f(WOBBLE.near[0])}, ${f(WOBBLE.near[1])}, c.w) * (1. - smoothstep(${f(WOBBLE.from)}, ${f(WOBBLE.to)}, c.w));
   vec3 N = mat3(viewMatrix) * n; float a = dot(N, e.xyz) / c.w, b = dot(N.xy, d / vec2(projectionMatrix[0][0], projectionMatrix[1][1]));
   c.xy += d * c.w; c.z += projectionMatrix[3][2] * (abs(b) < abs(a) * .03 ? b / a : sign(a) * sign(b) * .03); return c; // all but edge on, it would slide for miles
