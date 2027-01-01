@@ -48,6 +48,7 @@ export const inside = (b, x, t, y, more = 0) => { const e = b.e, q = b.s * b.s, 
 
 export class Ride {
   solid = null; idle = 0; tries = 0; brushed = 0; fifty = false;
+  fell = false; // gone over the edge: nothing counts, not even what you do on the way back in, until you are on the snow again
   log = new Log(); // what you are in the middle of doing, so that it can be named
   // side: which way across the brakes have the board, and how far. skew: how far across it is. lag: how far you have yet to come round after it. twist: the board from where you
   // face. came: which way you have just turned round, until you let go. meant: riding backwards because you turned round that way yourself. busy: how much of you is taken up by turning
@@ -84,9 +85,11 @@ export class Ride {
     if (!S.grind || (!S.rim && (!bar || bar.tube || bar.wide))) S.fifty = false;
     else if (!auto && (lockPressed && !S.lockHeld && !S.justCaught) && !S.fifty) { S.fifty = true; S.on('fifty'); }
     S.lockHeld = lockPressed; S.justCaught = false;
+    if (S.fell && !S.air) S.log.up();
     S.log.see(S, bar);
-    S.pending += S.log.owed; S.log.owed = 0;
-    if (!S.air) S.bail = S.over_t = S.rode = S.decked = null; if (!S.air && !S.roof) S.idle = S.tries = 0; if (!S.dream && !S.way && !S.roof?.it && (S.bail != null ? S.y < base(S.t) - 75 && S.y < S.bail - 60 : S.y < base(S.t) - 75 || Math.abs(S.x - centre(S.t)) > 260)) { S.dream = .001; S.on('fall'); }
+    S.pending = S.fell ? 0 : S.pending + S.log.owed; S.log.owed = 0;
+    if (!S.air && !S.dream) S.fell = false;
+    if (!S.air) S.bail = S.over_t = S.rode = S.decked = null; if (!S.air && !S.roof) S.idle = S.tries = 0; if (!S.dream && !S.way && !S.roof?.it && (S.bail != null ? S.y < base(S.t) - 75 && S.y < S.bail - 60 : S.y < base(S.t) - 75 || Math.abs(S.x - centre(S.t)) > 260)) { S.dream = .001; S.fell = true; S.on('fall'); }
     if (S.dream) { S.dream += dt * (S.door || S.lost ? 5 : 2.2); S.white = smooth(0, 1, S.dream); if (S.dream > 1.1) S.lost ? this.free(hits, solids) : this.exit(); } else S.white = damp(S.white, 0, 2.4, dt);
   }
   // The brakes put the board across the hill, on your heels, facing down it, or on your toes with your back to it. Push left or right and it goes
@@ -260,6 +263,7 @@ export class Ride {
     S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; if (half % 2 || !S.face) S.meant = 0; S.flipped = near(S.flip, 2 * PI); const flip = S.flip, spin = S.spin; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13) * (1 - .45 * smooth(.05, .35, auto ? 0 : powder(S.x, S.t))); /* powder takes some of it */ S.th = S.dir - deflect; S.yaw -= deflect; S.spun += S.lag - deflect; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
     if (bad && !auto) { const severity = Math.max(smooth(1.1, 2.2, pitchError), smooth(1.15, PI / 2, Math.abs(off)));
       S.v *= .9 - .28 * severity; S.shake = .24 + .56 * severity; S.combo = S.pending = 0; S.log.line(); S.on('land', { hit, air, bad }); return; }
+    if (S.fell) { S.pending = S.held = 0; S.log.line(); S.on('land', { hit, air, fell: true }); return; }
     const did = S.log.land({ spin, flip, face: was, air, held: S.held, out: S.bail != null && !S.decked });
     const pts = Math.round(S.pending) + (auto ? 0 : did.half * 250 + (was && did.half ? 150 : 0) + did.over * 900 + Math.round(S.held * 40) * 10 + (air > .9 ? Math.round(air * 15) * 10 : 0) + did.pts); S.pending = 0; const trick = did.half > 0 || did.over > 0 || S.held > .3 || !auto && did.own || pts > 400;
     if (trick) this.earn(pts); S.on('land', { hit, air, half: did.half, over: did.over, flip, tube: S.tube, from: was, held: S.held, pts, trick, auto, words: did.words }); S.held = 0;

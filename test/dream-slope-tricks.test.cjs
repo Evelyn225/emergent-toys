@@ -312,3 +312,17 @@ test('a moving train pushes a slow rider clear and carries a landing forward', a
   S.train(1 / 60, 0);
   assert.ok(S.roof && S.v >= S.tram.v && S.dir === q.a);
 });
+
+test('going over the edge ends the trick: nothing from before the white, in it or on the way back down counts', async () => {
+  const { Ride } = await load('ride.js'), { base, centre, rail, railTop } = await load('path.js');
+  const fall = (keys, { pending = 0, low = -60, fps = 60 } = {}) => { const S = new Ride(900), said = []; let back = false; S.v = 20; S.leave(0); S.x = centre(900) - 220; S.y = base(900) + low; S.bail = base(900); S.vy = -10; S.pending = pending; S.on = (k, o) => { said.push(k); if (k === 'exit') back = true; if (k === 'land') { said.land = o; } };
+    for (let i = 0; i < fps * 12 && !said.land; i++) S.step(1 / fps, { ...idle, ...keys(S.air, back) }); assert.ok(said.includes('fall') && said.includes('exit') && said.land, `${said}`); return { S, land: said.land }; };
+  for (const fps of [30, 60, 144]) for (const [name, keys, o] of [['nothing', () => ({})], ['a spin held all the way', () => L], ['a flip held all the way', a => a > .05 ? D : {}], ['both', a => a > .05 ? { l: 1, d: 1 } : {}], ['a spin, let go in the white', (a, back) => back ? {} : R], ['a grab', () => HOLD], ['off a grind', () => ({}), { pending: 1500 }], ['a spin on the way back in', (a, back) => back && a < 1 ? L : {}]]) {
+    const { S, land } = fall(keys, { fps, ...o }); assert.equal(S.score, 0, name); assert.equal(S.combo, 0, name); assert.equal(S.pending, 0, name); assert.ok(!land.trick && !land.words, `${name}: ${land.words}`);
+    // and the next one is worth what it always was, with nothing of the last one in its name
+    for (let i = 0; i < 20; i++) S.step(1 / 90, { ...idle }); assert.equal(S.fell, false); let next; S.on = (k, q) => { if (k === 'land') next ??= q; }; S.spun = S.face = 0; S.v = 20; S.leave(0); S.y += 6; S.vy = 9; for (let i = 0; i < 900 && !next; i++) S.step(1 / 90, { ...idle, ...(S.air > .1 && S.air < 1 ? L : {}) }); assert.ok(next.trick && /^frontside \d+$/.test(next.words.join(' ')) && S.score === next.pts, `${name}, then: ${next.words}`);
+  }
+  // back down on to a rail: you can grind it, but not for what you did in the air
+  let r, t = 100; while (!(r = rail(t)) || r.tube || r.wide) t += 5; const S = new Ride(r.from + 4); S.x = centre(S.t) + r.off; S.v = 20; S.leave(0); S.fell = true; S.y = railTop(S.t, r) + .2; S.air = .8; S.vy = -4; S.spin = 2 * Math.PI; S.pending = 900; let land; S.on = (k, o) => { if (k === 'land') land ??= o; };
+  S.step(1 / 90, { ...idle }); for (let i = 0; i < 20 && !S.grind; i++) S.step(1 / 90, { ...idle }); assert.ok(S.grind && S.pending < 100, `${S.pending}`); for (let i = 0; i < 900 && !land; i++) S.step(1 / 90, { ...idle }); assert.equal(land.words.join(' '), '50-50');
+});
