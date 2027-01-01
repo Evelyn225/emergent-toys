@@ -1,0 +1,26 @@
+name: Dream Slope load times (scratch)
+on:
+  push:
+    branches: [dream-slope-wobble-scratch]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        x: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: game }
+      - uses: actions/checkout@v4
+        with: { ref: dream-slope-wobble-preview, path: wob }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - shell: bash
+        env: { QUICK: '1', TRY: ';' }
+        run: for d in wob game wob game; do echo "##### $d"; TRY= node tools/zz-load.mjs $d "seed=1"; done
