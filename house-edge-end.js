@@ -76,8 +76,32 @@ function finaleOver() {
 function triumph(revisit = false) {
     if (mode !== 'finale') return; mode = 'over'; tower = null; if (!calm.matches) while (pour.length < POUR) rainOne(); if (!revisit) endScreen();
     say('You beat the house', 'You earned ' + g.earned + ' tickets.' + tokensGot() + (g.opened ? ' Table ' + g.opened + ' is open: ' + H.TABLES[g.opened - 1].replace(/^./, c => c.toLowerCase()) : ''));
-    lookNow(); if (firstLook(triumphed)) return; buttons(...newsButton(triumphed), ...collectButton(() => triumphed()), ['Keep going', () => { pour = []; shop(); }, !g.news.length && !waiting()], ['New run', () => begin()], treeButton(() => triumphed()), roomButton(() => triumphed()));
+    resultActions(true);
 }
 // Back at the end of a won run, after looking at something else.
 function triumphed() { mode = 'finale'; tower = null; triumph(true); }
-const newsButton = back => g.news && g.news.length ? [['See what you unlocked', () => openNews(back), true]] : [];
+// Results have one destination instead of a chain of submenus. Unlocks are shown right here.
+function resultActions(won) {
+    lookNow();
+    const items = g.news || [], names = [...new Set(items.map(it => it.name))], prizes = waiting();
+    const p = document.createElement('p'); p.className = 'pairs';
+    const parts = [];
+    if (names.length) parts.push('Unlocked: ' + listed(names) + '.');
+    if (won && !book.shown) parts.push('Back room unlocked! Find it in the main menu.');
+    if (g.earned) parts.push(book.runs <= 1 ? 'Tickets buy permanent upgrades. Your binder saves cards as you find them; trade duplicates for tickets.' : 'Tickets buy permanent upgrades.');
+    p.textContent = parts.join(' '); if (parts.length) $('say').append(p);
+    const back = () => { g.news = []; basement(); };
+    buttons(...(prizes ? [['Collect all ' + prizes + ' challenge' + (prizes === 1 ? '' : 's'), () => collectResults(won), true]] : []),
+        ...(won ? [['Keep going', () => { g.news = []; pour = []; shop(); }, true]] : []),
+        ['Main menu', back, 'big']);
+}
+function collectResults(won) {
+    const done = H.DARES.filter(d => book.met.includes(d.id)), prizes = done.map(prizeOf);
+    keep(b => { for (const d of done) H.claim(b, d.id); });
+    rememberDecks(prizes);
+    g.news.push(...prizes.filter(p => !p.tickets));
+    const tickets = prizes.reduce((n, p) => n + (p.tickets || 0), 0);
+    g.earned += tickets;
+    screenBurst(W / 2, HH * 0.44, 44, '#ffce54', 380); tone(660, 880, 0.25, 0.2, 'triangle');
+    if (won) triumphed(); else end(g.record);
+}

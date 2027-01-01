@@ -40,7 +40,7 @@ const Push = (() => {
             for (const i of all) { i.dx = i.x - i.px; i.dy = i.y - i.py; const v = Math.hypot(i.dx, i.dy); if (v > 0.5 && !i.moved) tell('nudge', i); i.moved = v > 0.2; }
             m.items = all.filter(i => { if (i.lit) return false; if (i.z > -5) return true; tell('won', i, { turn: i.turn }); return false; });
         }
-        // Every fourteenth is a bomb, and of the rest every third one turns gold: it pays a ticket and does not come back as a token, which is what the machine keeps.
+        // Every fourteenth is a bomb, and of the rest every third one turns gold: it pays a ticket as well as returning a token.
         const next = () => (m.fed + 1) % FED[3] === 0 ? BOMB : (m.fed + 1) % FED[1] === 0 ? GOLD : Math.floor(random() * 3);
         // One of yours goes in at the top. Every so often the machine puts something of its own in after it.
         function drop(x, kind = next()) {
@@ -51,12 +51,12 @@ const Push = (() => {
         const tower = (x = (random() - 0.5) * 120) => { for (let n = 0; n < 8; n++) add(n > 4 ? GOLD : Math.floor(random() * 3), x + random() * 2 - 1, 34, 90 + n * 5.4); tell('tower', { k: 0, x, y: 34, z: STEP }); };
         const shower = n => { for (let i = 0; i < n; i++) add(GOLD, (random() - 0.5) * 170, 14 + random() * 14, 70 + i * 26).fresh = true; };
         const shake = () => { for (const i of m.items) { const up = i.k >= BALL ? 0.8 : 1; i.vz = (55 + random() * 60 + i.z * 1.4) * up; i.kx = (random() - 0.5) * 110; i.ky = 2 + random() * 34; } };
-        const save = () => m.items.filter(i => i.z >= 0 && i.k < KINDS).map(i => [i.k, Math.round(i.x), Math.round(i.y), Math.round(Math.min(i.z, 60))]);
-        if (bed && bed.length) for (const [k, x, y, z] of bed) add(k, x, y, z);
+        const save = () => m.items.filter(i => i.z > -5 && !i.lit).map(i => [i.k, Math.round(i.x), Math.round(i.y), Math.round(Math.max(0, i.z))]);
+        if (bed != null) for (const [k, x, y, z] of bed) add(k, x, y, z);
         else for (let n = 0; n < FULL.length; n += 4) add(...FULL.slice(n, n + 4));
         return Object.assign(m, { step, next, drop, shake, shower, tower, save });
     }
     // A bed out of storage: only what could really be lying there.
-    const bedOf = list => Array.isArray(list) && list.length <= MOST + 10 ? list.filter(i => Array.isArray(i) && i.length === 4 && i.every(Number.isInteger) && i[0] >= 0 && i[0] < KINDS && Math.abs(i[1]) <= HALF + 12 && i[2] >= 0 && i[2] <= EDGE + 12 && i[3] >= 0 && i[3] <= 60).map(i => i.slice()) : [];
+    const bedOf = list => Array.isArray(list) && list.length <= MOST + 10 ? list.filter(i => Array.isArray(i) && i.length === 4 && i.every(Number.isInteger) && i[0] >= 0 && (i[0] < KINDS || i[0] === BOMB) && Math.abs(i[1]) <= HALF + 12 && i[2] >= 0 && i[2] <= EDGE + 80 && i[3] >= 0 && i[3] <= 400).map(i => i.slice()) : [];
     return { create, bedOf, CHAIN, REST_UP, HALF, EDGE, STEP, MOST, GOLD, BALL, BOMB, KINDS, size, tall };
 })();

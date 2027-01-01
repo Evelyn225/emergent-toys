@@ -12,3 +12,5 @@ Changed from the originals: volume evened out, the silence at the ends trimmed, 
 opening and ending are louder too, and the first few seconds are cut.
 "Crystallize" was converted from Ogg Vorbis and lowered by 5.7 dB.
 The game also muffles the music between waves.
+
+Felt and Flick / Loaded Groove — original game music generated for House Edge using OpenAI Sound.

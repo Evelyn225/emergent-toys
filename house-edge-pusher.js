@@ -2,32 +2,34 @@
 // House Edge: the coin pusher in the back room. Slide a token along the rail and let go: it lands on the shelf, the shelf shoves it, and in
 // the end something goes over the front. Capsules that fall are twisted open by hand, and each one leaves a small upgrade that lasts.
 // How it all moves is in house-edge-push.js. Shares its names with house-edge.html.
-let pusher = null, pusherBack = null;
-const tokensGot = () => g.gave && book.shown ? ' And ' + g.gave + (g.gave === 1 ? ' token' : ' tokens') + ' for the coin pusher.' : '';
+let pusher = null, pusherBack = null, parkedPusher = null;
+const persistPusher = m => keep(b => { b.bed = m.save(); b.bedSaved = true; b.since = m.fed; });
+addEventListener('pagehide', () => { if (pusher && book.shown) persistPusher(pusher.m); });
+const tokensGot = () => g.gave && (book.shown || book.wins) ? ' And ' + g.gave + (g.gave === 1 ? ' token' : ' tokens') + ' for the coin pusher.' : '';
 const roomButton = back => ['Back room' + (book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), () => openPusher(back)];
 // After your first run there is only one way to go: through the back room door, to find out what is under the sheet.
-function firstLook(back) { if (book.shown) return false; buttons(...(g.news && g.news.length ? newsButton(back) : [['Look in the back room', () => { knock('room'); openPusher(back); }, 'big']])); return true; }
+
 const DOWN = 0.77, RISE = 0.64, SHEET = [268, 352], ORIGIN = [134, 112], PEG = [16, 64], TRAY = -50, GAP = 0.24;       // how the picture leans: a step towards you is .77 down the screen, a step up is .64 up it
 const onTray = (x, y, z) => [ORIGIN[0] + x, ORIGIN[1] + y * DOWN - z * RISE];
 function openPusher(back = basement) {
-    pusherBack = back; pour = []; const el = document.createElement('canvas'); [el.width, el.height] = SHEET; const bed = Push.bedOf(book.bed);
+    if (!book.wins && !book.shown) return; pusherBack = back; pour = []; const el = document.createElement('canvas'); [el.width, el.height] = SHEET; const bed = Push.bedOf(book.bed);
     mode = 'pusher'; shown = []; pack = null; hover = [-999, -999]; owed = 0; $('pockets').replaceChildren(); thunk(0.5);
-    pusher = { m: Push.create({ bed, fed: bed.length ? book.since : 0 }), el, c: el.getContext('2d'), aim: 0, at: 0, tick: 0, arm: false, wait: 0, hold: 0, poured: false, quiet: 0, chain: 0, chainAt: -9, time: 0, tray: [], float: [], cheer: 0, next: 0, run: 0, runAt: 0, egg: null, list: false, sheet: book.shown ? null : sheetOver(-1, { id: 'PUSHER', fine: 3, line: 0.9, sharp: Math.ceil(COVER * pusherFit().u), tug: 20, reveal: unveil }) };
+    pusher = { m: parkedPusher && parkedPusher.fed === book.since && JSON.stringify(Push.bedOf(parkedPusher.save())) === JSON.stringify(bed) ? parkedPusher : Push.create({ bed: book.bedSaved || bed.length ? bed : null, fed: book.since }), el, c: el.getContext('2d'), aim: 0, at: 0, tick: 0, arm: false, wait: 0, hold: 0, poured: false, quiet: 0, chain: 0, chainAt: -9, time: 0, tray: [], float: [], cheer: 0, next: 0, run: 0, runAt: 0, egg: null, list: false, sheet: book.shown ? null : sheetOver(-1, { id: 'PUSHER', fine: 1, line: 0.65, sharp: Math.ceil(COVER * pusherFit().u), tug: 20, reveal: unveil }) };
     pusher.next = pusher.m.next();
     for (let i = 0; i < Math.min(book.caps, 8); i++) pusher.tray.push({ k: Push.BALL + i % 3, x: -70 + i * 20, y: 212, z: TRAY, vx: 0, vy: 0, vz: 0, t: 0, r: 12 });
-    pusherSay(); pusherButtons();
+    pusherSay(); pusherButtons(); if (book.shown && book.caps) openEgg();
 }
 // The first time, it is under a sheet. Pull that off and the first tokens are yours.
 const COVER = 3, underSheet = e => { const f = pusherFit(); return [(e.clientX - W / 2) / f.u / COVER, (e.clientY - f.y - 346 * f.u) / f.u / COVER]; };
 function unveil() { const f = pusherFit(); keep(b => { b.shown = true; b.tokens = Math.min(H.TOKENS, b.tokens + H.GIFTED); }); pusher.cheer = 2.4; pusher.pop = 1; [0, 5, 9, 12, 17].forEach((n, k) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.35, 0.13, 'triangle', 0.12 + k * 0.07)); clay(6, 0.7, 0.5); for (const k of ['#ffce54', '#fff', '#ff5d7d']) screenBurst(W / 2, f.y + 160 * f.u, 34, k, 560); pusherSay(); pusherButtons(); }
 // The first few tokens come with a word about how it works.
-const lesson = () => { const n = pusher.m.fed; return wonSoFar() ? '' : n < 3 ? 'Slide to aim. Let go to drop a token.' : n < 9 ? 'Hold to pour them in. Gold ones pay a ticket.' : n === 13 ? 'Bombs explode where they land.' : 'Push a capsule off the edge to win it.'; };
-const pusherSay = () => pusher.sheet && !book.shown ? say('Back room', 'Pull the sheet off.') : book.caps ? say('You won a capsule', 'Tap it to twist it open.') : book.tokens ? say(pusher.m.fed < 3 && !wonSoFar() ? 'You get ' + book.tokens + ' tokens' : 'Coin pusher', pusher.told = lesson() || 'Let go to drop one, or hold to pour.') : say('Out of tokens', 'Finish a run to get more.');
-function closePusher() { const p = pusher; keep(b => { b.bed = p.m.save(); b.since = p.m.fed; }); pusher = null; document.body.classList.remove('beside'); owed = 0; const b = pusherBack; pusherBack = null; b(); }
+const lesson = () => { const n = pusher.m.fed; return wonSoFar() ? '' : n < 3 ? 'Slide to aim. Let go to drop a token.' : n < 9 ? 'Hold to pour them in. Tokens that fall out come back; gold also pays tickets.' : n === 13 ? 'Bombs explode where they land.' : 'Push a capsule off the edge to win it.'; };
+const pusherSay = () => pusher.sheet && !book.shown ? say('Back room', 'Pull the sheet off.') : book.caps ? say('You won a capsule', 'Open it for a permanent upgrade.') : book.tokens ? say(pusher.m.fed < 3 && !wonSoFar() ? 'You get ' + book.tokens + ' tokens' : 'Coin pusher', pusher.told = lesson() || 'Let go to drop one, or hold to pour.') : say('Out of tokens', 'Play runs to earn more tokens.');
+function closePusher() { const p = pusher; persistPusher(p.m); parkedPusher = p.m; pusher = null; document.body.classList.remove('beside'); owed = 0; const b = pusherBack; pusherBack = null; b(); }
 function pusherButtons() {
-    const p = pusher; if (!p) return; const f = pusherFit(), main = f.beside ? true : 'big'; document.body.classList.toggle('beside', !!f.beside && !p.list); document.body.style.setProperty('--half', Math.round(ORIGIN[0] * f.u + 22) + 'px'); if (p.egg) return buttons(p.egg.prize ? ['Take it', shutEgg, main] : ['Twist it', () => twist(0.36), main]); if (p.list) return buttons(['Close', () => { p.list = false; click(0.7); pusherSay(); pusherButtons(); }, true]);
-    if (!book.shown) return buttons(['Pull the sheet off', () => p.sheet.pull(), main]);
-    const fresh = !wonSoFar(); buttons(book.caps ? ['Open a capsule', openEgg, main] : ['Drop a token', dropToken, main, !book.tokens], ...(fresh ? [] : [['Prizes', () => { p.list = true; click(0.8); say('Prizes', wonSoFar() + ' of ' + H.BOOSTS.reduce((n, t) => n + t.most, 0) + ' won. They are permanent.'); pusherButtons(); }]]), ['Back', closePusher]);
+    const p = pusher; if (!p) return; const f = pusherFit(), main = f.beside ? true : 'big'; document.body.classList.toggle('beside', !!f.beside && !p.list); document.body.style.setProperty('--half', Math.round(ORIGIN[0] * f.u + 22) + 'px'); if (p.egg) return buttons(p.egg.prize ? ['Take it', shutEgg, main] : ['Open capsule', () => twist(1), main]); if (p.list) return buttons(['Close', () => { p.list = false; click(0.7); pusherSay(); pusherButtons(); }, true]);
+    if (!book.shown) return buttons(['Pull the sheet off', () => p.sheet.pull(), main], ['Back', closePusher]);
+    const fresh = !wonSoFar(); buttons(book.caps ? ['Open capsule', () => { openEgg(); twist(1); }, main] : ['Drop a token', dropToken, main, !book.tokens], ...(!untilShake() ? [['Shake it', shakeIt]] : []), ...(fresh ? [] : [['Prizes', () => { p.list = true; click(0.8); say('Prizes', wonSoFar() + ' of ' + H.BOOSTS.reduce((n, t) => n + t.most, 0) + ' won. They are permanent.'); pusherButtons(); }]]), ['Back', closePusher]);
 }
 const wonSoFar = () => H.BOOSTS.reduce((n, t) => n + book.boosts[t.id], 0);
 // ---------- where it stands on the screen
@@ -54,10 +56,10 @@ addEventListener('keydown', e => { if (mode !== 'pusher' || !pusher || pusher.eg
 function pourOn(dt) { const p = pusher; if (p.arm === false) return; p.hold += dt; if (p.hold < 0.38 || p.wait > 0 || !book.tokens) return; p.poured = true; dropToken(); p.wait = GAP * 0.62; }
 // Every so many tokens it can be given a good shake.
 const untilShake = () => Math.max(0, Push.REST_UP - Math.max(0, pusher.m.fed - book.shook));
-function shakeIt() { const p = pusher; if (untilShake()) return; const m = p.m; m.shake(); p.quiet = 1.4; p.jolt = 1; shake = 1; keep(b => { b.shook = m.fed; b.bed = m.save(); }); thunk(1); thunk(0.8); clay(10, 0.8, 0.05); hiss(400, 120, 0.4, 0.6, 0.7, 'lowpass'); buzz([40, 20, 40, 20, 60]); pusherButtons(); }
+function shakeIt() { const p = pusher; if (untilShake()) return; const m = p.m; m.shake(); p.quiet = 1.4; p.jolt = 1; shake = 1; keep(b => { b.shook = m.fed; b.bed = m.save(); b.bedSaved = true; }); thunk(1); thunk(0.8); clay(10, 0.8, 0.05); hiss(400, 120, 0.4, 0.6, 0.7, 'lowpass'); buzz([40, 20, 40, 20, 60]); pusherButtons(); }
 function dropToken() {
     const p = pusher; if (p.wait > 0) return; if (!book.tokens) { thunk(0.6); buzz(10); pusherSay(); return; } if (!p.m.drop(p.aim, p.next)) return;
-    p.at = p.aim; p.wait = GAP; click(1, 1.15); tone(980, 620, 0.05, 0.12, 'triangle'); buzz(8); const m = p.m; p.next = m.next(); keep(b => { b.tokens = Math.max(0, b.tokens - 1); b.bed = m.save(); b.since = m.fed; }); pusherButtons(); if (!book.caps && (lesson() || 'x') !== p.told && lesson()) pusherSay();
+    p.at = p.aim; p.wait = GAP; click(1, 1.15); tone(980, 620, 0.05, 0.12, 'triangle'); buzz(8); const m = p.m; p.next = m.next(); keep(b => { b.tokens = Math.max(0, b.tokens - 1); b.bed = m.save(); b.bedSaved = true; b.since = m.fed; }); pusherButtons(); if (!book.caps && (lesson() || 'x') !== p.told && lesson()) pusherSay();
 }
 // ---------- what goes over the edge
 function pusherNews() {
@@ -71,8 +73,8 @@ function pusherNews() {
     }
     if (p.free) { p.m.shower(p.free); p.free = 0; }
     if (!won.length) return; const m = p.m, count = f => won.filter(f).length, caps = count(e => e.k >= Push.BALL && e.k < Push.KINDS), gold = count(e => e.k === Push.GOLD);
-    keep(b => { b.tokens = Math.min(H.TOKENS, b.tokens + won.length - caps - gold); b.tickets = Math.min(1e6, b.tickets + gold * H.GILT); b.caps = Math.min(50, b.caps + caps); b.bed = m.save(); b.since = m.fed; });
-    owed += gold * H.GILT; if (caps) { p.cheer = 2.2; shake = 0.7; buzz([20, 30, 20, 30, 40]); [0, 4, 7, 12, 16].forEach((n, i) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.24, 0.15, 'square', 0.1 + i * 0.08)); pusherSay(); }
+    keep(b => { b.tokens = Math.min(H.TOKENS, b.tokens + won.length - caps); b.tickets = Math.min(1e6, b.tickets + gold * H.GILT); b.caps = Math.min(50, b.caps + caps); b.bed = m.save(); b.bedSaved = true; b.since = m.fed; });
+    owed += gold * H.GILT; if (caps) { p.cheer = 2.2; shake = 0.7; buzz([20, 30, 20, 30, 40]); [0, 4, 7, 12, 16].forEach((n, i) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.24, 0.15, 'square', 0.1 + i * 0.08)); pusherSay(); p.autoEgg = 0.22; p.arm = false; }
     if (won.length > 2) p.cheer = Math.max(p.cheer, 1); pusherButtons();
 }
 const sparkle = (x, y, n, tone) => { const f = pusherFit(), [a, b] = onTray(x, y, TRAY + 6); if (!calm.matches) screenBurst(f.x + a * f.u, f.y + b * f.u, n, tone, 170); };
@@ -87,25 +89,41 @@ function trayStep(dt) {
     }
     for (const a of p.tray) for (const b of p.tray) if (a !== b && a.go == null && b.go == null && a.k >= Push.BALL && Math.abs(a.z - b.z) < 16) { const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, r = a.r + b.r; if (d < r) { const k = (r - d) / d * (b.k >= Push.BALL ? 0.25 : 0.5); b.x += (x || 1) * k; b.y += y * k; if (b.k >= Push.BALL) { a.x -= x * k; a.y -= y * k; } } }
     p.tray = p.tray.filter(i => {
-        if (!(i.go >= 1)) return true; const [x, y] = onTray(i.k === Push.GOLD ? 88 : 0, 247, -58); if (i.k === Push.GOLD) { owed = Math.max(0, owed - H.GILT); ding(0.5, 1.2); p.float.push({ t: 0, x: f.x + x * f.u, y: f.y + y * f.u - 14, text: '+' + H.GILT, chip: 'ticket' }); } else { click(0.7, 1.3); clay(1, 0.45); p.pop = 1; } return false;
+        if (!(i.go >= 1)) return true; const [x, y] = onTray(i.k === Push.GOLD ? 88 : 0, 247, -58); if (i.k === Push.GOLD) { owed = Math.max(0, owed - H.GILT); p.pop = 1; ding(0.5, 1.2); p.float.push({ t: 0, x: f.x + x * f.u, y: f.y + y * f.u - 14, text: '+' + H.GILT, chip: 'ticket' }); } else { click(0.7, 1.3); clay(1, 0.45); p.pop = 1; } return false;
     });
     for (const i of p.float) i.t += dt; p.float = p.float.filter(i => i.t < 1);
 }
 // ---------- opening one
-function openEgg() { const p = pusher; if (p.egg || !book.caps) return; const i = p.tray.findIndex(i => i.k >= Push.BALL), k = i < 0 ? 0 : p.tray[i].k - Push.BALL; if (i >= 0) p.tray.splice(i, 1); p.egg = { k, crack: 0, spin: 0, in: 0, t: 0, prize: null, held: null, notch: 0 }; p.arm = false; hiss(500, 2400, 0.16, 0.5); thunk(0.5); say('Capsule', 'Twist it until it pops.'); pusherButtons(); }
+function openEgg() { const p = pusher; if (p.egg || !book.caps) return; const i = p.tray.findIndex(i => i.k >= Push.BALL), k = i < 0 ? 0 : p.tray[i].k - Push.BALL; const source = i >= 0 ? p.tray.splice(i, 1)[0] : null; p.egg = { k, source, crack: 0, spin: 0, in: 0, t: 0, prize: null, held: null, notch: 0 }; p.arm = false; hiss(500, 2400, 0.16, 0.5); thunk(0.5); say('Capsule', 'Open it for a permanent upgrade.'); pusherButtons(); }
 function twist(n) {
     const e = pusher.egg; if (!e || e.prize) return; e.crack += n; e.spin += n * 9; const k = Math.floor(e.crack * 9); if (k > e.notch) { e.notch = k; click(0.8, 0.7 + k * 0.08); hiss(900 + k * 160, 700, 0.03, 0.5, 5); buzz(8); e.jolt = 1; } if (e.crack < 1) return;
     e.prize = keep(b => { b.caps = Math.max(0, b.caps - 1); return H.prize(b, Math.random); }); e.t = 0; e.held = null; thunk(1); tone(180, 900, 0.09, 0.4, 'square'); hiss(3000, 5200, 0.2, 0.7); buzz([10, 20, 40]); shake = 0.8; [0, 4, 7, 11, 14, 19].forEach((n, i) => tone(523 * 2 ** (n / 12), 524 * 2 ** (n / 12), 0.5, 0.12, 'triangle', 0.08 + i * 0.07));
     const [x, y] = eggAt(); for (const c of ['#ffce54', '#fff', ['#ff7a88', '#7dc0ff', '#ffd97a'][e.k]]) screenBurst(x, y, 26, c, 520); const t = H.BOOSTS.find(t => t.id === e.prize.id); if (t) say(t.name, t.does(e.prize.n * t.each)); else { owed = 0; say('A full set', 'You have every prize, so this one is ' + e.prize.tickets + ' tickets.'); } pusherButtons();
 }
-function shutEgg() { const p = pusher; p.egg = null; click(0.8); clay(2, 0.6); pusherSay(); pusherButtons(); }
+function shutEgg() { const p = pusher; p.egg = null; click(0.8); clay(2, 0.6); pusherSay(); pusherButtons(); if (book.caps) openEgg(); }
 const eggAt = () => { const f = pusherFit(); return [W / 2, f.y + ORIGIN[1] * f.u + 62 * f.u]; };
 // ---------- drawing it
 // The renders, or plain shapes until they arrive.
 const PLAIN = { pt0: '#e8344a', pt1: '#2f78e0', pt2: '#25a86a', pga: '#ffc22e', pgb: '#ffc22e', pc0: '#ff9aa4', pc1: '#a8d0ff', pc2: '#ffe2a0', pt3: '#ffc22e', pbomb: '#3a3560' };
 function pic(c, name, x = 0, y = 0) {
+    if (name === 'pzCHIPS') return pocketsPrize(c, x, y);
     if (sheet3.ready) return print3(c, name, x, y); const tone = PLAIN[name.replace('ptf', 'pt').replace(/^(pt\d).$/, '$1')], round = (a, b, r, t) => { c.fillStyle = INK; c.beginPath(); c.arc(a, b, r + 2, 0, 7); c.fill(); c.fillStyle = t; c.beginPath(); c.arc(a, b, r, 0, 7); c.fill(); };
     if (tone) round(x + (name[1] === 'c' ? 16 : 14), y + 14, 10, tone); else if (name === 'pback') { box(c, 4, 18, 260, 330, 4, '#7a1428'); box(c, 16, 60, 236, 268, 2, '#241a40'); box(c, 30, 112, 208, 142, 1, '#2f8a5a'); } else if (name === 'pshelf') box(c, 31, y + 0, 206, 112, 1, '#7a55c8'); else if (name === 'ptop') { box(c, 4, 18, 260, 42, 4, '#c22c3c'); box(c, 16, 26, 236, 28, 2, '#2a0a26'); } else if (name === 'pfront') box(c, 16, 322, 236, 26, 3, '#c22c3c'); else if (name === 'pct') round(x + 62, y + 46, 40, '#fff8ea'); else if (name.startsWith('pcb')) round(x + 62, y + 70, 40, PLAIN['pc' + name[3]]); else if (name.startsWith('pz')) round(x + 45, y + 44, 30, '#ffce54');
+}
+// Three separate stacks, each built from solid chips, rather than intersecting cylinders.
+function pocketsPrize(c, x, y) {
+    const oval = (a, b, rx, ry, color) => { c.fillStyle = color; c.beginPath(); c.ellipse(a, b, rx, ry, 0, 0, 7); c.fill(); };
+    c.save(); c.translate(x, y);
+    for (const [a, h, top, edge] of [[18, 4, '#e36a68', '#99343c'], [45, 7, '#75a5e8', '#355492'], [72, 5, '#f3c656', '#ad792b']]) {
+        oval(a, 74, 13, 5, '#170e1460');
+        for (let i = 0; i < h; i++) {
+            const b = 68 - i * 7;
+            oval(a, b + 4, 13, 5, '#271822'); c.fillStyle = edge; c.fillRect(a - 12, b, 24, 4);
+            oval(a, b, 13, 5, '#271822'); oval(a, b - 1, 11, 4, top);
+            oval(a, b - 1, 6, 2.5, edge); oval(a, b - 1, 4, 1.5, top);
+            c.fillStyle = '#ffedc7'; for (const dx of [-9, 7]) c.fillRect(a + dx, b + 1, 3, 3);
+        }
+    } c.restore();
 }
 const NAMES = i => i.k === Push.BOMB ? 'pbomb' : i.k >= Push.BALL ? 'pc' + (i.k - Push.BALL) : i.k === Push.GOLD ? i.turn % 2 ? 'pga' : 'pgb' : 'pt' + i.k + (i.turn % 2 ? 'a' : 'b');
 function stampAt(c, name, x, y, z, ox = 14, oy = 15) { const [a, b] = onTray(x, y, z); pic(c, name, Math.round(a) - ox, Math.round(b) - oy); }
@@ -117,7 +135,7 @@ const shadowOn = (c, x, y, z, r) => { const [a, b] = onTray(x, y, z); c.fillStyl
 function drawPusher(real) {
     const p = pusher, c = p.c, s = o2, dt = Math.min(real, 0.034), f = pusherFit();
     if (p.sheet) { p.cloth = (p.cloth || 0) + dt; let n = 0; while (p.cloth >= 1 / 120 && n++ < 5) { p.cloth -= 1 / 120; p.sheet.step(1 / 120); } if (p.sheet.done) p.sheet = null; }
-    if (!p.egg && !p.list && book.shown) { p.time += dt; let n = 0; while (p.time >= 1 / 60 && n++ < 3) { p.time -= 1 / 60; p.m.step(1 / 60); const way = Math.sign(p.m.lip - (p.lip ?? p.m.lip)); p.lip = p.m.lip; if (way && way !== p.way) { if (p.way) thunk(0.14); p.way = way; } } pourOn(dt); pusherNews(); if (mode !== 'pusher') return; trayStep(dt); }
+    if (!p.egg && !p.list && book.shown) { p.time += dt; let n = 0; while (p.time >= 1 / 60 && n++ < 3) { p.time -= 1 / 60; p.m.step(1 / 60); const way = Math.sign(p.m.lip - (p.lip ?? p.m.lip)); p.lip = p.m.lip; if (way && way !== p.way) { if (p.way) thunk(0.14); p.way = way; } } pourOn(dt); pusherNews(); if (mode !== 'pusher') return; trayStep(dt); if (book.caps) { p.autoEgg = (p.autoEgg ?? 0.22) - dt; if (p.autoEgg <= 0) { p.autoEgg = null; openEgg(); } } }
     p.wait = Math.max(0, p.wait - dt); p.quiet = Math.max(0, p.quiet - dt); p.jolt = Math.max(0, (p.jolt || 0) - dt * 2); p.cheer = Math.max(0, p.cheer - dt); p.pop = Math.max(0, (p.pop || 0) - dt * 6); p.at += (p.aim - p.at) * (1 - Math.exp(-dt * 26)); const tick = Math.round(p.at / 9); if (tick !== p.tick) { p.tick = tick; if (often('prail', 0.03)) click(0.18, 1.7); }
     c.clearRect(0, 0, ...SHEET); c.imageSmoothingEnabled = false; pic(c, 'pback');
     c.save(); c.beginPath(); c.rect(0, 102, SHEET[0], 200); c.clip(); pic(c, 'pshelf', 0, Math.round(p.m.lip * DOWN)); c.restore();
@@ -135,7 +153,7 @@ function drawPusher(real) {
     const jog = shake > 0.02 ? [rand(-1, 1) * shake * 5, rand(-1, 1) * shake * 5] : [0, 0]; s.save(); s.globalAlpha = 1; s.imageSmoothingEnabled = false; if (p.jolt > 0 && !calm.matches) { jog[0] += Math.sin(now * 55) * p.jolt * 9; jog[1] += Math.sin(now * 71) * p.jolt * 4; } pusherWall(s, f); s.translate(...jog);
     s.drawImage(p.el, f.x, f.y, SHEET[0] * f.u, SHEET[1] * f.u); s.globalCompositeOperation = 'lighter'; for (const [x, y, r, t, a] of [[0, 46, 150, '#ffb850', p.cheer > 0 ? 0.3 : 0.13], [0, 180, 130, '#ffe0a0', 0.1]]) { const X = f.x + (ORIGIN[0] + x) * f.u, Y = f.y + y * f.u, R = r * f.u, z = s.createRadialGradient(X, Y, 0, X, Y, R); z.addColorStop(0, t); z.addColorStop(1, t + '00'); s.globalAlpha = a; s.fillStyle = z; s.fillRect(X - R, Y - R, R * 2, R * 2); } s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1;
     // How many you have left, on the front of the machine.
-    const [lx, ly] = onTray(0, 248, -55.5), z = Math.round(11 * f.u * (1 + (p.pop || 0) * 0.16)), left = Math.max(0, book.tokens - p.tray.filter(i => i.k < Push.GOLD).length); s.font = z + 'px House, Georgia'; s.textAlign = 'center'; s.fillStyle = left ? '#ffce54' : '#ff6a5e'; s.fillText(left + (left === 1 ? ' TOKEN' : ' TOKENS'), f.x + lx * f.u, f.y + ly * f.u + z * 0.34);
+    const [lx, ly] = onTray(0, 248, -55.5), z = Math.round(11 * f.u * (1 + (p.pop || 0) * 0.16)), left = Math.max(0, book.tokens); s.font = z + 'px House, Georgia'; s.textAlign = 'center'; s.fillStyle = left ? '#ffce54' : '#ff6a5e'; s.fillText(left + (left === 1 ? ' TOKEN' : ' TOKENS'), f.x + lx * f.u, f.y + ly * f.u + z * 0.34);
     for (const i of p.float) { s.globalAlpha = Math.min(1, (1 - i.t) * 3); label(i.text, i.x - 10, i.y - i.t * 34, 20, 'gold', { chip: i.chip }); } s.globalAlpha = 1;
     if (p.sheet) { s.save(); s.translate(W / 2, f.y + 346 * f.u); s.scale(f.u * COVER, f.u * COVER); p.sheet.draw(s); s.restore(); }
     // How many have gone over in a row. Ten brings a few more down for nothing.
@@ -150,7 +168,7 @@ function pusherWall(s, f) {
 }
 const shadeAll = (s, a) => { s.globalAlpha = a; s.fillStyle = '#0c0414'; s.fillRect(-20, -20, W + 40, HH + 40); s.globalAlpha = 1; };
 function drawEgg(s, f, dt) {
-    const e = pusher.egg, [x, y] = eggAt(), u = f.u * (f.low ? 0.9 : 1.05); e.in = Math.min(1, e.in + dt * 5); e.t += dt; e.jolt = Math.max(0, (e.jolt || 0) - dt * 7); shadeAll(s, 0.72 * e.in);
+    const e = pusher.egg, target = eggAt(), u = f.u * (f.low ? 0.9 : 1.05); e.in = Math.min(1, e.in + dt * 5); e.t += dt; e.jolt = Math.max(0, (e.jolt || 0) - dt * 7); shadeAll(s, 0.72 * e.in); const start = e.source && onTray(e.source.x, e.source.y, e.source.z + 10), travel = 1 - (1 - e.in) ** 2, x = start ? mix(f.x + start[0] * f.u, target[0], travel) : target[0], y = start ? mix(f.y + start[1] * f.u, target[1], travel) : target[1];
     const beam = e.prize ? Math.min(1, e.t * 3) : e.crack * 0.5; s.save(); s.translate(x, y); s.globalCompositeOperation = 'lighter'; const r = 150 * f.u, z = s.createRadialGradient(0, 0, 0, 0, 0, r); z.addColorStop(0, '#ffe39a'); z.addColorStop(1, '#ffb04000'); s.fillStyle = z; s.globalAlpha = 0.55 * beam; s.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + (calm.matches ? 0 : now * 0.35); s.moveTo(0, 0); s.arc(0, 0, r, a, a + 0.3); } s.fill(); s.globalAlpha = 0.4 * beam; s.fillRect(-r, -r, r * 2, r * 2); s.restore();
     const half = (name, dx, dy, a) => { s.save(); s.translate(Math.round(x + dx * u), Math.round(y + dy * u)); s.rotate(a); s.scale(u, u); pic(s, name, -62, -58); s.restore(); }, big = 1 + (1 - e.in) ** 2 * -0.7;
     if (!e.prize) { const w = Math.sin(e.spin) * 0.16 + Math.sin(now * 60) * e.jolt * 0.05; s.save(); s.translate(x, y); s.scale(big, big); s.translate(-x, -y); half('pcb' + e.k, 0, 0, w * 0.5); half('pct', e.jolt * Math.sin(now * 70) * 2, -e.crack * 7, -w); s.restore(); return; }
