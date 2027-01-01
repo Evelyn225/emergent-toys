@@ -330,6 +330,25 @@ test('removing a card earns chips, and the store has a card that goes with your 
   for (let i = 0; i < 60; i++) { g.deck = [g.make(KIND.FROST)]; g.stock(); const k = g.shelf.find(s => s.card).card.kind; assert.ok(k === KIND.FROST || H.partners(KIND.FROST).includes(k)); }
 });
 
+test('removal pays a fixed positive amount per finish regardless of previous cuts or wave', () => {
+  const g = shopping(0), amounts = [3, 5, 8, 12, 20];
+  g.deck = Array.from({ length: H.MIN_DECK }, () => g.make(KIND.FROST));
+  for (const wave of [3, 12]) {
+    g.wave = wave;
+    for (let f = 0; f < amounts.length; f++) {
+      const card = g.make(KIND.SLICE, f);
+      g.deck.push(card); const before = g.chips;
+      assert.equal(g.cutPay(card), amounts[f]);
+      assert.ok(g.cut(card));
+      assert.equal(g.chips - before, amounts[f]);
+    }
+  }
+  assert.equal(g.deck.length, H.MIN_DECK);
+  assert.ok(!g.cut(g.deck[0]), 'minimum deck size stays intact');
+  const card = g.make(KIND.SLICE, 4); g.deck.push(card); g.fighting = true;
+  assert.ok(!g.cut(card), 'no removing a card mid-wave');
+});
+
 test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {
   const g = shopping(500), { levels } = g.terms(), top = levels[2].stake; assert.ok(levels.every((l, i) => !i || l.stake > levels[i - 1].stake && l.win / l.stake >= levels[i - 1].win / levels[i - 1].stake) && levels[0].win > levels[0].stake);
   assert.ok(![3, -1, 1.5, NaN, undefined].some(n => g.wager(n))); assert.ok(g.wager(2)); assert.ok(!g.wager(0), 'one at a time'); assert.strictEqual(g.chips, 500 - top);

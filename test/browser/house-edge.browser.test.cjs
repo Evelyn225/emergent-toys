@@ -130,8 +130,10 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#pockets button:has-text("") >> nth=-1'); await page.click('#do button:has-text("Upgrade to ")');
       assert.ok(await page.evaluate(() => g.chips < 400));
       await page.click('#do button:text-is("Done")');
-      const deck = await page.evaluate(() => g.deck.length);
-      await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Remove it")'); await page.click('#do button:text-is("Done")');
+      const [deck, beforeCut] = await page.evaluate(() => [g.deck.length, g.chips]);
+      await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Remove for +3")');
+      assert.strictEqual(await page.evaluate(() => g.chips), beforeCut + 3);
+      await page.click('#do button:text-is("Done")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), deck - 1);
       await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy for ")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'the shelf is not still there under the pack');
       assert.strictEqual(await page.evaluate(() => mode), 'pack');
@@ -171,7 +173,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { g.deck = [0, 0, 0, 1, 2, 3, 4].map(k => g.make(k)); g.wave = 3; g.stock(); shop(); }); await page.click('#run-tools button:text-is("See your deck")'); await page.click('#pockets button[aria-label="Slice, can be merged"] >> nth=0'); await page.click('#do button:text-is("Merge three into one foil")'); await page.waitForFunction(() => !melt && document.querySelectorAll('#do button').length); assert.deepStrictEqual(await page.evaluate(() => [g.deck.length, g.deck.filter(c => c.kind === 0).map(c => c.finish)]), [5, [1]]); await page.evaluate(() => { dropRun(); begin(); });
       // Music: a song each for the basement, the waves, the store, the bosses and the House, muffled between waves. The next one is there before it is needed, and nothing is fetched that is not.
       await page.waitForSelector('#credit', { state: 'visible' }); assert.strictEqual(await page.textContent('#credit'), 'Music: Elektrobear'); const music = () => page.evaluate(() => [quiet, muted, SONGS.some(s => s.on)]), plays = n => page.waitForFunction(n => tune === n && SONGS[n].on && SONGS[n].level > 0.9 && SONGS.every((s, i) => i === n || !s.on), n); await plays(1);
-      assert.deepStrictEqual(await page.evaluate(() => { const { wave, tour } = g, was = mode; mode = 'fight'; const all = [4, 5, 10, 15, 20, 30].map(w => { g.wave = w; return songNow(); }), open = bright(); mode = 'shop'; all.push(songNow()); const shelf = g.shelf; g.shelf = [{ free: true }]; all.push(songNow()); const shut = bright(); g.shelf = shelf; mode = 'lobby'; all.push(songNow()); mode = was; g.wave = wave; return [all, open > shut * 5, !!SONGS[HOUSE].asked]; }), [[5, 2, 2, 3, 2, 3, 4, 6, 0], true, false]);
+      assert.deepStrictEqual(await page.evaluate(() => { const { wave, tour } = g, was = mode; mode = 'fight'; const all = [4, 5, 10, 15, 20, 30].map(w => { g.wave = w; return songNow(); }), open = bright(); mode = 'shop'; all.push(songNow()); const shelf = g.shelf; g.shelf = [{ free: true }]; all.push(songNow()); const shut = bright(); g.shelf = shelf; mode = 'lobby'; all.push(songNow()); mode = was; g.wave = wave; return [all, open > shut * 5, !!SONGS[HOUSE].asked]; }), [[1, 2, 2, 3, 2, 3, 4, 1, 0], true, false]);
       await page.evaluate(() => { g.wave = 3; g.stock(); shop(); }); await plays(4); assert.strictEqual(await page.evaluate(() => bright()), 20000);
       await page.evaluate(() => { g.wave = 4; fight(); }); await plays(2); await page.evaluate(() => { g.wave = 14; fight(); }); await plays(3); assert.ok(await page.evaluate(() => SONGS[HOUSE].sound.duration > SONGS[HOUSE].loop + JOIN)); await page.evaluate(() => basement()); await plays(0); await page.evaluate(() => { dropRun(); begin(); }); await plays(1);
       // The panel: how loud, which song, and what shakes. All of it is kept.

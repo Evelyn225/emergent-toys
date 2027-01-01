@@ -89,7 +89,7 @@ const HouseEdge = (() => {
   // pack and packBy: a House pack, and how much more it costs for each wave. heat: how fast prices climb each wave after
   // the first store. shinier: how much more often packs and the store have shiny cards, for each wave played. chip: what a chip pays. off: what a die that
   // falls off the table pays, as nobody sees which way up it lands.
-  const MONEY = { upgrade: [18, 32, 58, 110], rush: 0.35, card: [8, 16, 28, 40, 80], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
+  const MONEY = { upgrade: [18, 32, 58, 110], rush: 0.35, card: [8, 16, 28, 40, 80], resale: [3, 5, 8, 12, 20], pack: 20, packBy: 5, heat: 0.7, shinier: 0.12, chip: 3, off: 3, out: 1 };
   // How many chips you have to hold for each step of damage, for what grows with your chips.
   const RICHES = [150, 500, 1500];
   // Waves. first, each and curve: how many dice, as first + each * wave + curve * wave squared. faster: how much speed each wave adds. extra: how much
@@ -766,9 +766,9 @@ const HouseEdge = (() => {
     const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5 * warm());
     function sell(id) { const i = g.charms.indexOf(id); if (i < 0 || g.fighting) return false; g.tally.charmed = 1; g.chips += worthOf(id); g.charms.splice(i, 1); return true; }
     // Work on the deck itself: throw a card out, or make it one step shinier.
-    const cutCost = () => 0, polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
-    const canCut = () => !g.fighting && g.deck.length > MIN_DECK && g.chips >= cutCost(), canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
-    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.deck.splice(i, 1); g.chips += Math.max(3, Math.round(4 * warm())); if (g.outs) g.outs--; else g.cuts++; return true; }
+    const cutCost = () => 0, cutPay = card => MONEY.resale[card.finish], polishCost = card => Math.round(MONEY.upgrade[card.finish] * dear() * (1 + MONEY.rush * g.ups));
+    const canCut = () => !g.fighting && g.deck.length > MIN_DECK, canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
+    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.deck.splice(i, 1); g.chips += cutPay(card); g.cuts++; return true; }
     function polish(card) { if (!g.deck.includes(card) || !canPolish(card)) return false; g.tally.bought++; g.chips -= polishCost(card); card.finish++; g.ups++; return true; }
     const rerollCost = () => perk('REGULAR') ? (g.rolls ? Math.round((1 + g.rolls * 4) * heat()) : 0) : Math.round((5 + g.rolls * 4) * heat());
     function reroll() { if (g.fighting || picking() || g.chips < rerollCost()) return false; if (rerollCost()) g.tally.bought++; g.chips -= rerollCost(); g.rolls++; stock(); return true; }
@@ -812,7 +812,7 @@ const HouseEdge = (() => {
       g.pulled = {}; for (const c of COMBOS) if (d.pulled && int(d.pulled[c.id], 1, 1e6)) g.pulled[c.id] = d.pulled[c.id];
       return true;
     }
-    return Object.assign(g, { goes, purse, variety, shaken, xp, merge, canMerge, merges, alike, inPack, primed, heads, wager, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
+    return Object.assign(g, { goes, purse, variety, shaken, xp, merge, canMerge, merges, alike, inPack, primed, heads, wager, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, cutPay, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
   }
   // ---------- the binder: how many of each card you have ever found. It comes out of storage, so nothing in it is trusted.
   const KEY = (kind, finish) => kind * FINISHES.length + finish, POCKETS = () => KINDS.length * FINISHES.length;

@@ -66,6 +66,14 @@ function lay(c, name, x, y, w, h, flip = true) {
     for (let j = 0; j * sh < h; j++) for (let i = 0; i * sw < w; i++) { const fx = flip && i % 2, fy = flip && j % 2; c.save(); c.translate(x + i * sw + (fx ? sw : 0), y + j * sh + (fy ? sh : 0)); c.scale(fx ? -1 : 1, fy ? -1 : 1); c.drawImage(art, sx, sy, sw, sh, 0, 0, sw, sh); c.restore(); } c.restore();
 }
 const bit = (c, name, x, y) => { const [a, b, w, h] = BITS[name]; c.drawImage(shots.bits, a, b, w, h, Math.round(x - w / 2), Math.round(y - h / 2), w, h); };       // x and y are its middle
+// The props on the lower shelves have transparent margins and slightly different
+// baselines in the atlas. Align the painted bottoms, not the sprite rectangles.
+// Let the steel front lip cover the last two pixels so nothing floats above it.
+function shelfStock(c, name, x, y) {
+    const [sx, sy, w] = BITS[name], left = Math.round(x - w / 2);
+    const parts = name === 'stockb' ? [[0, 65, 66], [65, 85, 69]] : [[0, 150, 62]];
+    for (const [offset, width, bottom] of parts) c.drawImage(shots.bits, sx + offset, sy, width, bottom, left + offset, y + 2 - bottom, width, bottom);
+}
 // Lengths of rail: how far down the strip each one is, and how thick.
 const RAIL = { wood: [4, 16, 4, 16], pad: [27, 20, 25, 20], steel: [54, 16, 51, 15], pipe: [79, 14] };
 function across(c, kind, x, y, w) { const [a, b] = BITS.bars, [o, t] = RAIL[kind]; x = Math.round(x); y = Math.round(y); for (let i = 0; i < w; i += 780) { const n = Math.min(780, Math.round(w) - i); c.drawImage(shots.bits, a + 20, b + o, n, t, x + i, y, n, t); } return t; }
@@ -95,7 +103,11 @@ const SPOT = {
         const post = x => { down(c, 'steel', x, top - 13, h); c.fillStyle = INK; c.fillRect(x - 1, top - 17, 17, 6); c.fillStyle = '#4a4640'; c.fillRect(x, top - 16, 15, 4); c.fillStyle = '#7d776c'; c.fillRect(x, top - 16, 15, 1); }, bolt = (x, y) => { c.fillStyle = INK; c.fillRect(x + 5, y + 5, 5, 5); c.fillStyle = '#c9c2a4'; c.fillRect(x + 6, y + 6, 3, 3); c.fillStyle = '#fff6d8'; c.fillRect(x + 6, y + 6, 1, 1); }, boards = [];
         const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); c.fillStyle = '#0c060480'; for (const [x, cy, ch] of (mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : [])) { if (Math.round(cy) !== Math.round(k.y)) continue; c.beginPath(); c.ellipse(x / u, y - 1, ch * 0.32 / u, 3, 0, 0, 7); c.fill(); } lip(y - 1); }
         // Below what is for sale: shelves of what is not.
-        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { const count = Math.max(0, Math.floor((r - l - 18) / 150)); for (let i = 0; i < count; i++) { const name = (i + n) % 2 ? 'stockb' : 'stocka'; bit(c, name, mid + (i - (count - 1) / 2) * 150, y - BITS[name][3] / 2 - 1); } c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
+        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) {
+            const count = Math.max(0, Math.floor((r - l - 18) / 150));
+            // A narrow painted top surface connects the props to the front of the shelf.
+            c.fillStyle = '#555047'; c.fillRect(l, y - 4, r - l, 4); c.fillStyle = '#736c5c'; c.fillRect(l, y - 1, r - l, 1);
+            for (let i = 0; i < count; i++) { const name = (i + n) % 2 ? 'stockb' : 'stocka'; shelfStock(c, name, mid + (i - (count - 1) / 2) * 150, y); } c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
         c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } for (const x of [l - 9, r - 6]) { post(x); for (const y of boards) bolt(x, y); }
         const roof = 46 / u + 24; if (w > 420 && top - roof > 62) { const x = Math.min(w - 62, r - 58), y = Math.round(roof + 30); bit(c, 'open', x, y); lit.push([x, y]); }
         lamplight(c, w, h, cx, h * 0.4, Math.min(w, h) * 0.62, 0.9, true);
@@ -220,6 +232,27 @@ function surface(name) {
     const mesh = { xyz: new Float32Array(points), colors: new Uint32Array(colors) };
     faces.set(name, mesh); return mesh;
 }
+// The depth projection can separate short whisker tips from the silhouette.
+// Keep the largest 8-connected opaque component, including diagonal pixel-art
+// edges. Do this only on a cache miss, not on every frame.
+function keepHeadSilhouette(pixels, w, h) {
+    const seen = new Uint16Array(pixels.length), queue = new Uint16Array(pixels.length);
+    let group = 0, largest = 0, size = 0;
+    for (let i = 0; i < pixels.length; i++) {
+        if (seen[i] || !(pixels[i] >>> 24)) continue;
+        group++; seen[i] = group; queue[0] = i; let end = 1;
+        for (let start = 0; start < end; start++) {
+            const at = queue[start], x = at % w, y = Math.floor(at / w);
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const nx = x + dx, ny = y + dy, j = ny * w + nx;
+                if (nx < 0 || nx >= w || ny < 0 || ny >= h || seen[j] || !(pixels[j] >>> 24)) continue;
+                seen[j] = group; queue[end++] = j;
+            }
+        }
+        if (end > size) { largest = group; size = end; }
+    }
+    if (group > 1) for (let i = 0; i < pixels.length; i++) if (seen[i] !== largest) pixels[i] = 0;
+}
 function turnedHead(name, yaw, pitch, flip = false) {
     const side = name === 'left' ? -1 : name === 'right' ? 1 : 0;
     const turn = Math.round(yaw * 24) / 24, nod = Math.round(pitch * 6) / 6 * 0.19;
@@ -238,6 +271,7 @@ function turnedHead(name, yaw, pitch, flip = false) {
             const d = cp * w - sp * y, at = py * KEEP + px;
             if (px >= 0 && px < KEEP && d >= depth[at]) { depth[at] = d; to[at] = colors[i]; }
         }
+        keepHeadSilhouette(to, KEEP, CHIN9);
         if (turns.size >= 96) turns.delete(turns.keys().next().value);
         turns.set(key, frame);
     }
