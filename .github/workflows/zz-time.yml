@@ -1,0 +1,26 @@
+name: Cliff load times (scratch)
+on:
+  push:
+    branches: [dream-slope-cliffs-scratch]
+    paths: [zz-time]
+permissions: { contents: read }
+jobs:
+  time:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { x: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: 7eaebbf2eef307253e931cb0775154eee06009d2, path: game }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: node tools/zz-load.mjs game "seed=1"
+        env: { QUICK: '1', TRY: '' }
+      - run: node tools/zz-load.mjs . "seed=1"
+        env: { QUICK: '1', TRY: '' }
+      - run: node tools/zz-load.mjs game "seed=1"
+        env: { QUICK: '1', TRY: '' }
+      - run: node tools/zz-load.mjs . "seed=1"
+        env: { QUICK: '1', TRY: '' }

@@ -87,7 +87,7 @@ const MAKE = {
     k.rock = GREY; k.open = (x, y, z) => .58 + .42 * clamp((y - (2 - z) * 1.7 + 2) / 3.4); const n = far ? 9 : 30, at = (x, z) => clamp((2.4 - z) * (1.75 + .2 * v) + 1.4 * noise(x * .4 + v * 7, z * .5), -1, 17);
     k.shade = .8; const f = (u, t) => { const x = (u - .5) * 13, z = 2.6 - t * 9.5; return [x, at(x, z) - 1.9 - 2.2 * (1 - t) ** 3 - (t <= 0 ? 2 : 0) - 1.5 * Math.pow(Math.abs(x) / 6.5, 4), z]; }; k.skin(far ? 5 : 12, far ? 4 : 10, f, .55);
     for (let i = 0; i < n; i++) { const q = Math.pow((i + r()) / n, 1.25), z = 2.3 - q * 7.6, x = ((i * .618 + r() * .25) % 1 - .5) * 11.5, s = (.85 + 1.5 * Math.pow(r(), 1.6) + .7 * q) * (far ? 1.35 : 1); block(k, r, x, at(x, z) + s * .05, z, s * r.range(.9, 1.35), s * r.range(1.2, 2.1), s * r.range(.8, 1.2), 5 + (i % 3)); }
-    for (let i = 0; i < (far ? 3 : 6); i++) { const z = r.range(-5, .6), x = r.range(-5.6, 5.6); k.pine(x, at(x, z) - .4, z, r.range(3.4, 6.5)); }
+    for (let i = 0; i < (far ? 4 : 8); i++) { const z = r.range(-5, .2), x = r.range(-5.6, 5.6); k.pine(x, at(x, z) + .5, z, r.range(3.6, 6.5)); }
   },
   // rounded, green and very old, with the roots of something enormous coming down over it
   roots(k, r, v, far) {
@@ -155,13 +155,14 @@ export function cliffAt(t, sg) { const n = Math.floor(t / ZONE); for (const q of
 
 const WARM = new THREE.Color(1, .66, .30), PANES = [[1, .42, .50], [1, .74, .36], [.46, .62, 1], [.72, .46, 1]].map(c => new THREE.Color(...c));
 const STEP = 48 / 9, tint = (place, kind, q) => (kind === 'wave' && place === 5 ? .5 : 0) + .45 * q; // tint: what sets one piece apart from the next, and the sea's own rock from that of the peaks
-// how to draw the gth of the crags along one side of the run: one piece to every two of them, or to every one where the cliff is low. What you run into is not moved by it
+// how to draw the gth of the crags along one side of the run: one piece to every two of them, or to every one where the cliff is low. Both of
+// a pair say the same, in case there was no room for the other, and id is for drawing it only once. What you run into is not moved by it
 export function face(g, sg, o) {
-  const low = cliff(o.t, sg).tall < 10; if (!low && g & 1) return null; const t = low ? o.t : (g + 1) * STEP, c = cliff(t, sg), run = cliffAt(t, sg); if (!run || c.tall < 3) return null; const h = i => hash2(g * 2 + (sg > 0 ? 1 : 0) + seed * 101, 620 + i);
-  let kind = run.kind; if (kind === 'carved' && c.tall < 13 || kind === 'wall' && c.tall < 7) kind = kind === 'carved' ? 'ledges' : 'tumble'; const holy = run.at !== null && !low && Math.abs(t - run.at) <= STEP + .01 && c.tall > 12; if (holy) kind = 'shrine'; if (kind === 'buttress') return undefined; // as it always was
-  const built = kind === 'wall' || kind === 'carved' || holy, s = low ? .58 + .12 * h(1) : built ? 1.02 : .98 + .16 * h(1), x = centre(t) + sg * (c.a + .6), sy = clamp(c.tall / 18 * (built ? 1.02 : .86 + .34 * h(2)), low ? .26 : .5, built ? 1.35 : 1.6);
-  const v = holy ? 0 : Math.floor(h(3) * 3), glow = kind === 'carved' || holy || kind === 'wall' && v !== 1 ? { x: x - sg * 4.5, y: height(x - sg * 4.5, t) + 2.5, t, c: kind === 'carved' ? PANES[g >> 1 & 3] : WARM, w: kind === 'carved' ? .5 : .32, wide: kind === 'carved' ? 9 : 7 } : null; // what its windows and lanterns throw on the snow at night
-  return { glow, kind, v, x, t, y: low ? height(x, t) - .7 : Math.min(height(x, t - 4.6), height(x, t), height(x, t + 4.6)) - .3, s, sy, ry: -heading(t) - sg * (Math.PI / 2 + (built ? 0 : .5 * (h(4) - .5))), lean: 0, tint: tint(run.place, kind, h(5)) };
+  const two = g >> 1, mid = (two * 2 + 1) * STEP, low = cliff(mid, sg).tall < 10, t = low ? o.t : mid, c = cliff(t, sg), run = cliffAt(t, sg); if (!run || c.tall < 3) return null; const id = (low ? g * 2 + 1 : two * 4) * 2 + (sg > 0 ? 1 : 0), h = i => hash2(id + seed * 101, 620 + i);
+  let kind = run.kind; if (kind === 'carved' && c.tall < 13 || kind === 'wall' && c.tall < 7) kind = kind === 'carved' ? 'ledges' : 'tumble'; const holy = run.at !== null && !low && Math.floor(run.at / STEP / 2) === two && c.tall > 12; if (holy) kind = 'shrine'; if (kind === 'buttress') return undefined; // as it always was
+  const built = kind === 'wall' || kind === 'carved' || holy, s = low ? .58 + .12 * h(1) : built ? 1.02 : .98 + .16 * h(1), x = centre(t) + sg * ((low ? c.a : Math.min(c.a, cliff(t - 3.6, sg).a + .6, cliff(t + 3.6, sg).a + .6)) + .6), sy = clamp(c.tall / 18 * (built ? 1.02 : .86 + .34 * h(2)), low ? .26 : .5, built ? 1.35 : 1.6);
+  const v = holy ? 0 : Math.floor(h(3) * 3), glow = kind === 'carved' || holy || kind === 'wall' && v !== 1 ? { x: x - sg * 4.5, y: height(x - sg * 4.5, t) + 2.5, t, c: kind === 'carved' ? PANES[two & 3] : WARM, w: kind === 'carved' ? 1.3 : .7, wide: kind === 'carved' ? 8 : 6 } : null; // what its windows and lanterns throw on the snow at night
+  return { id, glow, kind, v, x, t, y: low ? height(x, t) - .7 : Math.min(height(x, t - 4.6), height(x, t), height(x, t + 4.6)) - .3, s, sy, ry: -heading(t) - sg * (Math.PI / 2 + (built ? 0 : .5 * (h(4) - .5))), lean: 0, tint: tint(run.place, kind, h(5)) };
 }
 // the ones higher up behind them, and those that stand by themselves, where they are
 export function dress(o, sg, back) { const run = cliffAt(o.t, sg), h = hash2(Math.round(o.t * 8), 640 + sg + seed), place = placeAt(o.t, h), kind = run ? run.kind : POOL[place].find(k => LOOSE.has(k) && hash2(Math.round(o.t / 40) + seed, 641) < .6) || 'buttress'; if (!LOOSE.has(kind) && !(back && (kind === 'ledges' || kind === 'wave'))) return back ? { ...o, kind: 'ledges', v: Math.floor(h * 3), tint: .45 * h } : undefined; return kind === 'buttress' ? undefined : { ...o, kind, v: Math.floor(h * 3), tint: tint(place, kind, h) }; }
