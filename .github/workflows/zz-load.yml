@@ -13,4 +13,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-each.mjs tools/zz-sets/base.json.gz tools/zz-sets/once.json.gz tools/zz-sets/loops.json.gz tools/zz-sets/both.json.gz
+      - run: node tools/zz-each.mjs $(ls tools/zz-sets/*.gz)
+        shell: bash
