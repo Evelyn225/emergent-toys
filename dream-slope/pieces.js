@@ -1,5 +1,5 @@
 // What the girls' outfits have in common, and the hats. An outfit is a jacket, a pair of flares, gloves and a head, and dressed() sews them together.
-import { Cloth, SEW, V, noise, lerp, smooth, clamp, TAU, PI } from './clothes.js';
+import { Cloth, SEW, AT, SHEET, V, noise, lerp, smooth, clamp, TAU, PI } from './clothes.js';
 import { coat } from './coat.js';
 import { pants } from './legs.js';
 import { sd, mesh } from './util.js';
@@ -75,14 +75,27 @@ export const teddy = (col, lo, hi) => (c, h, W, H) => { SEW.fill(c, col, 0, 0, W
 export const check = (base, lines, n = 5) => (c, h, W, H) => { const S = W / n; SEW.fill(c, base, 0, 0, W, H); for (let j = -1; j < H / S + 1; j++) for (const [at, w, col] of lines) SEW.fill(c, col, 0, (j + at - w / 2) * S, W, w * S); for (let i = -1; i <= n; i++) for (const [at, w, col] of lines) SEW.fill(c, col, (i + at - w / 2) * S, 0, w * S, H);
   c.lineWidth = 1.2; h.lineWidth = 1.6; for (let i = -H; i < W; i += 5) { c.strokeStyle = 'rgba(0,0,0,.10)'; c.beginPath(); c.moveTo(i, 0); c.lineTo(i + H, H); c.stroke(); h.strokeStyle = SEW.gray(-.20); h.beginPath(); h.moveTo(i, 0); h.lineTo(i + H, H); h.stroke(); } };
 
+// a picture laid on something: a round of cloth, or whatever outline edge(q) gives it, pressed on to where off(p) is nothing. part: the middle of it on the sheet, and how far it goes each way
+export function decal(P, off, { from, dir, up = V(0, 1, 0), r, on: piece, part = [.5, .5, .5, .5], bone, lift = .003, rough = .85, edge = () => 1, tint = [1, 1, 1], rings = 6, n = 40 }) {
+  const D = dir.clone().normalize(), X = V().crossVectors(up, D).normalize(), Y = V().crossVectors(D, X), [x, y, w, h] = AT[piece], o = P.n, e = .003, N = V(), f = p => off([p.x, p.y, p.z]);
+  const spot = (a, b, down = 0) => { const p = from.clone().addScaledVector(X, a).addScaledVector(Y, b); for (let i = 0; i < 40; i++) { const d = f(p); p.addScaledVector(D, d * .8); if (Math.abs(d) < 2e-4) break; } const c = f(p); N.set(f(V(p.x + e, p.y, p.z)) - c, f(V(p.x, p.y + e, p.z)) - c, f(V(p.x, p.y, p.z + e)) - c).normalize(); P.point(p.clone().addScaledVector(N, lift - down), N.clone(), [...tint, rough], [2 + (x + (part[0] + a / r * part[2]) * w) / SHEET[0], 1 - (y + (part[1] - b / r * part[3]) * h) / SHEET[1]], bone(p)); };
+  spot(0, 0); for (let k = 1; k <= rings + 1; k++) for (let j = 0; j < n; j++) { const q = j / n * TAU, l = r * edge(q) * Math.min(1, k / rings); spot(Math.cos(q) * l, Math.sin(q) * l, k > rings ? lift + .002 : 0); }
+  for (let j = 0; j < n; j++) { const i = (j + 1) % n; P.I.push(o, o + 1 + i, o + 1 + j); for (let k = 0; k < rings; k++) { const a = o + 1 + k * n + j, b = o + 1 + k * n + i; P.I.push(a, b, a + n, b, b + n, a + n); } }
+}
+// webbing, lying on the cloth. line(t): a point well off it, and which way it is from there. w: how wide
+export function webbing(P, { off, bone }, line, w, { tint, n = 30, rough = .75, lift = .002, thick = .006 }) {
+  const rows = Array.from({ length: n + 1 }, (_, i) => { const [p, d, side] = line(i / n); return [-1, 0, 1].map(j => { const q = p.clone().addScaledVector(side, j * w / 2), D = d.clone().normalize(); let best = 9, at = q.clone(); for (let k = 0; k < 40; k++) { const v = off([q.x, q.y, q.z]); if (Math.abs(v) < best) { best = Math.abs(v); at.copy(q); } if (best < 4e-4) break; q.addScaledVector(D, v * .8); } return [at, D]; }); }); // if it goes past, as near as it came
+  const at = (t, a) => { const k = Math.min(n - 1e-4, Math.max(0, t * n)), i = Math.floor(k), u = k - i, q = a * TAU, l = Math.cos(q), j = l < 0 ? 0 : 1, v = l < 0 ? l + 1 : l, get = r => rows[r][j][0].clone().lerp(rows[r][j + 1][0], v), D = rows[i][1][1]; return get(i).lerp(get(i + 1), u).addScaledVector(D, -(lift + thick * Math.sqrt(Math.max(0, Math.sin(q))))); };
+  P.loft({ on: 'plain', n: n * 2, m: 12, rough, tint, bone, at });
+}
 // ---- sewn together. o.jacket, o.pants: what to paint (see puffer and flares in looks.js). o.head(P): everything above the collar, and the collar
 export const dressed = o => ({
-  frame: { tall: .10, neck: .022 }, zip: [.140, .345, 0], hang: [-.118, -.052, -.030], charms: [.66, 1.0], tail: o.tail, goes: o.goes, full: o.full ?? 1, shine: Math.abs(o.rough ?? .90), cuff: { fur: lin(o.fur) },
-  mitt: { glove: lin(o.hand[0]), cuff: lin(o.fur), strap: lin(o.hand[1]), tab: lin(o.hand[2]), palm: lin(o.hand[3]) },
+  frame: { tall: .10, neck: .022 }, zip: [.140, .345, 0], hang: o.hook ? null : [-.118, -.052, -.030], hook: o.hook, bag: o.bag, charms: [.66, 1.0], tail: o.tail, goes: o.goes, full: o.full ?? 1, shine: Math.abs(o.rough ?? .90), cuff: o.knit ? { band: lin(o.knit) } : { fur: lin(o.fur) },
+  mitt: { glove: lin(o.hand[0]), cuff: lin(o.knit ? o.hand[1] : o.fur), strap: lin(o.hand[1]), tab: lin(o.hand[2]), palm: lin(o.hand[3]) },
   kit: { boot0: [lin(o.boots[0]), .62], boot1: [lin(o.boots[1]), .7], boot2: [lin(o.boots[2]), .9], boot3: [lin(o.boots[3]), .5], boot4: [lin(o.boots[3]), .5], boot5: [[.82, .84, .9], -.15], boot6: [lin(o.boots[1]), .5], boot7: [lin(o.boots[2]), .5], strap: [lin(o.boots[4]), .7] },
   sew(P) {
-    const fur = lin(o.fur), rough = o.rough ?? .90; coat(P, { full: this.full, rough: y => y < -.058 ? .9 : rough }); this.trousers(P); o.head(P);
-    for (const s of [-1, 1]) { trim(P, t => { const q = t * TAU; return V(Math.cos(q) * .050, .036, Math.sin(q) * .052); }, .013, on(HAND + (s > 0 ? 1 : 0)), fur, { n: 20, m: 8, long: .016, up: V(0, 1, .01) }); glove(P, s, { fingers: lin(o.hand[0]), back: lin(o.hand[1]), cuff: fur, strap: lin(o.hand[1]) }); }
+    const fur = lin(o.knit || o.fur), rough = o.rough ?? .90, skin = coat(P, { full: this.full, rough: y => y < -.058 ? .9 : rough }), legs = this.trousers(P); o.head(P); o.over?.(P, skin, legs);
+    for (const s of [-1, 1]) { if (o.knit) for (let i = 0; i < 3; i++) P.tube({ path: t => V(Math.cos(t * TAU) * .050, .044 - i * .014, Math.sin(t * TAU) * .052), r: () => .0085, m: 8, n: 26, on: 'plain', rough: .95, tint: fur, bone: on(HAND + (s > 0 ? 1 : 0)), up: V(0, 1, .01) }); else trim(P, t => { const q = t * TAU; return V(Math.cos(q) * .050, .036, Math.sin(q) * .052); }, .013, on(HAND + (s > 0 ? 1 : 0)), fur, { n: 20, m: 8, long: .016, up: V(0, 1, .01) }); glove(P, s, { fingers: lin(o.hand[0]), back: lin(o.hand[1]), cuff: fur, strap: lin(o.hand[1]) }); }
   },
   lower(P) { this.trousers(P, { n: 140, m: 84 }); coat(P, { arms: false, step: .0078, full: this.full, rough: o.rough ?? .90 }); },
   trousers(P, q) {
@@ -91,6 +104,6 @@ export const dressed = o => ({
   },
   paint() {
     const cl = basics(new Cloth(), { warm: o.mask[0], print: o.mask[1], icon: o.icon }); gloves(cl, { fingers: o.hand[0], back: o.hand[1], stitch: o.hand[2], icon: o.icon }); puffer(cl, o.jacket); o.more?.(cl); flares(cl, { icon: o.icon, ...o.pants });
-    cl.on('collar', (c, h, W, H) => { const j = o.jacket; j.cloth ? finer(c, h, W, H, j.cloth) : SEW.fill(c, j.main, 0, 0, W, H); aged(j)(c, W, H, 30); }); return cl.texture();
+    cl.on('collar', (c, h, W, H) => { if (o.collar) return o.collar(c, h, W, H); const j = o.jacket; j.cloth ? finer(c, h, W, H, j.cloth) : SEW.fill(c, j.main, 0, 0, W, H); aged(j)(c, W, H, 30); }); return cl.texture();
   },
 });

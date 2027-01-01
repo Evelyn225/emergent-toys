@@ -1,5 +1,5 @@
 // What you ride down in: outfits, boards and charms. Any of one goes with any of the others. The first of each is what you always had on.
-// The first outfit is cut in rider.js, the others are sewn in looks.js.
+// They are sewn in looks.js and pieces.js. Whoever rides ahead of you still has on what is cut in rider.js, in CLASSIC's kind of colours.
 import * as THREE from './three.module.min.js';
 import { rng } from './util.js';
 import { bubblegum } from './looks.js';
@@ -7,12 +7,13 @@ import { silver } from './silver.js';
 import { lilac } from './lilac.js';
 import { cherry } from './cherry.js';
 import { midnight } from './midnight.js';
+import { classic } from './classic.js';
 
 const PI = Math.PI, hex = h => new THREE.Color(h).toArray();
 const own = o => { const q = {}; for (const [k, v] of Object.entries(o)) q[k] = Array.isArray(v) ? v.map(hex) : typeof v === 'string' && v[0] === '#' ? hex(v) : v; return q; };
 
 export const CLASSIC = { coat: [.62, .335, .045], yoke: [.055, .085, .13], legs: [.185, .162, .128], pack: [.36, .09, .06], strap: [.05, .05, .055], glove: [.150, .095, .22], helmet: [.60, .575, .52], buff: [.60, .085, .07], lens: [.25, .12, .60], frame: [.05, .05, .06], boot: [.56, .50, .40], trim: [.85, .84, .78], board: ['#10182b', '#d8745a', '#d8372f'], scarf: [.66, .075, .06] };
-export const OUTFITS = [{ name: 'classic', ...CLASSIC }, { name: 'bubblegum', ...bubblegum }, { name: 'silver', ...silver }, { name: 'lilac', ...lilac }, { name: 'cherry', ...cherry }, { name: 'midnight', ...midnight }];
+export const OUTFITS = [{ name: 'classic', ...CLASSIC, ...classic }, { name: 'bubblegum', ...bubblegum }, { name: 'silver', ...silver }, { name: 'lilac', ...lilac }, { name: 'cherry', ...cherry }, { name: 'midnight', ...midnight }];
 
 // ---- boards: the picture on the top of one, which is the same picture from first person and from behind. Where it is see-through (half and no more)
 // it is foil, and catches the light. 0 is the nose. W and H are the canvas; half of W is the middle
