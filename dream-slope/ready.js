@@ -59,7 +59,8 @@ export class Ready {
     const asked = o => { this.one.children = [o]; this.r.compile(this.one, this.cam); this.one.children = []; return this.r.properties.get(o.material).currentProgram; }, kind = o => o.isInstancedMesh ? 1 : 0;
     const start = async make => { while ((busy = busy.filter(p => !p.isReady())).length >= (far() > 1200 ? 99 : wide) && this.rest) await frame(); if (!this.rest) return null; const p = make(); if (!busy.includes(p)) busy.push(p); await frame(); return p; };
     const until = async l => { while (this.rest && l.some(p => p && !p.isReady())) await frame(); return this.rest; };
-    const one = (group, had = new Map()) => { group.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; let l = had.get(o.material); if (!l) had.set(o.material, l = []); if (!l[kind(o)]) l[kind(o)] = o; }); return had; };
+    const shown = o => { for (; o !== scene; o = o.parent) if (!o?.visible) return false; return true; }; // what you can't see now, such as another board, would send its pictures over for nothing
+    const one = (group, had = new Map()) => { group.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; let l = had.get(o.material); if (!l) had.set(o.material, l = []); const was = l[kind(o)]; if (!was || !shown(was) && shown(o)) l[kind(o)] = o; }); return had; };
     const bring = async g => { // a place: its shaders, then all of it sent over, and only then is it there to be seen
       const wait = [], l = []; for (const k of one(g).values()) for (const o of k) if (o) { const p = await start(() => asked(kind(o) ? new THREE.InstancedMesh(PLANE, o.material, 1) : new THREE.Mesh(PLANE, o.material))); if (!p) return; wait.push(p); }
       if (!await until(wait)) return; g.traverse(o => { if (o.isMesh) l.push(o); });
@@ -68,7 +69,7 @@ export class Ready {
     };
     const last = places.pop(); for (const g of places) await bring(g); // the mall is the furthest off
     const on = one(scene), ask = []; for (const e of rest.list) { if (!this.rest) return; const l = (on.get(e.m) || [new THREE.Mesh(PLANE, e.m)]).filter(o => o), wait = []; for (const o of l) { const p = await start(() => { indoors(e, true); try { return asked(o); } finally { indoors(e, false); } }); if (!p) return; wait.push(p); } ask.push([e, l, wait]); }
-    for (const [e, l, wait] of ask) { if (!await until(wait)) return; indoors(e, true); e.on = true; for (const o of l) { this.send(o, cam, to()); await frame(); if (!this.rest) return; } }
+    for (const [e, l, wait] of ask) { if (!await until(wait)) return; indoors(e, true); e.on = true; for (const o of l) if (shown(o)) { this.send(o, cam, to()); await frame(); if (!this.rest) return; } }
     await bring(last);
     this.finish();
   }
