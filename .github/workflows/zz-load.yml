@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        x: ['', city, 'city,one', hall, later, 'city,one,later', 'hall,one,later']
+        x: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -19,5 +19,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-load.mjs game "seed=1&zzx=${{ matrix.x }}"
-        env: { QUICK: '1', COLD: '3' }
+      - run: node tools/zz-load.mjs game "seed=1"
+        env: { QUICK: '1', TRY: ';scenery;scenery,one;scenery,one,later;hall;nobore;nohall;;scenery,one' }
