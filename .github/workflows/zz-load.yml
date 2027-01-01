@@ -5,13 +5,19 @@ on:
 permissions:
   contents: read
 jobs:
-  each:
+  time:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        x: [1, 2]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: main, path: game }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-each.mjs $(ls tools/zz-sb/*.gz)
-        shell: bash
+      - run: node tools/zz-load.mjs . "seed=1"
+        env: { DIRS: '1', RIDE: '50', TRY: 'game;.;game;.' }
