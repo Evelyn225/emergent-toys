@@ -39,13 +39,13 @@ export function* bake(data = new Uint8Array(NX * NY * NQ * 4)) {
 export function volume(data) { const t = new THREE.Data3DTexture(data, NX, NY, NQ); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; }
 
 // what each part is made of
-export const K = { paint: 0, tile: 1, ceiling: 2, room: 3, shutter: 4, glow: 5, metal: 6, plastic: 7, cloth: 8, ice: 9, board: 10, snow: 11, concrete: 12, tank: 13, back: 14, glass: 15, roof: 16, poster: 17, glaze: 18, stone: 19, floor: 20, water: 21 };
+export const K = { paint: 0, tile: 1, ceiling: 2, room: 3, shutter: 4, glow: 5, metal: 6, plastic: 7, cloth: 8, ice: 9, board: 10, snow: 11, concrete: 12, tank: 13, back: 14, glass: 15, roof: 16, poster: 17, glaze: 18, stone: 19, floor: 20, water: 21, wave: 22 };
 // mall: where it is in the mall, before the run bends it. info: which of those, and a number of its own. tex: across and up a pane, and how big it is; for a light, how strong, and whether it is steady
 export const mallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, defines: { OUT: 1, MALL: 1 }, side: THREE.DoubleSide,
-  vertexShader: /* glsl */`attribute vec3 mall, lamp; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM, vL; varying vec4 vC, vT; flat varying vec2 vI;
-void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vM = mall; vL = lamp; vC = color; vT = tex; vI = info; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  vertexShader: /* glsl */`attribute vec3 mall, lamp; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM, vL; varying vec4 vC, vT; flat varying vec2 vI; uniform vec4 uTide;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); if (info.y == 777.) { float q = (mall.z - uTide.y) / 13.; w.y -= uTide.x * 4.2 * exp(-q * q) * (1. - mall.x * mall.x / 160.); if (info.x < 21. && length(vec2(mall.x * 1.5, mall.z - uTide.y)) < uTide.z) w.y -= 900.; } /* the water that is about to come down (wave.js), and what was floating on it */ vP = w.xyz; vN = normal; vM = mall; vL = lamp; vC = color; vT = tex; vI = info; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */`${LIGHT}
-uniform float uClear; varying vec3 vP, vN, vM, vL; varying vec4 vC, vT; flat varying vec2 vI;
+uniform float uClear; varying vec3 vP, vN, vM, vL; varying vec4 vC, vT; flat varying vec2 vI; uniform vec4 uTide;
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 float sq(float x) { return x * x; }
 // behind a shop window: a room, worked out from which way you look into it. Some of it is still on the shelves
@@ -66,7 +66,7 @@ vec3 deep(vec2 p, vec3 r, float id) {
   vec2 b = vec2(fract(p.x / 1.7) - .5, fract(p.y / 2.1 - T * .22 - mh1(vec2(floor(p.x / 1.7), 3.))) - .5); c += vec3(.25, .8, .8) * smoothstep(.055, .03, length(b * vec2(1.7, 2.1))) * step(.55, mh1(vec2(floor(p.x / 1.7), id))) * .5; return c; }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= max(dist, 1e-4); int k = int(vI.x + .5); float id = vI.y; vec3 F = unit(cross(dFdx(vP), dFdy(vP)), vec3(0., 1., 0.)); F *= sign(dot(F, V) + 1e-6); vec3 N = unit(vN, F); if (dot(N, F) < 0.) N = -N; vec3 G = N;
-  if (dist < uClear * .6 && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist)) discard;
+  if (k != 22 && k != 20 && dist < uClear * .6 && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist)) discard;
   vec3 q = vM, alb = vC.rgb * vC.rgb, add = vec3(0.), c; float ao = vC.a, gloss = .05, snow = 0., hgt = 0., near = 1. - smoothstep(5., 40., dist), mid = 1. - smoothstep(40., 190., dist); vec3 A = abs(vN); vec2 p = A.y > max(A.x, A.z) ? q.xz : A.x > A.z ? q.zy : q.xy;
   vec4 big = nz(p / 11.), sm = nz(p / 2.3), fi = nz(p / .41); vec3 T = unit(vec3(-N.z, 0., N.x), vec3(1., 0., 0.)), r = vec3(dot(-V, T), -V.y, max(dot(V, N), 0.)); // r: which way you look in through a pane
   if (k == 5) { // tubes. tex.x: how bright. tex.y: nought for a steady one, one for one that can't hold it, two for one that has gone
@@ -79,7 +79,16 @@ void main() {
     vec3 day = uSkyCol * 1.15 + uSunCol * mix(.16, .30, uNight) + uSunCol * pow(facing(-V, uSun), 12.) * 1.6; c = cameraPosition.y < vP.y ? mix(tint * day * (.55 + .5 * sm.g), vec3(.20, .24, .32) * day, lie) : mix(litOut(tint * .18, N, V, vP, 1., .8, sunlight(vP, G)), snowOut(N, V, vP, .95, sunlight(vP, G), uSnowCol * .92), lie); gl_FragColor = vec4(air(c, vP), 1.); return; }
   if (k == 3) { vec3 E = mallLight(inMall(vP), N, .5); c = room(r, vT.xy, vT.zw, id, vC.rgb, vC.a, E) * 1.1; vec2 m = min(vT.xy, 1. - vT.xy) * vT.zw; c *= smoothstep(.0, .25, min(m.x, m.y)) * .5 + .5; gl_FragColor = vec4(air(c, vP), 1.); return; }
   if (k == 13) { float grime = smoothstep(.40, .70, big.g * .5 + sm.r * .4 + .35 * smoothstep(3., 0., vT.y * vT.w)); c = deep(vT.xy * vT.zw, r, id) * mix(1.25, 2., uNight); c = mix(c, lit(vec3(.05, .10, .07), N, V, vP, 1., .1, 0.) + c * .25, grime * .85); vec2 m = vT.xy * vT.zw; float cr = abs(nz(m / 9. + id).r - .5); c += vec3(.35, .6, .6) * smoothstep(.006, .001, cr) * step(.62, mh1(vec2(id, 4.))) * .5; c += lit(vec3(0.), N, V, vP, 1., .75, 0.); gl_FragColor = vec4(air(c, vP), 1.); return; }
-  vec3 own = vL * vL * 4. * mix(.75, 1.4, uNight); // what the lamps in a street put on it (Kit.shone). In the mall there are none of these
+  vec3 own = vL * vL * 4. * mix(.75, 1.4, uNight) * (1. - uTide.w * step(.5, fract(sin(floor(uTime * 13.) + floor(vM.z / 8.) * 3.7) * 437.5))); // what the lamps in a street put on it (Kit.shone). In the mall there are none of these
+  if (k > 20 && id == 777. && length(vec2(q.x * 1.5, q.z - uTide.y)) + (nz(q.xz / 7.).r - .5) * 9. + (sm.g - .5) * 3. < uTide.z) discard;
+  if (k == 22) { // the wave. tex: how thin it is there, how much foam, and a place on it that the water runs along
+    vec2 f = vT.zw; float a = nz(vec2(f.x / 2.3, f.y / 13.)).r, b = nz(vec2(f.x / .9 + 4., f.y / 6.)).g, d = nz(vec2(f.x / 5.1, f.y / 4.3) + uTime * .05).b; vec3 day = uSkyCol * 1.35 + uSunCol * mix(.20, .5, uNight);
+    if (vT.x < 0. && a * .5 + b * .3 + d * .2 + (bayer(gl_FragCoord.xy) - .5) * .08 < -vT.x) discard; // still falling, and in rags
+    N = unit(N + (vec3(a, b, d) - .5) * .55, G); vec3 R = reflect(-V, N); float fr = .05 + .75 * pow(1. - facing(N, V), 3.), thin = clamp(abs(vT.x) + (a - .5) * .7, 0., 1.);
+    c = mix(alb * .30, alb * 1.5 + vec3(.04, .10, .07), smoothstep(.25, .8, a * .6 + d * .4)) * (day * .75 + own * .5) + mix(vec3(.10, .42, .30), vec3(.62, 1., .74), thin) * thin * thin * (day * .62 + vec3(.05, .09, .07) * uNight); // the light comes through where there is least of it
+    float lamp = smoothstep(.02, .10, R.y) * smoothstep(.62, .30, R.y) * smoothstep(.25, .6, abs(R.x)) * step(.35, fract(vM.z / 4. + R.z * 2.5 + b * .6)); c += fr * (mix(vec3(1., .60, .26) * mix(.55, 1.1, uNight) * lamp, vec3(.50, .80, .66) * day, smoothstep(.35, .7, R.y)) * 1.2); // and it has the lamps and the roof in it
+    float fm = vT.y, lace = a * .45 + b * .40 + d * .25, foam = smoothstep(.80 - .62 * fm, .90 - .55 * fm, lace + (bayer(gl_FragCoord.xy) - .5) * .06); c = mix(c, mix(vec3(.66, .84, .76), vec3(1.), foam * .6 + .4 * b) * (day * .72 + own * .7 + vec3(.02)), foam * min(1., .25 + fm * 1.2));
+    gl_FragColor = vec4(air(c, vP), 1.); return; }
   if (k == 21) { // water, from underneath: straight up you see the sky through it, and further along only what is in the pool
     vec2 w = q.xz * .075; vec3 a = nz(w + uTime * .014).rgb, b = nz(w.yx * 1.7 - uTime * .021).rgb; float line = pow(max(0., 1. - abs(a.r + b.b - 1.)), 9.), win = smoothstep(.22, .85, facing(N, V) + (a.g - .5) * .7); vec3 day = uSkyCol * 1.5 + uSunCol * mix(.22, .5, uNight);
     c = mix(alb * (.45 + .7 * a.g) * (day * .8 + own * 1.3), mix(alb, vec3(.9, 1., .92), .45) * day, win) + line * (day * .55 + own * .5) * vec3(.9, 1.05, .92); gl_FragColor = vec4(air(c, vP), 1.); return; }

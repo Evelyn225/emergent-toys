@@ -108,6 +108,14 @@ export class Sound {
   thump(v) { if (!this.live) return; const t = this.ac.currentTime; this.hit(t, 105, 44, v * .7, .26); this.puff(t, 500, 180, .6, v * .7, .16, .004, 'lowpass'); }
   land(hit, bad) { if (!this.live) return; const t = this.ac.currentTime, k = clamp(hit / 12, .12, 1); this.hit(t, 88, 40, .22 + .38 * k, .20 + .14 * k); this.puff(t, 700 + 500 * k, 240, .5, .30 + .5 * k, .16 + .20 * k, .006, 'lowpass'); this.puff(t + .02, 2600, 1300, .7, .12 + .22 * k, .22 + .25 * k, .02); if (bad) this.puff(t + .04, 900, 420, 1.1, .5, .4, .02); } // the weight of it, and the snow thrown out
   stomp(k) { if (!this.live || k < .02) return; const t = this.ac.currentTime + (1 - k) * .25; this.hit(t, 62, 27, .62 * k, .55); this.puff(t, 260, 70, .5, .7 * k, .5, .012, 'lowpass'); this.puff(t + .05, 1500, 500, .6, .16 * k * k, .7, .08); } // a foot the size of a car, coming down in snow
+  tide(what, v = 1, tube = 0) { // the water over your head, and then under you
+    if (!this.live || v < .03) return; const t = this.ac.currentTime, r = Math.random;
+    if (what === 'run') { this.puff(t, tube > .5 ? 420 : 760, tube > .5 ? 300 : 520, .5, .34 * v, .75, .18, 'lowpass'); this.puff(t + .05 * r(), 2600 + 900 * r(), 1700, .6, .10 * v, .5, .14); return; }
+    if (what === 'creak' || what === 'groan') { const d = what === 'groan'; for (let i = 0; i < (d ? 4 : 2); i++) this.hit(t + i * .21, (d ? 74 : 96) - i * 5, (d ? 52 : 80), .22, .5, 'triangle'); for (let i = 0; i < 7; i++) this.hit(t + r() * 1.3, 900 + r() * 900, 1500 + r() * 900, .03, .05); this.puff(t, 180, 90, .6, .4, 1.4, .3, 'lowpass'); return; }
+    if (what === 'break') { this.hit(t, 92, 30, .6, .7); this.puff(t, 300, 120, .5, .7, 1.2, .25, 'lowpass'); this.puff(t + .1, 1200, 3200, .5, .35, 1.1, .5); for (let i = 0; i < 6; i++) this.hit(t + .1 + r() * .7, 260 + r() * 240, 120, .08, .12); return; }
+    if (what === 'crash') { this.hit(t, 58, 24, .8, .9); this.puff(t, 900, 160, .4, 1, 2.2, .02, 'lowpass'); this.puff(t + .03, 3200, 900, .5, .5, 1.8, .05); this.puff(t + .4, 1400, 600, .5, .3, 2, .3); return; }
+    this.puff(t, 500, 1900, .5, .55, .8, .08); this.hit(t, 80, 150, .3, .3);
+  }
   pop(v) { if (!this.live) return; const t = this.ac.currentTime; this.hit(t, 150, 300, .20 * v, .12, 'triangle'); this.puff(t, 1100, 2800, .8, .30 * v, .16); }
   swish() { if (this.live) this.puff(this.ac.currentTime, 900, 2200, .8, .30, .26, .05); }
   clank() { if (!this.live) return; const t = this.ac.currentTime, f = hz(PLACES[this.zone].low + 24); this.thump(.35); [1, 1.58, 2.24, 2.92, 4.16, 5.43].forEach((m, i) => this.hit(t, f * m * 1.01, f * m, [.08, .10, .08, .05, .035, .02][i], .34 - i * .045)); this.puff(t, 3800, 1700, 1.2, .5, .09, .002); this.puff(t + .03, 1500, 900, .8, .35, .14); }

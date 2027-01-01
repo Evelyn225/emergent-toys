@@ -77,6 +77,54 @@ test('a street comes and goes: built before you get there, let go of after, and 
   for (let i=0;i<400 && annex.bays.size<A.BAYS;i++) at(street.from-700);
   assert.equal(annex.bays.size,A.BAYS);
   assert.equal(annex.inside,0);
-  at(street.from+100); assert.equal(annex.inside,1); assert.ok(annex.bays.size<A.BAYS);
-  at(street.to+80); assert.equal(annex.now,null); assert.equal(annex.bays.size,0); assert.equal(annex.group.children.length,2);
+  at(street.from+100); assert.equal(annex.inside,1); assert.equal(annex.bays.size,A.BAYS); // it is still there if you look round
+  at(street.to+200); assert.equal(annex.now,null); assert.equal(annex.bays.size,0); assert.equal(annex.group.children.length,2);
+});
+
+test('the tide breaks in front of you, comes under you, carries you to the door and lets you go', async () => {
+  const { P, places, A, Ride, build } = await load();
+  for (const seed of [0,3]) {
+    P.reseed(seed);
+    const { from, to } = streets(P,places).find(s => s.kind==='tide');
+    for (const [v,lane] of [[24,0],[14,0],[40,0],[24,-3.5],[24,8]]) {
+      const annex = build(), off = {x:0,y:0,z:0}, s = new Ride(from-60), heard = [];
+      annex.hear = w => heard.push(w);
+      s.x += lane; s.y = P.ground(s.x,s.t); s.v = v;
+      let on = 0, tube = 0, fell = 0, steep = 0;
+      for (let i=0;i<5400 && s.t<to+140;i++) {
+        if (i%3===0) annex.update(s,off,1/30);
+        annex.tick(1/90,s);
+        const y = s.y, aim = P.centre(s.t+12)+lane-s.x;
+        s.step(1/90,{...idle,axis:s.air?0:Math.max(-1,Math.min(1,(Math.atan(aim/12)-s.th)*4))},{hits:annex.hits});
+        assert.ok([s.x,s.y,s.t,s.v].every(Number.isFinite));
+        if (annex.wave?.wet) { on += 1/90; if (annex.wave.tube>.5) tube += 1/90; if (annex.wave.carried) steep = Math.max(steep,Math.abs(s.y-y)*90-s.v*.6); }
+        if (s.y<P.height(s.x,s.t)-.3) fell++;
+      }
+      const tag = JSON.stringify({seed,v,lane,on,tube,fell,steep,heard});
+      assert.ok(s.t>=to+140, tag);
+      assert.equal(fell,0,tag);
+      assert.ok(on>3, tag);
+      assert.ok(steep<9, tag);
+      if (lane===8) assert.ok(tube>2, tag);
+      assert.deepEqual(['break','crash','caught'].map(w => heard.includes(w)),[true,true,true],tag);
+      assert.ok(heard.indexOf('break')<heard.indexOf('crash') && heard.indexOf('crash')<heard.indexOf('caught'),tag);
+      assert.equal(P.ground(s.x,s.t),P.height(s.x,s.t));
+      annex.update({...s,t:to+600},off); annex.tick(1/90,s);
+      assert.equal(P.afloat(P.centre(from+100),from+100),false);
+    }
+  }
+  P.reseed(0);
+});
+
+test('stop, and the tide goes on without you', async () => {
+  const { P, places, Ride, build } = await load();
+  P.reseed(0);
+  const { from } = streets(P,places).find(s => s.kind==='tide'), annex = build(), s = new Ride(from-60);
+  for (let i=0;i<5400 && annex.wave?.state!==3;i++) {
+    if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+    annex.tick(1/90,s);
+    s.step(1/90,{...idle,d:s.t>from+90?1:0},{hits:annex.hits});
+  }
+  assert.equal(annex.wave.state,3);
+  assert.ok(s.t<from+256 && Math.abs(s.y-P.height(s.x,s.t))<.5, `${s.t-from}, ${s.y-P.height(s.x,s.t)}`);
 });

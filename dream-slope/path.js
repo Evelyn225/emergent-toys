@@ -240,7 +240,9 @@ export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5
 export const height = (x, t) => { const y = hill(x, t); return y + mound(x, t) + knoll(x, t, y); };
 // The same for somebody who may be in a tunnel, with all that is heaped up on it over their head. Whoever moves them says so first (ride.js)
 let buried = false; export const below = v => { buried = !!v; }, isBelow = () => buried;
-export const ground = (x, t) => buried ? hill(x, t) : height(x, t);
+// And there may be water standing on it (wave.js): what you ride on is whichever is higher
+let water = null; export const tide = f => { water = f; }, afloat = (x, t) => !!water && water(x, t) > height(x, t) + .03;
+export const ground = (x, t) => { const y = buried ? hill(x, t) : height(x, t); return water ? Math.max(y, water(x, t)) : y; };
 export function hill(x, t) { // without what is heaped up over the tunnels
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
   const past = ease(t); let y = base(t), e = Math.max(0, a - 3.5);

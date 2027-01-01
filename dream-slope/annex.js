@@ -8,9 +8,10 @@ import { U } from './shaders.js';
 import { Glow, ROUND, LOW } from './haze.js';
 import { Kit } from './plaza-kit.js';
 import { Wreck, fling } from './plaza.js';
+import { Wave } from './wave.js';
 
 export const BAY = 16, BAYS = YARN / BAY;
-const FAR = 1150, CLOSE = 7, BACK_ = 2; // metres: how far off the first of it is put up. Lengths: how far ahead you can see what is in it, and how many are kept behind you
+const FAR = 1150, CLOSE = 7, BACK_ = 2; // metres: how far off the first of it is put up. Lengths: how far ahead and behind you can see what is in it
 export const drop = from => { const y = base(from); return q => base(from + q) - y; };
 // how high the snow is over the middle of the run, x across and q in
 export const lift = (from, x, q) => height(centre(from + q) + x, from + q) - base(from + q);
@@ -18,11 +19,11 @@ export const lift = (from, x, q) => height(centre(from + q) + x, from + q) - bas
 export class Annex {
   // places: what to put up in each kind of street. Each has bay(from, n), a bit at a time; lights, for the glow round them; and mood, for what it does to the light
   constructor(scene, material, places) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = material; this.places = places; this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] };
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = material; this.places = places; this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = null; this.hear = () => {}; this.spray = () => {};
   }
   get kind() { return this.now?.kind; }
   drop_(i) { const b = this.bays.get(i); if (!b) return; for (const k of ['shell', 'over', 'detail']) if (b[k]) { this.group.remove(b[k]); b[k].geometry.dispose(); } this.bays.delete(i); }
-  clear() { for (const i of [...this.bays.keys()]) this.drop_(i); this.wreck?.clear(); this.gone.clear(); this.hits = []; this.making = null; this.now = null; }
+  clear() { for (const i of [...this.bays.keys()]) this.drop_(i); this.wreck?.clear(); this.wave?.reset(); U.uTide.value.set(0, 0, -1, 0); this.gone.clear(); this.hits = []; this.making = null; this.now = null; }
   add(i, parts) {
     const mesh = g => { if (!g?.index.count) return null; const m = new THREE.Mesh(g, this.material); m.renderOrder = -1; /* first, because most of the mountain is behind it and then needn't be worked out */ g.computeBoundingSphere(); this.group.add(m); return m; }, b = { shell: mesh(parts.shell), over: mesh(parts.over), detail: mesh(parts.detail) }; this.bays.set(i, b);
     b.things = parts.things.map((o, k) => {
@@ -36,20 +37,27 @@ export class Annex {
     if (near) for (const q of this.hits) if (!q.gone && Math.hypot(q.x - S.x, q.t - S.t - 1) < (q.light ? 1.7 : 0) && Math.abs(q.y - o.y) < 1) this.smash(q, S, v * .6, false); // and whatever stood right behind it
   }
   update(S, off, dt = 1 / 60, eye = S.t) {
-    let n = null; for (let z = Math.floor(S.t / ZONE) - 1, i = 0; i < 3 && !n; i++) { const o = streetAt((z + i) * ZONE + 2100); if (o && this.places[o.kind] && S.t < o.to + 60 && o.from - S.t < FAR) n = o; }
+    let n = null; for (let z = Math.floor(S.t / ZONE) - 1, i = 0; i < 3 && !n; i++) { const o = streetAt((z + i) * ZONE + 2100); if (o && this.places[o.kind] && S.t < o.to + 160 && o.from - S.t < FAR) n = o; }
     if (this.now && (this.now.from !== n?.from || this.now.kind !== n.kind)) this.clear(); this.now = n; this.group.visible = !!n; this.inside = 0; this.beams.k = 0; if (!n) { this.hits = []; return; }
     const from = n.from, e = S.t - from, side = Math.abs(S.x - centre(S.t)), place = this.place = this.places[n.kind]; this.group.position.set(centre(from) - off.x, base(from) - off.y, -from - off.z);
     this.inside = smooth(-3, 12, Math.min(e, YARN - e)) * (1 - smooth(FRONT - .3, FRONT + 2, side)) * (1 - smooth(20, 26, S.y - base(S.t)));
     if (!this.wreck) { this.wreck = new Wreck(this.material, true); this.group.add(this.wreck.mesh); }
-    const here = this.here = Math.floor(e / BAY); for (const i of this.bays.keys()) if (i < here - BACK_) this.drop_(i);
+    const here = this.here = Math.floor(e / BAY); 
     for (const end = performance.now() + 2; ;) { let i = Math.max(0, here - 1); while (i < BAYS && this.bays.has(i)) i++; if (i >= BAYS) break; const late = i <= here + 2; if (this.making?.i !== i) this.making = { i, go: place.bay(from, i) }; let r; do r = this.making.go.next(); while (!r.done && (late || performance.now() < end)); if (!r.done) break; this.add(i, r.value); this.making = null; if (!late && performance.now() > end) break; }
-    this.hits = []; for (const [i, b] of this.bays) { const d = i - here; if (b.detail) b.detail.visible = d <= CLOSE || i === 0; if (Math.abs(d) < 2) for (const o of b.things) if (!o.gone && Math.abs(o.t - S.t) < 12) this.hits.push(o); }
+    this.hits = []; for (const [i, b] of this.bays) { const d = i - here; if (b.detail) b.detail.visible = d <= CLOSE && d >= -BACK_ || i === 0 || i === BAYS - 1; if (Math.abs(d) < 2) for (const o of b.things) if (!o.gone && Math.abs(o.t - S.t) < 12) this.hits.push(o); }
     if (this.wreck.lots.length) { const c0 = centre(from), y0 = base(from); this.wreck.update(dt, (x, y, z) => height(x + c0, from - z) - y0 + .04, o => { const s = centre(from - o.p[2]) - c0, m = o.p[0] - s; if (o.p[2] < 0 && o.p[2] > -YARN && Math.abs(m) > FRONT - .5) { o.p[0] = s + Math.sign(m) * (FRONT - .5); o.u[0] *= -.3; } }, S.dream ? null : { x: S.x - c0, y: S.y - y0, z: -e, ux: Math.sin(S.dir), uz: -Math.cos(S.dir), v: S.v }); }
     const g = this.glow, c0 = centre(from), fall = drop(from), night = U.uNight.value; g.mesh.count = 0; for (const l of place.glows) { if (l.q < e - 6 || l.q > e + 150 && l.q > 20) continue; g.add(l.low ? LOW : ROUND, centre(from + l.q) - c0 + l.x, fall(l.q) + l.y, -l.q, l.w, l.h, 260, l.c, l.k * (l.day + (1 - l.day) * night)); } g.done();
-    place.beams?.(this.beams, n, S, this.inside, night);
+    place.beams?.(this.beams, n, S, this.inside, night); this.flood_(S, dt);
+  }
+  // the tide. Moved on a moment at a time, as you are, so that it is under you when you get there. Drawn once a picture
+  tick(dt, S) { const w = this.now && this.place.wave; if (!w) { if (this.wave?.from) this.wave.reset(); return; } this.wave ||= new Wave(this.group, this.material, w); this.wave.tick(dt, S, this.now.from, this.hear); }
+  flood_(S, dt) {
+    const w = this.wave; if (!w || w.from !== this.now.from) return; w.draw(U.uTime.value, dt); const flick = w.state === 0 ? .55 * smooth(.35, .6, w.sag) : w.state === 1 ? .8 : .5 * (1 - smooth(0, 1.6, w.run || 0)) * (w.state === 2); U.uTide.value.set(w.sag, w.at_, w.hole, flick);
+    if (w.state === 2) { const f = w.w + 6; for (const [i, b] of this.bays) if (Math.abs((i + .5) * BAY - f) < 24) for (const o of b.things) { const q = o.t - this.now.from; if (o.gone || q > f || q < f - 26) continue; this.take(o); o.gone = true; this.gone.add(o.key); w.pick(o); } } // whatever lies in front of it goes along
+    this.spray(w, this.now.from, dt);
   }
   // what being in there does to the light outside the lamps: less sky, and of another colour. The sky is set afresh for every picture, so this starts from there each time
-  mood() { const m = this.place?.mood, k = this.now ? this.inside : 0; if (k > 0 && m) m(U, k, U.uNight.value); }
+  mood() { const m = this.place?.mood, k = this.now ? this.inside : 0; if (k > 0 && m) m(U, k, U.uNight.value, this.wave?.from === this.now.from ? Math.min(1, Math.max(0, this.wave.hole / 60)) : 0); }
   // the walls throw no shadow while you are between them: what comes in overhead is drawn as beams (beams.js), and the sun is turned down to make up for it
   shade(on) { for (const [i, b] of this.bays) { if (b.detail) { if (on) { b.was = b.detail.visible; b.detail.visible = b.was && i - this.here < 3; } else b.detail.visible = b.was; } if (b.over) b.over.visible = !on; if (b.shell) b.shell.visible = !on || this.inside < .02; } this.glow.mesh.visible = !on && this.glow.mesh.count > 0; }
 }
