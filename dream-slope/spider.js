@@ -104,7 +104,7 @@ const swing = u => u * u * (3 - 2 * u), V = () => new THREE.Vector3();
 const STRIPS = [-34, 0, 34]; // stadium lights are as tall as its knees
 export class Spider {
   constructor(scene, on = () => {}) {
-    this.on = on; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const mat = this.mat = solidMaterial({ kumo: true, double: true }), one = g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; }, many = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; };
+    this.on = on; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const mat = this.mat = solidMaterial({ out: true, kumo: true, double: true }), one = g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m; }, many = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; };
     this.body = new THREE.Group(); this.body.add(one(trunk())); this.tail = new THREE.Group(); this.tail.position.set(0, 2.1, -9.0); this.tail.add(one(lantern())); this.body.add(this.tail); this.group.add(this.body);
     const p = palp(), e = eyeball(); this.palps = [-1, 1].map(s => { const m = one(p); m.position.set(s * 3.6, -1.6, 6.6); this.body.add(m); return m; }); this.eyes = [-1, 1].map(s => { const m = one(e); m.position.set(s * EYES[0][0], EYES[0][1], EYES[0][2]); m.scale.setScalar(EYES[0][3]); this.body.add(m); return m; });
     this.upper = many(femur(), 8); this.lower = many(shank(), 8); this.lamps = many(lamp(), 16);
