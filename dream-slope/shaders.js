@@ -1,5 +1,6 @@
 // One lighting model for everything: a sun with three shadow cascades, sky light, and air that thickens with distance.
 import * as THREE from './three.module.min.js';
+import { MALL, FLOOR } from './plaza-glsl.js';
 
 export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
@@ -8,6 +9,7 @@ export const U = { // shared by every material
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
   uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uKow: { value: 0 }, uSigns: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uGobo: { value: null }, uRayD: { value: new THREE.Vector3(0, 1, 0) }, uRayA: { value: new THREE.Vector3() }, uRayB: { value: new THREE.Vector3() }, uRayK: { value: new THREE.Vector4(1, 0, 0, 0) }, uRayS: { value: 0 }, uRayP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uRayC: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uRayT: { value: Array.from({ length: 6 }, () => new THREE.Vector2(1, 0)) }, uBore: { value: new THREE.Vector4(0, 1, 0, 1) }, uBoreMap: { value: null }, uStreet: { value: new THREE.Vector4() }, uStreetMap: { value: null }, uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
+  uMall: { value: null }, uMallAt: { value: new THREE.Vector4() }, uMallP: { value: new THREE.Vector3() }, // the abandoned mall: see plaza-glsl.js
 };
 
 export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x ^ i.y, y = i.y; return (float((x & 1) << 5 | (y & 1) << 4 | (x & 2) << 2 | (y & 2) << 1 | (x & 4) >> 1 | (y & 4) >> 2) + .5) / 64.; }`;
@@ -15,7 +17,7 @@ export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x 
 // of the picture is left out. uRayS: it is water, so there are two of them, going different ways, and light only where they both have some
 export const PICTURE = /* glsl */`uniform sampler2DArray uGobo; uniform vec4 uRayK; uniform float uRayS;
 vec3 picture(vec2 u, float lod) { vec2 p = u * .5 + .5; vec3 g; if (uRayS > 0.) { p += uTime * vec2(.013, .006); vec2 w = (texture(uNoise, u * .21 + uTime * .006).rg - .5) * .22; float k = min(textureLod(uGobo, vec3(p + w, uRayK.y), lod).g, textureLod(uGobo, vec3(p.yx * 1.31 - uTime * vec2(.021, -.009) - w, uRayK.y), lod).g); return vec3(.72, 1.02, 1.0) * smoothstep(.45, .78 - lod * .06, k) * 2.6; } else g = textureLod(uGobo, vec3(p, uRayK.y), lod).rgb; g *= g * 4.; return g * max(1. - uRayK.w / max(dot(g, vec3(.3, .6, .1)), .001), 0.); }`;
-// OUT: this is only ever out of doors, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
+// OUT: this is only ever out of doors, or in the mall, which has a light of its own, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
 // work all of that out again for every shader that has it, and that was most of the wait the first time the page is opened
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
@@ -123,7 +125,13 @@ vec3 boreLight(vec4 q, vec3 N, float soft) {
   float x = abs(q.x) < abs(q.w) ? q.x : q.w, c = floor(q.z / 16.), I = 0.; for (int i = 0; i < 6; i++) { float n = c + float(i / 2) - 1., s = (i & 1) == 0 ? -1. : 1., f = .88 + .12 * sin(uTime * 8. + n * 37. + s * 5.) * sin(uTime * 12.3 + n * 11.); vec3 d = vec3(s * 3.95 - x, 3.7 - q.y, q.z - n * 16. - 8.); float l = dot(d, d); I += f * mix(max(dot(N, d) * inversesqrt(l + .01), 0.), .5, .25 + soft * .5) / (1.7 + l); }
   return (E + warm * I * mix(6., 7., uNight)) * beyond(q);
 }
+#ifdef MALL
+${MALL}
+#endif
 vec3 air(vec3 c, vec3 P) {
+#ifdef MALL
+  { float all; c = mallMist(c, P, all); if (all > .99) return sane(c); }
+#endif
 #ifndef OUT
   if (uBore.z > 0.) { vec4 q; if (bored(P, .7, q) > 0.) c *= beyond(q); }
 #endif
@@ -154,6 +162,9 @@ vec3 litIn(vec3 q, vec3 alb, vec3 N, vec3 V, float ao, float gloss) {
   vec3 c = alb * hallLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float fr = .04 + .96 * pow(1. - facing(N, V), 5.), s = mix(4., 60., gloss); c += (vec3(1., .5, .17) * (pow(max(dot(r, normalize(vec3(sign(q.x) * 8.3 - q.x, 2.95 - q.y, q.z - floor(q.z / 8. + .5) * 8.))), 0.), s) * .5) + uSkyCol * (pow(max(-r.z, 0.), s) * .7 + smoothstep(.1, .5, r.y) * smoothstep(.95, .4, r.y) * .10)) * gloss * (fr * 2. + .12) * ao; } return c;
 }
 vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
+#ifdef MALL
+  if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallLit(P, q, alb, N, V, ao, gloss, sh); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
+#endif
 #ifndef OUT
   if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float s = mix(5., 50., gloss), fr = .05 + .95 * pow(1. - facing(N, V), 5.); c += (boreSun() * (pow(max(r.z, 0.), s) * exp(-q.z / 34.) + pow(max(-r.z, 0.), s) * exp((q.z - uBore.y) / 34.)) + vec3(1., .5, .17) * .10 * pow(max(dot(r, normalize(vec3(sign(q.x) * 3.95 - q.x, 3.7 - q.y, q.z - floor(q.z / 16.) * 16. - 8.))), 0.), s)) * gloss * (fr * 2. + .1) * ao * beyond(q); } return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
   if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 c = litIn(q, alb, N, V, ao, gloss); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
@@ -173,6 +184,9 @@ vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light go
   return c;
 }
 vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) {
+#ifdef MALL
+  if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallSnow(P, q, N, V, alb, ao, sh); return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+#endif
 #ifndef OUT
   if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, .3) * ao * 1.05; return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
   if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * mix(vec3(dot(E, vec3(.3, .5, .2))), E, uKow > 0. ? .68 : 1.) * ao * 1.05; if (uKow > 0.) { float ice = smoothstep(.36, .74, texture(uNoise, vec2(P.x / 4.3, P.z / 21.)).g + .16 * texture(uNoise, P.xz / 1.1).r - .06) * smoothstep(7.8, 5., abs(q.x)); c = mix(c, c * .70, ice); c += kowGloss(q, reflect(-V, normalize(N + vec3(0., 1.6, 0.))), 4.) * ice * (.05 + .85 * pow(1. - facing(N, V), 3.)) * .9; } float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
@@ -289,7 +303,7 @@ void main() {
 const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
 `;
 export const terrainMaterial = (patch = false) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1 } : {},
+  uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1, MALL: 1 } : { MALL: 1 },
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
 ${DEEP} uniform sampler2D uBase;
@@ -340,6 +354,7 @@ void main() {
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
   float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
+  if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -362,7 +377,7 @@ void main() {
   }
   if (uStreet.z > 0.) { float t = uStreet.x - vP.z, u = 9.4 - abs(vT.x), o = u * .5; if (t > 0. && t < uStreet.y && u > 0.) { vec4 w = texelFetch(uStreetMap, ivec2(int(t / 8.), vT.x > 0. ? 1 : 0), 0); float x = abs(fract(t / 8.) - w.a) * 8.; c += alb * w.rgb * uStreet.z * smoothstep(.7, 1.25, o) * smoothstep(3.3, 2.6, o) * smoothstep(1.25 + .05 * u, .65, x) * exp(-u * .20) * (.7 + .6 * b.r) * 6.; } } // out of the windows
   if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 9. * uGlowR[i] / (3.6 * uGlowR[i] + q); } // neon and lamps on the snow. uGlowR: how wide
-  gl_FragColor = vec4(air(c, vP), 1.);
+${FLOOR}  gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
 // The cathedral. What each part is made of is a number on its corners (K in nave.js)
@@ -523,9 +538,10 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   vertexShader: `varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { vCold = instanceMatrix[2][3]; /* nought for a lamp; for a stadium light, how much of it there is */ vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
+const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.out ? { OUT: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
@@ -700,6 +716,9 @@ void main() {
 #elif defined(HANDS)
   vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth
   N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * (.20 * skin + .10 * cloth)); alb *= 1. - skin * .30 * smoothstep(.45, .8, q.b) + (w.r - .5) * .16; 
+#ifdef WEAR
+  if (worn > .5) { float h = high * .0045; vec3 sx = dFdx(vR), sy = dFdy(vR), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.2, G); } // the end of your sleeve: its seams and its padding
+#endif
 #endif
 #ifdef HANDS
   float sh = .55 + .45 * tap(uShadow1, (uSM1 * vec4(cameraPosition - uSun * -.8, 1.)).xyz, 1. / 1024.); // never quite in the dark, or you couldn't see it

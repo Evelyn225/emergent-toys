@@ -34,3 +34,18 @@ test('head projection keeps diagonal attached details but removes detached whisk
   for (const i of attached) assert.equal(pixels[i], opaque);
   for (const i of detached) assert.equal(pixels[i], 0);
 });
+
+test('every upgrade has a drawing that paints', () => {
+  const read = (file, name) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').match(new RegExp(`^(?:const )?[^\\n]*\\b${name} = \\{[\\s\\S]*?\\n\\};`, 'm'))[0];
+  const tree = fs.readFileSync(path.join(__dirname, '../house-edge-tree.js'), 'utf8');
+  const helpers = tree.match(/^(?:function cut|const QUICKLY|const CLOVER).*$/gm).join('\n');
+  const art = vm.runInNewContext(`${read('house-edge-draw.js', 'ICON')}\n${helpers}\n${read('house-edge-tree.js', 'PERK_ART')}\nPERK_ART`);
+  const perks = fs.readFileSync(path.join(__dirname, '../house-edge.js'), 'utf8').match(/\bPERKS = \[[\s\S]*?\n\s*\]/)[0].match(/\bid: '\w+'/g).map(s => s.slice(5, -1));
+  assert.ok(perks.length > 10);
+  for (const id of perks) {
+    let marks = 0;
+    const c = new Proxy({}, { get: (o, k) => k in o ? o[k] : () => { if (/^(fill|stroke)/.test(k)) marks++; }, set: (o, k, v) => { o[k] = v; return true; } });
+    assert.doesNotThrow(() => art[id](c), `${id} paints`);
+    assert.ok(marks, `${id} leaves a mark`);
+  }
+});

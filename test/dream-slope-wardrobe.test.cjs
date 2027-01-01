@@ -57,3 +57,11 @@ test('rider balances on the rail, absorbs a landing and returns to neutral at di
     assert.ok(r.s.land < .01 && r.s.flip < .01);
   }
 });
+
+test('through your own eyes the glove has a sleeve behind it, whatever you have on and whatever you hold', async () => {
+  const { sleeve, hang } = await load('sleeve.js'), { OUTFITS } = await load('wardrobe.js'), { ITEMS } = await load('items.js'), THREE = await load('three.module.min.js');
+  for (const o of OUTFITS) { const g = sleeve(o), A = g.attributes; for (const k of ['position', 'normal', 'color', 'uv']) assert.ok(A[k].array.every(Number.isFinite), `${o.name}: ${k}`); g.computeBoundingBox(); assert.ok(g.boundingBox.min.y < -.45 && g.boundingBox.max.y < .05, `${o.name}: it runs back from the wrist`); }
+  const m = new THREE.Matrix4(), from = new THREE.Vector3(), end = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (const it of ITEMS) { const [p, r] = it.idle; q.setFromEuler(new THREE.Euler(...r, 'XYZ')); const hand = { position: new THREE.Vector3(...p), quaternion: q }; hang(m, hand); from.setFromMatrixPosition(m); end.set(0, -.5, 0).applyMatrix4(m);
+    assert.ok(Math.abs(from.distanceTo(hand.position) - .086) < 1e-6, `${it.name}: it starts at the wrist`); assert.ok(end.z > from.z + .1 && end.y < from.y - .1, `${it.name}: and goes down and back to you`); }
+});
