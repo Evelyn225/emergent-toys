@@ -173,7 +173,10 @@ export class Rider {
     // Compact for the middle of a rotation, open up as it slows. The grip
     // animation takes over once the hand starts moving to the board.
     const rotate = Math.min(1, Math.hypot(s.turn, flip)) * s.air * (1 - s.grab);
-    const bend = .29 * land + .16 * rail + .20 * rotate - .31 * pop - .09 * Math.abs(transfer);
+    // Sink into a loaded edge and extend through the change of edges.
+    const edgeLoad = Math.max(0, press * s.lean) * smooth(6, 25, o.speed || 0)
+      * (1 - clamp(Math.abs(s.skid))) * (1 - s.air) * (1 - s.rail);
+    const bend = .075 * edgeLoad + .29 * land + .16 * rail + .20 * rotate - .31 * pop - .09 * Math.abs(transfer);
     let look = Math.PI / 2 - (o.way || 0); look = Math.atan2(Math.sin(look), Math.cos(look)); s.yaw = damp(s.yaw, clamp(look + s.turn * .5, -1.45, 1.45), 9, D);
     const hold = this.hold || INDY, bow = this.bow = damp(this.bow ?? .22, (hold.hand ? .22 : -.22) + (hold.at[2] - (hold.hand ? .02 : -.02)) * .6, 14, D); /* which end of the board you fold down to */ const square = this.square = damp(this.square ?? 0, hold.square || 0, 14, D), sat = s.grab * clamp(Math.abs(bow) - .3) * Math.sign(bow); const { lean, air, grab, tuck, fast } = s, skid = Math.max(0, s.skid), tip = Math.max(0, -s.skid), T = this.t, busy = clamp((o.speed || 0) / 30), toe = Math.max(0, lean * (1 - tip)) + tip * .9, heel = Math.max(0, -lean) * (1 - tip), cr = clamp(s.crouch * .86 + bend + toe * .20 + heel * .04 + skid * .12 + grab * .5 + .10 + fast * .10 + tuck * .10 + noise(T * 3.1, 2) * .05 * busy, 0, 1.12), B = this.bones;
     // hips: back and down over the heels as the knees fold

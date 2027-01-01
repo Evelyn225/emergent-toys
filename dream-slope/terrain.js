@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -11,6 +11,15 @@ import { grown, cog, HALL, TURN } from './halls.js';
 import { Plot, within, hallAt } from './room.js';
 import { Tramway } from './tramway.js';
 import { floods, mast, Floods, COLD as WHITE_ } from './flood.js';
+
+// The centre of a boulder can be off the groomed snow while its face
+// still blocks the turn. Allow for its footprint and the rider's shoulders.
+function blocksFork(o, x = o.x, t = o.t) {
+  const f = forkSnow(t);
+  if (!f || o.far) return false;
+  const radius = o.kind === 'crag' ? 5.3 : o.kind === 'rock' ? .8 : o.rad || 0;
+  return Math.abs(x - f.x) < 4.2 + radius * o.s * 1.25;
+}
 
 export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
@@ -175,7 +184,7 @@ export class Terrain {
       const crags = l[0]?.[1] === ROOM.crag; for (const [o, m, side] of l) if (side < 0 && !crags) claim(plot, o, m);
       const stay = []; for (const [o, m, side] of l) if (!side) {
         const sg = Math.sign(o.x - centre(o.t)) || 1, fixed = !m.rank || crags || o.t < t0 + 7 || o.t > t1 - 7; let at = null;
-        for (const [a, d] of ELSEWHERE) { const dx = a * sg, moved = a || d; if (moved && (fixed || o.t + d < t0 + 7 || o.t + d > t1 - 7)) break; const y = moved ? o.y + height(o.x + dx, o.t + d) - height(o.x, o.t) : o.y; if (moved && (Math.abs(y - o.y) > 3 || lane(o.x + dx, o.t + d) > .02)) continue;
+        for (const [a, d] of ELSEWHERE) { const dx = a * sg, moved = a || d; if (moved && (fixed || o.t + d < t0 + 7 || o.t + d > t1 - 7)) break; const y = moved ? o.y + height(o.x + dx, o.t + d) - height(o.x, o.t) : o.y; if (moved && (Math.abs(y - o.y) > 3 || lane(o.x + dx, o.t + d) > .02 || blocksFork(o, o.x + dx, o.t + d))) continue;
           if (circles(o, m, (x, t, r, lo, hi) => plot.free(x, t, r, lo, hi) && (!moved || others.free(x, t, r, lo, hi)), dx, d, y) && !(streets.length && housed(o.x + dx, o.t + d, y, m.tall * (o.sy ?? o.s)))) { at = [dx, d, y]; break; } }
         if (!at) continue; if (crags) stay.push([o, m]); else claim(plot, o, m, ...at); out.push({ ...o, x: o.x + at[0], t: o.t + at[1], y: at[2] });
       }
@@ -213,9 +222,17 @@ export class Terrain {
     for (let i = 0; i < LEN / 4; i++) { const t = t0 + i * 4 + 2, q = flume(t); if (!q) continue; const n = Math.floor((t - q.from) / 4), a = q.k * 7 % 3, seg = u => ({ x: centre(u) + q.off, y: railTop(u, q), t: u, s: 1, ry: -heading(u), rad: 0, lean: Math.atan((railTop(u + 1, q) - railTop(u - 1, q)) / 2) }); // a slide, over the path
       l.push({ kind: 'flume' + (n % 5 === 2 ? [1, 0, 3][a] : [0, 2, 0][a]), ...seg(t) }); if (!flume(t - 4)) l.push({ kind: 'mouth', ...seg(t - 2.1) }); if (!flume(t + 4)) l.push({ kind: 'mouth', ...seg(t + 2.1) }); }
     { // flags for what there is to ride beside the run, and nothing in the way of it
-      const f = [t0, t0 + LEN - 1].map(extra).find(o => o && o.t >= t0 && o.t < t0 + LEN); for (let i = l.length - 1; i >= 0; i--) if (!/^(rail|box|flume|mouth|gate|torii)/.test(l[i].kind) && !l[i].far && lane(l[i].x, l[i].t) > .02) l.splice(i, 1);
-      if (f) { const mark = (kind, d, q, s = 1, more = {}) => { const t = f.t + q, x = centre(t) + f.off + d; l.push({ kind, x, y: height(x, t), t, s, ry: -heading(t), rad: 0, lean: 0, ...more }); }, W = LANE + .5, pair = q => { mark('flag0', -W, q, 1.45, { rad: .12 }); mark('flag1', W, q, 1.45, { rad: .12 }); };
-        if (f.kind === 'kick') { pair(-.4); pair(-14); } else if (f.kind === 'rolls') { pair(-16); pair(-1); pair(14); } else if (f.kind === 'box') pair(-15); else for (const q of [-15, -7.5, 0, 7.5, 15]) mark(q % 15 ? 'flag1' : 'flag0', f.sg * 3.7, q, 1.5, { rad: .12 }); } }
+      const f = [t0, t0 + LEN - 1].map(extra).find(o => o && o.t >= t0 && o.t < t0 + LEN); for (let i = l.length - 1; i >= 0; i--) if (!/^(rail|box|flume|mouth|gate|torii)/.test(l[i].kind) && !l[i].far && (lane(l[i].x, l[i].t) > .02 || blocksFork(l[i]))) l.splice(i, 1);
+      if (f) { const mark = (kind, d, q, s = 1, more = {}) => { const t = f.t + q, x = centre(t) + f.off + d; l.push({ kind, x, y: height(x, t), t, s, ry: -heading(t), rad: 0, lean: 0, ...more }); }, W = LANE + 1.55, pair = q => { mark('flag0', -W, q, 1.45, { rad: .12 }); mark('flag1', W, q, 1.45, { rad: .12 }); };
+        if (f.kind === 'kick') { pair(-.4); pair(-14); } else if (f.kind === 'rolls') { pair(-16); pair(-1); pair(14); } else if (f.kind === 'box') pair(-15); else for (const q of [-15, -7.5, 0, 7.5, 15]) mark(q % 15 ? 'flag1' : 'flag0', f.sg * W, q, 1.5, { rad: .12 }); } }
+    // A few pennants on just the outside of the split. Leave the
+    // crossover open so you can change your mind halfway through the turn.
+    for (let t = t0; t < t0 + LEN; t += 12) {
+      const f = forkSnow(t);
+      if (f && (f.q === 36 || f.q === 48 || f.q === 72 || f.q === 288 || f.q === 312)) {
+        put(f.sg > 0 ? 'flag1' : 'flag0', f.x + f.sg * 5.8, t, 1.2, -heading(t), 0, .12);
+      }
+    }
     for (let i = l.length - 1; i >= 0; i--) { const o = l[i], q = tram(o.t), d = centre(o.t) - o.x; if (q && !o.far && d > 0 && (o.t > q.from - 9 && o.t < q.to + 9 && Math.abs(d - siding(q, o.t)) < 2 + Math.max(o.rad || 0, .3) * o.s || o.kind === 'flood' && d < 60 && o.t > q.up - 150 && o.t < q.down + 150 || (o.kind === 'post' || o.kind.startsWith('neon')) && [q.up - 122, q.far - 8].some(t => Math.abs(o.t - t) < 26) || [q.up, q.from, q.to, q.down].some(t => Math.abs(o.t - t) < 9 && Math.abs(d - aside(q, t)) < 10 + Math.max(o.rad || 0, .3) * o.s))) l.splice(i, 1); } // off the railway line, and out of the mouths of its tunnels
     for (const e of [0, LEN - .1]) { const q = tram(t0 + e); if (q) for (const [t, turn, i] of [[q.up, 0, 1], [q.from, Math.PI, 0], [q.to, 0, 0], [q.down, Math.PI, 1]]) if (t >= t0 && t < t0 + LEN && !l.some(o => /^portal/.test(o.kind) && o.t === t)) { const x = centre(t) - aside(q, t); l.push({ kind: 'portal' + i, x, y: hill(x, t), t, s: 1, ry: turn, rad: 0, lean: 0 }); } } // the mouths of the railway's tunnels (ride.js knows what is solid about them)
     { const c = crossing(t0 + LEN / 2, LEN); if (c) { const x0 = centre(c.t); for (let i = l.length - 1; i >= 0; i--) { const o = l[i], d = o.t - c.t, a = Math.abs(o.x - x0); if (!o.far && (Math.abs(d) < 14 && a < MOUTH + 24 || a < 9 && d > -30 && d < 14 && /^(gate|torii|post|neon)/.test(o.kind))) l.splice(i, 1); } // nothing on it, or on what it comes out of, and nothing to hide the bar

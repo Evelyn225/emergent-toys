@@ -61,7 +61,11 @@ export class Sound {
     const gust = 1 + .22 * Math.sin(t * .7) + .14 * Math.sin(t * 1.93 + 1), w = v * v * gust * (air ? .26 : 1) * (1 - .6 * (this.hall_ || 0)); // off the ground it all drops away
     set(this.windL.g.gain, .03 + w * .34 * (1 + o.lean * .35), air ? .16 : .1); set(this.windR.g.gain, .03 + w * .34 * (1 - o.lean * .35), air ? .16 : .1); set(this.windL.k.frequency, 260 + v * 420 + gust * 60 - air * 90, .2); set(this.windR.k.frequency, 300 + v * 470 + gust * 50 - air * 110, .2);
     set(this.rush.g.gain, Math.max(0, v - .55) * .20 * (air ? .3 : 1) + boost * .16, .18); set(this.rush.k.frequency, 1100 + v * 900 + boost * 700, .2); set(this.low.g.gain, snow * v * .55 + .03);
-    set(this.snow.g.gain, snow * (.02 + v * .26) * (1 - skid * .5), snow ? .06 : .02); set(this.snow.k.frequency, 900 + v * 900); set(this.carve.g.gain, snow * edge * (.15 + v) * .62 * (1 - skid * .6), snow ? .05 : .02); set(this.carve.k.frequency, 1250 + v * 900 + edge * 1300);
+    // Loose snow muffles the hiss and the edge sweeps across the stereo
+    // field as weight moves from heel to toe. No extra sources or loops.
+    const soft = clamp((o.powder || 0) / .32);
+    set(this.carve.p.pan, clamp(o.lean * .34, -.4, .4), .075);
+    set(this.snow.g.gain, snow * (.02 + v * .26) * (1 - skid * .5), snow ? .06 : .02); set(this.snow.k.frequency, (900 + v * 900) * (1 - .48 * soft)); set(this.carve.g.gain, snow * edge * (.15 + v) * .62 * (1 - skid * .6), snow ? .05 : .02); set(this.carve.k.frequency, (1250 + v * 900 + edge * 1300) * (1 - .42 * soft));
     set(this.scrape.g.gain, snow * skid * clamp(o.speed / 9) * .95, snow ? .05 : .02); set(this.scrape.k.frequency, 560 + v * 700); set(this.judder.playbackRate, .7 + v * .6); this.slide(t, rail, v, o); set(this.scrape.p.pan, clamp(o.lean * .3, -.5, .5));
     if (o.zone !== this.zone && o.zone >= 0) { this.zone = o.zone; this.tuneRail(); }
   }
