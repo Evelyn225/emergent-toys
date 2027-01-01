@@ -159,16 +159,18 @@ const ROOM = Object.fromEntries(Object.entries({ gate: [12, 0, ...[-6, -5.2, -4,
 const roomOf = o => o.far ? null : ROOM[o.kind === 'rock' && o.s > 1.3 ? 'boulder' : o.kind.replace(/\d+$/, '')];
 // where else to try, [away from the run, along it], before it is left out
 const ELSEWHERE = [[0, 0], [0, 1.7], [0, -1.7], [1.7, 0], [2, 2], [2, -2], [0, 3.4], [0, -3.4], [3.4, 0], [3, 3], [3, -3]], LINE = new Tramway();
+const DOORS = .2; // how many of the doors that could stand do: about one every five kilometres beside the run
 
 export class Terrain {
   // later: leave the making of all that stands on it to whoever asked, a piece at a time, so that the page can breathe between them
   constructor(scene, later) { this.group = new THREE.Group(); scene.add(this.group); this.mat = terrainMaterial(); this.chunks = new Map(); this.hit = []; this.arches = []; if (!later) for (const _ of this.make_()); }
   *make_() {
-    this.pineMat = solidMaterial({ out: true, cap: .62, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), bore = solidMaterial({ bore: true }), twig = solidMaterial({ out: true, double: true, sway: true });
+    this.pineMat = solidMaterial({ out: true, cap: .62, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), bore = solidMaterial({ bore: true }), rails_ = solidMaterial({ bore: true }), twig = solidMaterial({ out: true, double: true, sway: true });
+    rails_.uniforms.uClear = { get value() { return Math.min(1.3, U.uClear.value); } }; // what is near the camera behind you melts away. A rail is too thin to be in your way, and with a length of it gone it looks broken
     const inst = (g, m, n, near) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; q.count = 0; q.near = near; this.group.add(q); return q; };
     this.sets = { pine0: inst(pine(1), this.pineMat, 500, 1), pine1: inst(pine(2), this.pineMat, 500, 1), pineFar: inst(farPine(), this.pineMat, 9000), rock0: inst(boulder(1), solidMaterial({ out: true, cap: .42, rock: true }), 700, 1), rock1: inst(boulder(2), solidMaterial({ out: true, cap: .42, rock: true }), 700, 1), twig: inst(twigs(), twig, 2400, 1) }; yield;
     const stone = solidMaterial({ out: true, cap: 1, crag: true }); for (let i = 0; i < 3; i++) { this.sets['crag' + i] = inst(crag(i + 1), stone, 260, 1); this.sets['cragFar' + i] = inst(crag(i + 1, true), stone, 900); yield; }
-    for (let i = 0; i < 4; i++) { this.sets['who' + i] = inst(standing(i + 1), bare, 60, 1); yield; } this.sets.who4 = inst(carton(), bare, 40, 1); for (const k in PROPS) this.sets[k] = inst(PROPS[k](), /^(flume|mouth|rail|box)/.test(k) ? bore : solid, /^(rail|flume)/.test(k) ? 240 : 120, 1); yield; { const m = solidMaterial({ cap: .30 }), cogs = TURN.map(turn => solidMaterial({ out: true, cap: .30, turn })); for (const k of ['library', 'store', 'room']) { this.sets[k] = inst(grown(k), m, 3, 0); for (const i of [0, 1]) this.sets[`cog${i}${k}`] = inst(cog(k, i), cogs[i], 6, 0); yield; } } // never near enough to throw a shadow on you
+    for (let i = 0; i < 4; i++) { this.sets['who' + i] = inst(standing(i + 1), bare, 60, 1); yield; } this.sets.who4 = inst(carton(), bare, 40, 1); for (const k in PROPS) this.sets[k] = inst(PROPS[k](), /^(rail|box)/.test(k) ? rails_ : /^(flume|mouth)/.test(k) ? bore : solid, /^(rail|flume)/.test(k) ? 240 : 120, 1); yield; { const m = solidMaterial({ cap: .30 }), cogs = TURN.map(turn => solidMaterial({ out: true, cap: .30, turn })); for (const k of ['library', 'store', 'room']) { this.sets[k] = inst(grown(k), m, 3, 0); for (const i of [0, 1]) this.sets[`cog${i}${k}`] = inst(cog(k, i), cogs[i], 6, 0); yield; } } // never near enough to throw a shadow on you
     this.sets.flood = inst(mast(), solid, 14, 1); this.floods = []; for (const i of [0, 1]) this.sets['portal' + i] = inst(portal(!!i), solid, 8, 1); this.neonMat = solidMaterial({ out: true, map: neonTexture(), double: true }); this.glows = []; this.lit = []; this.glowC = TUBE.map(t => new THREE.Color(t[0])); for (let i = 0; i < 4; i++) { this.sets['neon' + i] = inst(merge([bx(.10, 4.6, .10, [.12, .12, .14], -.62, 1.9, -.06), bx(1.02, 3.42, .12, [.03, .03, .04], 0, 2.7, -.07), bx(.7, .06, .06, [.12, .12, .14], -.32, 3.9, -.06), bx(.7, .06, .06, [.12, .12, .14], -.32, 1.5, -.06)]), solid, 40, 1); const g = new THREE.PlaneGeometry(.98, 3.38); g.translate(0, 2.7, 0); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setX(q, (i + uv.getX(q)) / 4); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(3.6), 4)); for (let q = 0; q < 4; q++) for (let j = 0; j < 3; j++) g.attributes.color.setComponent(q, j, 1); this.sets['tube' + i] = inst(g, this.neonMat, 40, 0); }
     { const g = new THREE.CylinderGeometry(.12, 1, 1, 24, 1, true); g.translate(0, -.5, 0); this.beams = this.sets.beam = inst(g, beamMaterial(), 60, 0); }
     this.signMat = solidMaterial({ out: true, map: signTexture(), double: true }); this.sets.post = inst(merge([bx(.08, 2.6, .08, [.35, .36, .38], -.8, .9, -.03), bx(.08, 2.6, .08, [.35, .36, .38], .8, .9, -.03), bx(2.3, .06, .1, [.35, .36, .38], 0, 2.12, -.03)]), solid, 60, 1);
@@ -197,7 +199,7 @@ export class Terrain {
       }
       for (const [o, m] of stay) claim(plot, o, m); for (const [o, m, side] of l) if (side > 0 || side && crags) claim(plot, o, m);
     }
-    return out;
+    return out.filter(o => o.kind !== 'door' || hash2(Math.round(o.t), 53 + seed) < DOORS); // last of all, so that nothing moves into where the others would have been
   }
   stand(k) { // what would like to stand on this strip, the same every time it is asked
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
