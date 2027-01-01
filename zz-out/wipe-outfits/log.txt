@@ -1,0 +1,9 @@
+62s loaded
+63s spot [400,86]
+89s classic {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+118s bubblegum {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+148s silver {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+178s lilac {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+207s cherry {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+237s midnight {"t":479,"v":12.4,"air":0,"flip":0,"spin":0,"spill":1.35,"seen":"grab,land,leave,wipe,knock,knock"}
+237s done

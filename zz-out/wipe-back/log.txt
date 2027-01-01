@@ -1,0 +1,24 @@
+45s loaded
+46s spot [400,86]
+64s backflip 18 {"t":442,"v":24.4,"air":0.66,"flip":3.36,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+84s backflip 28 {"t":450,"v":24.4,"air":0.99,"flip":4.69,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+103s backflip 38 {"t":458,"v":24.4,"air":1.33,"flip":4.7,"spin":0,"spill":null,"seen":"leave,grab,land,leave"}
+123s backflip 48 {"t":465,"v":16.9,"air":0,"flip":0,"spin":0,"spill":0.2,"seen":"leave,grab,land,leave,wipe,knock"}
+143s backflip 58 {"t":470,"v":12.9,"air":0,"flip":0,"spin":0,"spill":0.53,"seen":"grab,land,leave,wipe,knock,knock"}
+165s backflip 68 {"t":474,"v":11.2,"air":0,"flip":0,"spin":0,"spill":0.87,"seen":"grab,land,leave,wipe,knock,knock"}
+186s backflip 78 {"t":478,"v":11.3,"air":0,"flip":0,"spin":0,"spill":1.2,"seen":"grab,land,leave,wipe,knock,knock"}
+207s backflip 88 {"t":482,"v":13.9,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+228s backflip 98 {"t":487,"v":16.5,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+248s backflip 108 {"t":493,"v":18.7,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+269s backflip 118 {"t":499,"v":20.7,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+280s spin 18 {"t":442,"v":24.4,"air":0.66,"flip":0,"spin":2.62,"spill":null,"seen":"leave,grab,land,leave"}
+300s spin 28 {"t":450,"v":24.4,"air":0.99,"flip":0,"spin":4.29,"spill":null,"seen":"leave,grab,land,leave"}
+320s spin 38 {"t":458,"v":24.4,"air":1.33,"flip":0,"spin":4.55,"spill":null,"seen":"leave,grab,land,leave"}
+339s spin 48 {"t":465,"v":15.5,"air":0,"flip":0,"spin":0,"spill":0.28,"seen":"leave,grab,land,leave,wipe,knock"}
+361s spin 58 {"t":469,"v":12.3,"air":0,"flip":0,"spin":0,"spill":0.62,"seen":"leave,grab,land,leave,wipe,knock"}
+382s spin 68 {"t":473,"v":11,"air":0,"flip":0,"spin":0,"spill":0.95,"seen":"grab,land,leave,wipe,knock,knock"}
+403s spin 78 {"t":477,"v":12.9,"air":0,"flip":0,"spin":0,"spill":1.28,"seen":"grab,land,leave,wipe,knock,knock"}
+424s spin 88 {"t":482,"v":15.5,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+445s spin 98 {"t":487,"v":17.9,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+466s spin 108 {"t":494,"v":19.9,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+485s done

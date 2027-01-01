@@ -1,0 +1,12 @@
+44s loaded
+44s spot [400,86]
+44s settings {"landing":false,"assist":false,"words":["off","off"]}
+45s keys {"t":462,"v":21.4,"air":0,"flip":0,"spin":0,"spill":0.02,"seen":"leave,grab,land,leave,wipe"}
+45s keys, a second later {"t":487,"v":17.2,"air":0,"flip":0,"spin":0,"spill":null,"seen":"land,leave,wipe,knock,knock,up"}
+45s a long flick left the ground {"t":416,"v":24,"air":0.69,"flip":0,"spin":0,"spill":null,"seen":"leave"} down {"t":419,"v":24,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land"}
+45s    and then {"t":467,"v":25,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land"}
+46s a flick, then drag down for a flip left the ground {"t":416,"v":24,"air":0.69,"flip":0,"spin":0,"spill":null,"seen":"leave"} down {"t":442,"v":24.3,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land"}
+46s    and then {"t":493,"v":26.7,"air":0,"flip":0,"spin":0,"spill":null,"seen":"leave,land"}
+46s pad: read by the page only while its own clock runs, so it is not tried here
+46s switched on {"landing":true,"assist":true,"kept":["1","1"]}
+47s done
