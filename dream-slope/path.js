@@ -141,17 +141,48 @@ export function rail(t) {
     return null;
   }
   { const n = alley(t); if (n) { const e = t - n.from; for (const d of DUCTS) if (e >= d.from && e <= d.to) return { from: n.from + d.from, to: n.from + d.to, off: d.off, high: d.high, wide: !!d.high }; return null; } } const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
+// A long fork in the snow. Keep both ends between the kickers, outside the
+// stations and streets. On train stretches the left shoulder is already in use.
+// Cache one cross section: mesh rows and physics probes share the same t.
+let lastT, forkSeed, section;
+export function forkSnow(t) {
+  if (t === lastT && forkSeed === seed) return section;
+  lastT = t; forkSeed = seed; section = null;
+  const n = Math.floor(t / ZONE), z = t - n * ZONE;
+  const first = n === 0 && z < 1200;
+  const start = first ? 180 : z < 1200 ? 660 : 1380;
+  const q = z - start;
+  if (n < 0 || q < 0 || q > 360) return null;
+  const key = n + seed * 101, early = start < 1200;
+  if (!first && hash2(key, early ? 311 : 312) < .36) return null;
+  const sg = line(n) || hash2(key, early ? 313 : 314) < .5 ? 1 : -1;
+  const spread = smooth(0, 100, Math.min(q, 360 - q));
+  const phase = hash2(key, early ? 315 : 316) * Math.PI * 2;
+  const sweep = Math.sin(q * Math.PI / 96 + phase);
+  const offset = sg * spread * (17 + 3.6 * sweep);
+  // Raise the outside edge of each bend, including the bend of the ridge.
+  const x = centre(t), curve = (centre(t + 12) + centre(t - 12) - 2 * x) / 144
+    - sg * .00386 * sweep;
+  return section = { x: x + offset, sg, q, spread,
+    bank: clamp(-curve * 25, -.19, .19),
+    roll: .38 * Math.sin(q * Math.PI / 32 + phase) };
+}
+function forkLane(x, t) {
+  const f = forkSnow(t);
+  return f ? (1 - smooth(3.6, 6.6, Math.abs(x - f.x))) * smooth(0, .22, f.spread) : 0;
+}
+
 // Off to one side of the run, groomed and flagged so you can tell it from a rock: a kicker, a row of rollers, a bank to ride
 // up and come back off, or a box to slide along. Wherever that side is neither a cliff nor falling away
 export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { if ([-46, 0, 46].some(d => forkSnow(at + d)?.sg === sg)) continue; const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
-export function lane(x, t) { const way = Math.max(onTrail(x, t), strip(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
+export function lane(x, t) { const way = Math.max(onTrail(x, t), strip(x, t), forkLane(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
   const pool = streetAt(t);
   if (pool?.kind === 'tide') {
@@ -194,6 +225,15 @@ export function hill(x, t) { // without what is heaped up over the tunnels
   if (w_ > 0 && a < 38) { const k = w_ * (1 - smooth(23, 38, a)); y += (base(t) + (.16 + .34 * noise(t / 7, sg * 9) + .22 * noise(t / 2.3, sg * 5 + 2)) * smooth(5.2, WALL, a) - y) * k; }
   // the run itself: scooped, with a shoulder of thrown snow
   y += .30 * smooth(hw - 1.8, hw + .8, a) * (1 - smooth(hw + .8, hw + 6, a)) - .15 * (1 - smooth(0, hw, a));
+  // Cut a shallow bowl before adding the main kickers. Both lips flatten
+  // out at the merge, leaving the centre line and rail beds untouched.
+  const branch = a > 4 && a < 37 && forkSnow(t);
+  if (branch && sg === branch.sg) {
+    const u = x - branch.x, r = Math.abs(u);
+    const weight = branch.spread * smooth(4, 12, a) * (1 - smooth(6, 16, r));
+    const bowl = 1.65 * smooth(1, 8, r) + clamp(u, -7, 7) * branch.bank;
+    y += weight * (base(t) - .3 + branch.roll + bowl - y);
+  }
   if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a)); if (a > 5 && a < 20) y += lump(x, t);
   { const k = strip(x, t); if (k) y += (base(t) - y) * k; }
   return y;
