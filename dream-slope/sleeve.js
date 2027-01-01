@@ -10,7 +10,7 @@ export function sleeve(o) {
   const P = new Piece(), sewn = !!o.sew;
   // the same picture the sleeve has on the rider, from the cuff up. Where it is padded, the padding sits between the same lines of stitching
   const fat = k => { let i = 0; while (i < CUFFS.length - 2 && k > CUFFS[i + 1]) i++; const t = (k - CUFFS[i]) / (CUFFS[i + 1] - CUFFS[i]); return t <= 0 || t >= 1 ? 0 : Math.sin(t * PI) ** .55; };
-  P.loft({ on: sewn ? 'arm' : 'sleeve', n: 64, m: 48, rough: .9, tint: sewn ? [1, 1, 1] : o.coat, bone: one, part: [0, 1, 1, 1 - LONG / L], at: (t, a) => {
+  P.loft({ on: sewn ? 'arm' : 'sleeve', n: 64, m: 48, rough: o.shine ?? .9, tint: sewn ? [1, 1, 1] : o.coat, bone: one, part: [0, 1, 1, 1 - LONG / L], at: (t, a) => {
     const q = (a + .5) * TAU, y = -t * LONG, k = L + y, c = Math.cos(q), d = Math.sin(q), n = noise(c * 1.4 + 3, d * 1.4 + k * 9), f = 1 - Math.abs(Math.sin(y * 46 + d * 1.1 + n * 2));
     const r = lerp(.049, .073, smooth(0, .8, t)) + (sewn ? fat(k) * .0095 * (.8 + .4 * n) : .004 * n) - .006 * f * f * smooth(.02, .09, t) * (.4 + .6 * smooth(.5, -1, c)); return V(c * r, y, d * r); } });
   const trim = o.cuff;
