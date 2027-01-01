@@ -19,5 +19,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-load.mjs game "seed=1"
-        env: { QUICK: '1', TRY: ';scenery;scenery,one;scenery,one,later;hall;nobore;nohall;;scenery,one' }
+      - run: node tools/zz-load.mjs . "seed=1"
+        env: { DIRS: '1', TRY: 'game;.;game;.;game;.' }
