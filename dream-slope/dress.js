@@ -10,7 +10,7 @@ import { solidMaterial } from './shaders.js';
 
 export const RAILS = { outfit: OUTFITS, board: BOARDS, charm: CHARMS };
 const WRIST = [-.012, -.022, .074], KEY = 'dream-slope-dress', AT = new THREE.Vector3(), PUSH = new THREE.Vector3(), OUT = new THREE.Vector3(), Q = new THREE.Quaternion();
-const mitt = o => o.mitt || MITT, sheet = o => o.cloth ??= o.paint ? o.paint() : cloth(o); // a picture is painted the first time somebody puts it on
+const mitt = o => o.mitt || MITT, sheet = cloth;
 
 export class Dress {
   constructor(self, vm, held) { Object.assign(this, { self, vm, held }); this.on = { outfit: -1, board: -1, charm: -1 }; /* nothing, until somebody calls wear, so that only what you have on is ever sewn */ this.swing = new Swing(.080); this.beads = new THREE.Mesh(new THREE.BufferGeometry(), held.mat); this.beads.matrixAutoUpdate = this.beads.frustumCulled = this.beads.visible = false; held.root.add(this.beads);
