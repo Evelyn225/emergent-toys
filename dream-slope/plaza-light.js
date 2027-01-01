@@ -41,7 +41,7 @@ export function volume(data) { const t = new THREE.Data3DTexture(data, NX, NY, N
 // what each part is made of
 export const K = { paint: 0, tile: 1, ceiling: 2, room: 3, shutter: 4, glow: 5, metal: 6, plastic: 7, cloth: 8, ice: 9, board: 10, snow: 11, concrete: 12, tank: 13, back: 14, glass: 15, roof: 16, poster: 17, glaze: 18, stone: 19 };
 // mall: where it is in the mall, before the run bends it. info: which of those, and a number of its own. tex: across and up a pane, and how big it is; for a light, how strong, and whether it is steady
-export const mallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, defines: { MALL: 1 }, side: THREE.DoubleSide,
+export const mallMaterial = () => new THREE.ShaderMaterial({ uniforms: U, defines: { OUT: 1, MALL: 1 }, side: THREE.DoubleSide,
   vertexShader: /* glsl */`attribute vec3 mall; attribute vec4 color, tex; attribute vec2 info; varying vec3 vP, vN, vM; varying vec4 vC, vT; flat varying vec2 vI;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vM = mall; vC = color; vT = tex; vI = info; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */`${LIGHT}

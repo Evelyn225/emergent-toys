@@ -17,6 +17,8 @@ export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x 
 // of the picture is left out. uRayS: it is water, so there are two of them, going different ways, and light only where they both have some
 export const PICTURE = /* glsl */`uniform sampler2DArray uGobo; uniform vec4 uRayK; uniform float uRayS;
 vec3 picture(vec2 u, float lod) { vec2 p = u * .5 + .5; vec3 g; if (uRayS > 0.) { p += uTime * vec2(.013, .006); vec2 w = (texture(uNoise, u * .21 + uTime * .006).rg - .5) * .22; float k = min(textureLod(uGobo, vec3(p + w, uRayK.y), lod).g, textureLod(uGobo, vec3(p.yx * 1.31 - uTime * vec2(.021, -.009) - w, uRayK.y), lod).g); return vec3(.72, 1.02, 1.0) * smoothstep(.45, .78 - lod * .06, k) * 2.6; } else g = textureLod(uGobo, vec3(p, uRayK.y), lod).rgb; g *= g * 4.; return g * max(1. - uRayK.w / max(dot(g, vec3(.3, .6, .1)), .001), 0.); }`;
+// OUT: this is only ever out of doors, or in the mall, which has a light of its own, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
+// work all of that out again for every shader that has it, and that was most of the wait the first time the page is opened
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
 uniform float uTime, uFogD, uNight, uSkyMix; uniform vec3 uSun, uSunCol, uSkyCol, uBounce, uFogA, uFogB, uSnowCol, uOff;
@@ -130,9 +132,13 @@ vec3 air(vec3 c, vec3 P) {
 #ifdef MALL
   { float all; c = mallMist(c, P, all); if (all > .99) return sane(c); }
 #endif
+#ifndef OUT
   if (uBore.z > 0.) { vec4 q; if (bored(P, .7, q) > 0.) c *= beyond(q); }
+#endif
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
+#ifndef OUT
   if (uIn > 0.) { vec3 q = inHall(P); float w = within(q) * uIn; if (uKow > 0.) { if (w > 0.) { vec3 m = kowMist(q.z) * .15 * exp(-max(q.y - 6., 0.) / 11.) + uSkyCol * mix(.045, .40, smoothstep(5., 28., q.y)); vec3 k = mix(c, m, 1. - exp(-pow(d / 260., 1.25))); if (w > .99) return sane(k); c = mix(c, k, w); } } else if (w > .99) return sane(mix(c, uSkyCol * .10 + uSunCol * .02 + vec3(.05, .024, .010) * (1. + uNight), 1. - exp(-d / 560.))); } // old smoke
+#endif
  
   float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
@@ -159,8 +165,10 @@ vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
 #ifdef MALL
   if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallLit(P, q, alb, N, V, ao, gloss, sh); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
 #endif
+#ifndef OUT
   if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float s = mix(5., 50., gloss), fr = .05 + .95 * pow(1. - facing(N, V), 5.); c += (boreSun() * (pow(max(r.z, 0.), s) * exp(-q.z / 34.) + pow(max(-r.z, 0.), s) * exp((q.z - uBore.y) / 34.)) + vec3(1., .5, .17) * .10 * pow(max(dot(r, normalize(vec3(sign(q.x) * 3.95 - q.x, 3.7 - q.y, q.z - floor(q.z / 16.) * 16. - 8.))), 0.), s)) * gloss * (fr * 2. + .1) * ao * beyond(q); } return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
   if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 c = litIn(q, alb, N, V, ao, gloss); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
+#endif
   return litOut(alb, N, V, P, ao, gloss, sh);
 }
 vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
@@ -179,8 +187,10 @@ vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) {
 #ifdef MALL
   if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallSnow(P, q, N, V, alb, ao, sh); return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
 #endif
+#ifndef OUT
   if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, .3) * ao * 1.05; return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
   if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * mix(vec3(dot(E, vec3(.3, .5, .2))), E, uKow > 0. ? .68 : 1.) * ao * 1.05; if (uKow > 0.) { float ice = smoothstep(.36, .74, texture(uNoise, vec2(P.x / 4.3, P.z / 21.)).g + .16 * texture(uNoise, P.xz / 1.1).r - .06) * smoothstep(7.8, 5., abs(q.x)); c = mix(c, c * .70, ice); c += kowGloss(q, reflect(-V, normalize(N + vec3(0., 1.6, 0.))), 4.) * ice * (.05 + .85 * pow(1. - facing(N, V), 3.)) * .9; } float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+#endif
   return snowOut(N, V, P, ao, sh, alb);
 }`;
 
@@ -195,7 +205,7 @@ mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m
 
 const DITHER = 'bayer(gl_FragCoord.xy)'; // things come and go a grain at a time, in the old way: a small square of thresholds, repeated
 export const cityMaterial = (bake, fade, overgrown = 0) => new THREE.ShaderMaterial({
-  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}), OVERGROWN: overgrown.toFixed(3) }, side: THREE.DoubleSide,
+  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { OUT: 1, ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}), OVERGROWN: overgrown.toFixed(3) }, side: THREE.DoubleSide,
   vertexShader: /* glsl */`${VIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 #ifdef FADE
@@ -528,10 +538,10 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   vertexShader: `varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { vCold = instanceMatrix[2][3]; /* nought for a lamp; for a stadium light, how much of it there is */ vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
-const MALLS = o => !(o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
+const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST

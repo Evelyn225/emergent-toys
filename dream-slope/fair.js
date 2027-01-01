@@ -117,7 +117,7 @@ export const SHAPE = [...SPARE.map(([x, y, z, k]) => [x, y, z, 32 * k]), [-25, 4
 const flip = h => hash2(h * 17 + seed * 59, 331);
 export class Fairs {
   constructor(group, park, mills) { // an opening that nothing else has taken
-    this.park = park; this.others = mills; this.known = new Map(); this.time = 0; this.box = new THREE.Group(); this.box.visible = false; group.add(this.box); const mat = solidMaterial({ cap: .10, double: true }), inst = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; this.box.add(m); return m; };
+    this.park = park; this.others = mills; this.known = new Map(); this.time = 0; this.box = new THREE.Group(); this.box.visible = false; group.add(this.box); const mat = solidMaterial({ out: true, cap: .10, double: true }), inst = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; this.box.add(m); return m; };
     this.ground = inst(ground(), 1); this.wheel = inst(wheel(), 3); this.cabins = inst(cabin(), WHEEL.n * 3); this.ponies = inst(pony(), ESCAPED); this.merry = inst(merry(), 1); this.chairs = inst(chairs(), 1); this.fall = inst(fall_(), 1); this.R = new THREE.Matrix4(); this.m = new THREE.Matrix4(); this.b = new THREE.Matrix4(); this.n = new THREE.Matrix4();
   }
   *tries(k) {
