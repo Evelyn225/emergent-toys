@@ -2,7 +2,7 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
+import { plazaAt, plazaLine, APPROACH, plazaRail, ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
@@ -61,6 +61,16 @@ export class Ride {
   step(dt, input, { auto = false, clock = 0, hits = [], arches = [], solids = [], mirror = false } = {}) {
     const S = this, ox = S.x, ot = S.t, oy = S.y; below(S.under || S.nigh); let s = clamp(input.r - input.l + input.axis, -1, 1);
     if (auto && !S.air) { const w = centre(S.t + 13) + 1.7 * Math.sin(S.t * .052) * smooth(0, 60, S.t); s = clamp((heading(S.t + 7) + Math.atan((w - S.x - (centre(S.t + 13) - centre(S.t))) / 15) - S.th) * 2.6, -1, 1); }
+    // Keep the attract-mode rider in the arcade if already on the detour.
+    // Manual steering never receives a correction towards either route.
+    if (auto && !S.air && S.x > centre(S.t) + 7) {
+      const mall = plazaAt(S.t, APPROACH);
+      if (mall && S.x > centre(S.t) + plazaLine(mall.q) * .5) {
+        const ahead = 13;
+        const target = centre(S.t + ahead) + plazaLine(mall.q + ahead);
+        s = clamp((Math.atan((target - S.x) / ahead) - S.th) * 4, -1, 1);
+      }
+    }
     if (S.face && !S.air) { if (mirror) s = -s; if (auto || input.turn && !S.meant) { S.face = 0; S.on('revert'); } } input.turn = 0;
     { const w = auto ? 11 : 19, d = S.lean - s, q = ((S.leanV || 0) + w * d) * dt, e = Math.exp(-w * dt); S.leanV = (S.leanV - w * q) * e || 0; S.lean = s + (d + q) * e; } /* your weight goes over and arrives; it never starts at once */ S.safe -= dt; if (S.graze > 0) { S.graze -= dt; if (!S.air && Math.abs(s) < .3) S.th += (S.grain - S.th) * (1 - Math.exp(-8 * dt)); } /* off a wall with another across from it, and not steering: you straighten up along them */ S.late += dt; S.early += dt;
     if (!S.air) S.eyeCatchup = damp(S.eyeCatchup, 0, 5, dt); // don't unwind brake-camera compensation mid-jump
@@ -68,6 +78,10 @@ export class Ride {
     if ((S.chain -= dt) <= 0 && S.combo) { S.combo = 0; S.on('chain'); }
     S.boosting = damp(S.boosting, !auto && input.boost && S.boost > 0 ? 1 : 0, 8, dt); if (!auto && input.boost && S.boost > 0) S.boost = Math.max(0, S.boost - dt * .22);
     S.beside -= dt; if (!S.way) S.rim = S.reach = 0; if (S.way) this.onWay(dt, input, s, auto); else if (S.roof?.it) this.onDeck(dt, input, s); else if (S.roof) this.onRoof(dt, input, s); else if (S.grind) this.onRail(dt, input, auto); else if (S.air) this.inAir(dt, input, s, auto); else this.onSnow(dt, input, s, auto);
+    // The concourse floor is snow. Use the same solid faces for grounded
+    // contact as for a jumping rider, including the toes of the escalators.
+    if (!S.air && !S.grind && !S.roof && !S.way && S.solid?.list.length &&
+        plazaAt(S.t, 8) && S.x > centre(S.t) + 14) this.deck(ox, oy, ot, dt);
     if (S.tram?.line && !S.roof && !S.way && !S.grind && !S.dream) this.train(dt, s); else S.by = null;
     if (!S.dream && !S.way) this.tunnel(ox, ot, s, dt); else if (S.under || S.nigh) below(S.under = S.nigh = null);
     S.loose -= dt; { const to = !auto && input.d && !S.air && !S.grind && !S.way && !S.roof ? 1 : 0; S.skidV += ((to - S.skid) * 150 - S.skidV * 18) * dt; S.skid = clamp(S.skid + S.skidV * dt, 0, 1.12); } // brakes: the board goes across the hill
@@ -80,7 +94,7 @@ export class Ride {
     if (!auto && !S.dream && S.v > 16 && S.lately <= 0 && S.safe <= 0) this.near(hits, ot);
     for (const o of arches) if (o.gone) continue; else if (o.kind === 'door') { const c = Math.cos(o.ry), n = Math.sin(o.ry), dx = S.x - o.x, dt_ = S.t - o.t, d = dt_ * c - dx * n, was = d - S.v * dt * (Math.cos(S.dir) * c - Math.sin(S.dir) * n); if (d >= 0 !== was >= 0 && Math.abs(dx * c + dt_ * n) < .75 * o.s && S.y - o.y < 1.6 * o.s && !auto && !S.dream) { S.dream = .001; S.door = o; S.on('door'); } } else if (o.kind === 'post') { if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < (o.wide || 1.1) && S.y - o.y < .8 && !auto) { this.earn(150); S.on('under'); } } else if (S.t >= o.t && S.t - Math.cos(S.dir) * S.v * dt < o.t && Math.abs(S.x - o.x) < 5.5) { if (!auto) { S.boost = Math.min(1, S.boost + .10); S.v = Math.min(TOP, S.v + 1); } S.on('arch'); }
     const lockPressed = !!(input.d || input.u);
-    const bar = S.grind && !S.way ? rail(S.t) : null;
+    const bar = S.grind && !S.way ? plazaRail(S.t, S.x) || rail(S.t) : null;
     if (!S.grind || (!S.rim && (!bar || bar.tube || bar.wide))) S.fifty = false;
     else if (!auto && (lockPressed && !S.lockHeld && !S.justCaught) && !S.fifty) { S.fifty = true; S.on('fifty'); }
     S.lockHeld = lockPressed; S.justCaught = false;
@@ -272,7 +286,7 @@ export class Ride {
     if (S.y < low + 1.1) { const fall = (railTop(S.t + 1, f) - railTop(S.t - 1, f)) / 2 * S.v; S.y = damp(S.y, low, 30, dt); if (S.vy > fall - 1) S.vy = fall - 1; } else S.x += (Math.sign(dx) || 1) * Math.min(in_, 7 * dt);
   }
   rail(ground, ox, oy, ot) { // catch it from above, or run straight on at the near end. ox, oy, ot: where you were a moment ago
-    const S = this, r = rail(S.t) || rail(S.t + 16); if (!r) return false; const fell = !ground && this.onto(r, ox, oy, ot); if (!fell && (S.safe > .3 || S.loose > 0)) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube || r.wide ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
+    const S = this, r = plazaRail(S.t, S.x) || rail(S.t) || rail(S.t + 16); if (!r) return false; const fell = !ground && this.onto(r, ox, oy, ot); if (!fell && (S.safe > .3 || S.loose > 0)) return false; const x = centre(S.t) + r.off, dx = x - S.x; if (S.t < r.from || r.tube && ground) return false; const y = railTop(S.t, r), up = S.y - y, w = r.tube || r.wide ? 1.25 : 1; /* a pipe is wider than a bar, and can be come at a little low */
     if (!fell) { if (ground ? S.t > r.from + 3 || Math.abs(dx) > .75 : S.vy - (railTop(S.t + 1, r) - railTop(S.t - 1, r)) / 2 * S.v > .8 || Math.abs(dx) > 1.5 * w || up > 1.3 || up < (r.tube || r.wide ? -1.1 : -.5)) return false;
     if (!ground && (up > .25 || Math.abs(dx) > .7 * w)) { S.x += dx * .02 * (r.tube || r.wide ? S.help : 1); return false; } } // the slightest pull
     return this.grip(r.tube ? 1 : 0, 0, r.wide ? null : heading(S.t));
@@ -312,8 +326,8 @@ export class Ride {
     const S = this, boardHeading = S.th, turn = S.dir - n.q.a, side = S.v * Math.sin(turn); S.v = Math.max(9, S.v * Math.cos(turn)); S.vy -= n.q.g * S.v; if (!rim) { S.pending += 200; this.land(n.y, 0, auto); } this.settle(); S.way = w; S.q ||= {}; S.along = n.s; S.over = S.vy = S.air = S.grind = S.off = S.loose = 0; S.gone = null; S.across = Math.asin(clamp(n.l / CUP, ...(rim ? [-.8, .8] : [-.62, .62]))); S.acrossV = rim ? 0 : clamp(side / CUP, -1.6, 1.6); S.dir = S.th = n.q.a; S.keep = 0; S.armed = 0; S.early = 9; S.bail = null; S.tube = 1; S.on('chute', w); if (rim) this.perch(rim, n.q, undefined, boardHeading);
   }
   onRail(dt, input, auto) {
-    const S = this, s = clamp(input.r - input.l + input.axis, -1, 1); S.grind += dt; const r = rail(S.t), th = heading(S.t); S.dir = damp(S.dir, th, 14, dt); S.th = S.dir; S.v += ((S.v < 26 ? 5 : .6) + S.boosting * Math.max(0, TOP - S.v)) * dt; S.t += Math.cos(S.dir) * S.v * dt; S.x += Math.sin(S.dir) * S.v * dt; if (auto) S.pending = 0; else S.pending += (S.tube ? 260 : S.fifty ? 550 : 500) * dt; S.boost = Math.min(1, S.boost + .12 * dt); S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
-    const n = rail(S.t); if (r?.way && !n) { this.enter(r.way); return; } if (!r || !n) { S.vy = -.2 * S.v; this.leave(3.2); S.loose = .4; return; } S.x = damp(S.x, centre(S.t) + n.off, 14, dt); const y = railTop(S.t, n); S.vy = damp(S.vy, (y - S.y) / dt, 20, dt); S.y = y;
+    const S = this, s = clamp(input.r - input.l + input.axis, -1, 1); S.grind += dt; const r = plazaRail(S.t, S.x) || rail(S.t), th = heading(S.t); S.dir = damp(S.dir, th, 14, dt); S.th = S.dir; S.v += ((S.v < 26 ? 5 : .6) + S.boosting * Math.max(0, TOP - S.v)) * dt; S.t += Math.cos(S.dir) * S.v * dt; S.x += Math.sin(S.dir) * S.v * dt; if (auto) S.pending = 0; else S.pending += (S.tube ? 260 : S.fifty ? 550 : 500) * dt; S.boost = Math.min(1, S.boost + .12 * dt); S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
+    const n = r?.plaza ? plazaRail(S.t, S.x) : rail(S.t); if (r?.way && !n) { this.enter(r.way); return; } if (!r || !n) { S.vy = -.2 * S.v; this.leave(3.2); S.loose = .4; return; } S.x = damp(S.x, centre(S.t) + n.off, 14, dt); const y = railTop(S.t, n); S.vy = damp(S.vy, (y - S.y) / dt, 20, dt); S.y = y;
     const out = this.leaning(dt, s, input.d, heading(S.t + S.v * .5) - heading(S.t - S.v * .15)), off = (go, up, loose) => { S.off = 0; S.dir += go * .24; S.th = S.dir; S.x += go * .3; this.leave(up); S.keep = 0; S.loose = loose; }; if (S.early < .16) { if (Math.abs(s) > .5) off(Math.sign(s), 5 + S.popLoad * 4.5, 1.4); else { this.leave(5 + S.popLoad * 4.5); S.loose = .5; } } // let go of jump and you are off, and it doesn't grab you back
     else if (out) off(out, 2.2, 1.4); // or lean, and you are off that side, and nothing brings you back
   }
@@ -384,7 +398,7 @@ export class Ride {
   deck(ox, oy, ot, dt) { // in the air, a moment later: have you come down on something, or run into it?
     const S = this, W = S.solid; S.brushed -= dt; const far = Math.hypot(S.x - ox, S.y - oy, S.t - ot); if (!W.gather(S.x, S.y + .8, -S.t, 1.6 + far)) return false;
     for (const last of [false, true]) { const f = W.floor(S.x, -S.t, S.y - .02, Math.max(oy, S.y) + .12 + 1.2 * Math.hypot(S.x - ox, S.t - ot), S.deck_ ??= {}), p = f && W.speed(f.it, S.x, f.y, -S.t);
-      if (f && S.vy - p[1] - (f.gx * (Math.sin(S.dir) * S.v - p[0]) + f.gt * (Math.cos(S.dir) * S.v - p[2])) < .5) { const air = S.air; this.land(f.y, p[1] + (f.gx * Math.sin(S.dir) + f.gt * Math.cos(S.dir)) * S.v, false); S.roof = { it: f.it, u: 0, l: 0, h: 0, g: 0, slip: [0, 0], climb: 0, up: 0, under: 0 }; S.knocks = S.keep = 0; S.sink = S.soft = 0; if (air > .35) S.on('deck', f.it.o.wet); return true; }
+      if (f && S.vy - p[1] - (f.gx * (Math.sin(S.dir) * S.v - p[0]) + f.gt * (Math.cos(S.dir) * S.v - p[2])) < .5) { const air = S.air; this.land(f.y, p[1] + (f.gx * Math.sin(S.dir) + f.gt * Math.cos(S.dir)) * S.v, false); S.roof = { it: f.it, u: 0, l: 0, h: 0, g: 0, slip: [0, 0], climb: f.it.o.mesh.userData.plaza ? S.vy : 0, up: 0, under: 0 }; S.knocks = S.keep = 0; S.sink = S.soft = 0; if (air > .35) S.on('deck', f.it.o.wet); return true; }
       if (last) return false; const up = W.roof(S.x, -S.t, oy + TALL - .3, S.y + TALL); if (up !== null && S.vy > 0) { S.y = up - TALL; S.vy = Math.min(S.vy, -.5); } /* your head, on the bottom of it */ if (!this.beside_(ox, ot, [.5, 1.1, 1.5])) return false; } // put to one side by a wall, there may be something under you there
   }
   beside_(ox, ot, heights) { const S = this, q = S.solid.wall(ox, -ot, S.x, -S.t, heights.map(h => S.y + h), BODY, S.wall_ ??= {}); if (!q) return false; const was = S.dir, again = S.brushed > 0; this.strike(q.nx, q.nt, q.depth, 'wall', again); S.grain = S.dir; if (again && Math.abs(S.dir - was) > .5) S.v *= .8; /* into a corner, not back and forth across it */ S.brushed = .5; return true; }
