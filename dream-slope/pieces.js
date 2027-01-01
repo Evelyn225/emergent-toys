@@ -25,20 +25,20 @@ export function collar(P, { rough = .9, tall = 1.5 } = {}) {
   P.tube({ path: ring(-.014, .100, .112, .436, .120, .010), flat: tall, r: t => .032 * (1 + .10 * noise(Math.cos(t * TAU) * 2 + 3, Math.sin(t * TAU) * 2)), m: 20, n: 56, on: 'collar', part: [.02, .02, .98, .98], rough, bone: on(CHEST), up: V(0, 1, .01) });
   P.loft({ on: 'collar', part: [.02, .02, .98, .98], n: 6, m: 48, rough, bone: on(CHEST), at: (t, a) => { const q = -a * TAU, c = Math.cos(q), k = lerp(1, .45, t); return V(-.014 + (c > 0 ? .100 : .112) * c * k, .452 + .014 * Math.sin(t * PI), .120 * Math.sin(q) * k); } });
 }
-// a hood, up. It is filled out round the head the way padding is, in rolls that go over from behind the fur to the back, and its front is cut open
+// a hood, up. It is filled out round the head the way padding is, all in one from the fur to the crown, with one seam where the back is set in, and its front is cut open
 const dome = ([x, y, z]) => { const p = [x, y, z]; let d = sd.mix(sd.ell(p, [-.014, .214, 0], [.154, .162, .142]), sd.cap(p, [-.020, -.03, 0], [-.016, .13, 0], .098, .106), .05); return sd.mix(d, sd.cap(p, [-.060, .276, 0], [-.120, .226, 0], .080, .066), .07); };
-const gap = p => sd.ell(p, [.172, .176, 0], [.150, .152, .124]), BANDS = [-.050, .050, .122, .190, .340], behind = (x, y) => .070 - x + .10 * (y - .19);
+const gap = p => sd.ell(p, [.172, .176, 0], [.150, .152, .124]), BANDS = [-.050, .176, .340], behind = (x, y) => .070 - x + .10 * (y - .19);
 const hood = p => {
   const [x, y, z] = p, d = dome(p); if (d > .04) return Math.max(d, -gap(p), -.055 - y);
   const a = behind(x, y), q = Math.atan2(z, y - .19), c = Math.cos(q), s = Math.sin(q), off = smooth(.02, .09, Math.hypot(z, y - .19)); let i = 0; while (i < BANDS.length - 2 && a > BANDS[i + 1]) i++; const l = BANDS[i + 1] - BANDS[i], t = (a - BANDS[i]) / l, n = noise(c * 1.6 + i * 3, s * 1.6 + i) * off, edge = Math.min(t, 1 - t) * l;
-  const puff = t > 0 && t < 1 ? Math.sin(t * PI) ** .6 * (.020 + .007 * n) : 0, pucker = (1 - Math.abs(Math.sin(q * 11 + noise(q * 2, i * 5) * 3))) ** 2 * .0045 * Math.exp(-((edge / .022) ** 2)) * off, slack = (1 - Math.abs(Math.sin(q * 3 + a * 26 + n * 2))) ** 2 * .0060 * off + noise(c * 3 + a * 9, s * 3 + 5) * .0045 * off;
+  const puff = .021 + .004 * n - .0028 * Math.exp(-((edge / .012) ** 2)) * off, pucker = (1 - Math.abs(Math.sin(q * 11 + noise(q * 2, i * 5) * 3))) ** 2 * .0016 * Math.exp(-((edge / .022) ** 2)) * off, slack = (1 - Math.abs(Math.sin(q * 2.5 + a * 17 + n * 2))) ** 2 * .0042 * off + noise(c * 2.4 + a * 8, s * 2.4 + 5) * .0055 * off;
   return Math.max(d - (puff - pucker - slack) * smooth(.0, .07, y), -gap(p), -.055 - y);
 };
 export function hoodUp(P, { rough, fur, inside }) {
   const g = mesh(hood, [-.260, -.07, -.185], [.11, .42, .185], .0068, () => [0, 0, 0, 0], true); P.shape(g, HEAD, v => gap([v.x, v.y, v.z]) < .004 ? [[...inside, .95]] : [[1, 1, 1, rough], 'hood', .5 + Math.atan2(v.z, v.y - .19) / TAU, clamp((behind(v.x, v.y) + .05) / .35)]);
   trim(P, t => { const q = t * TAU, c = Math.cos(q), d = Math.sin(q); return V(.070 + .012 * d - .018 * c * c, .180 + .150 * d, .124 * c); }, t => .025 + .005 * Math.sin(t * TAU), on(HEAD), fur, { n: 56, m: 12, long: .030, up: V(1, 0, .01) });
 }
-export const hoodCloth = (cl, o) => cl.on('hood', (c, h, W, H) => { const tuck = tucked(o), Y = a => (a + .05) / .35 * H; SEW.fill(c, o.main, 0, 0, W, H); if (o.band) SEW.fill(c, o.band, 0, Y(BANDS[1]), W, Y(BANDS[2]) - Y(BANDS[1])); aged(o)(c, W, H, 60); BANDS.slice(1, -1).forEach((a, i) => tuck(c, h, Array.from({ length: 65 }, (_, k) => [k / 64 * W, Y(a)]), i * 5 + 3)); });
+export const hoodCloth = (cl, o) => cl.on('hood', (c, h, W, H) => { const tuck = tucked(o), Y = a => (a + .05) / .35 * H; SEW.fill(c, o.main, 0, 0, W, H); aged(o)(c, W, H, 60); BANDS.slice(1, -1).forEach((a, i) => tuck(c, h, Array.from({ length: 65 }, (_, k) => [k / 64 * W, Y(a)]), i * 5 + 3)); });
 
 // hats sit over the hair and above the goggles: lower behind than in front. hat(y, r): a ring of one, y up from the edge
 const brow = x => .262 + .11 * (x - .13), FULL = [.158, .146, .136], around = (r, up, a) => { const q = (a - .25) * TAU, c = Math.cos(q), s = Math.sin(q), x = -.006 + (c > 0 ? FULL[0] : FULL[1]) * c * r; return V(x, brow(x) + up, FULL[2] * s * r); };

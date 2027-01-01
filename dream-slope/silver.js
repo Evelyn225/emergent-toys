@@ -21,6 +21,6 @@ export const silver = dressed({
   goes: { board: 'starlight', charm: 'star' }, rough: METAL, fur: '#e9f4fd', hand: [BLUE, ICE, SNOW, '#2f66b4'], boots: [SNOW, '#b3cdea', ICE, BLUE, NAVY], mask: ['#5d9fe6', SNOW], icon: star, jacket,
   pants: { cloth: denim, under: '#54769f', stitch: SNOW, gore: '#dcecfb', line: BLUE, light: SNOW, pocket: '#7fa6d6', rub: '246,251,255' },
   head(P) { hoodUp(P, { rough: METAL, fur: lin('#e9f4fd'), inside: [.045, .070, .13] }); collar(P, { rough: METAL }); headOf(P, { hair: UMBER, lens: '#6a4be8', glare: '#ffb0ea', band: BLUE }); fringe(P, UMBER, '#8fc8ff', { long: false }); },
-  more(cl) { hoodCloth(cl, { ...jacket, band: '#8fc4f6' });
+  more(cl) { hoodCloth(cl, jacket);
     cl.on('arm', (c, h, W, H) => { for (const [x, y, r, col] of [[.50, .40, 40, BLUE], [.58, .60, 24, SNOW], [.44, .70, 16, BLUE]]) for (const q of [c, h]) { SEW.star(q, W * x, H * y, r, .52, x * 3); q.lineJoin = 'round'; q.lineWidth = r * .3; q.strokeStyle = q === c ? (col === SNOW ? BLUE : SNOW) : SEW.gray(.3); q.stroke(); q.fillStyle = q === c ? col : SEW.gray(.7); q.fill(); } }); },
 });
