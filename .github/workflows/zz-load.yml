@@ -11,16 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, f2d98f2abd3461a39c26ed73a008725b2a8efd6e, 4fef05613818f3ec6c80ddccc949296a3135af1e]
+        x: ['', city, 'city,one', hall, later, 'city,one,later', 'hall,one,later']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}', path: game }
+        with: { ref: main, path: game }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-load.mjs game
-        env: { EACH: '1' }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'programs-${{ matrix.ref }}', path: zz-out }
+      - run: node tools/zz-load.mjs game "seed=1&zzx=${{ matrix.x }}"
+        env: { QUICK: '1', COLD: '3' }
