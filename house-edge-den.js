@@ -58,7 +58,7 @@ const BITS = {posts: [0, 0, 70, 480], saw: [71, 0, 66, 150], pilea: [138, 0, 110
 const SHOT = { w: {room: [28, 216, 107, 184], dares: [141, 216, 128, 86], today: [274, 254, 40, 50], binder: [321, 240, 122, 61], tree: [473, 215, 132, 88], table: [402, 585, 0], bulb: [380, 189], chips: [[500, 240], [499, 276], [528, 240], [527, 276], [556, 240], [555, 276], [585, 240], [583, 276]], cal: [275, 256, 38, 46], cr: [8]},
     p: {room: [49, 323, 72, 158], dares: [54, 214, 107, 76], today: [182, 226, 35, 48], binder: [129, 309, 107, 58], tree: [239, 214, 107, 76], table: [476, 373, 0], bulb: [200, 181], chips: [[260, 235], [260, 266], [282, 235], [282, 266], [304, 235], [304, 266], [326, 235], [326, 266]], cal: [183, 229, 33, 42], cr: [7]} };         // where things ended up in the picture
 // The shopkeeper is got ready a little at a time once the picture is in, so that no one frame waits for it.
-const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); if (name === 'keeper') [() => readHeads(i), ...[-0.5, 0, 0.5].flatMap(v => ['ahead', 'left', 'right'].map(k => () => bentHead(k, v, v)))].forEach((f, n) => setTimeout(f, n * 30)); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
+const shots = {}; const shot = name => { if (!shots[name]) { const i = shots[name] = new Image(); i.onload = () => { i.ok = true; for (const t of spots9.values()) gl.deleteTexture(t.tex); spots9.clear(); if (name === 'keeper') Object.keys(HEADS).forEach((pose, n) => setTimeout(() => surface(pose), n * 30)); }; i.onerror = () => setTimeout(() => { delete shots[name]; }, 4000); i.src = 'images/house-edge/' + name + '.webp'; } return shots[name].ok ? shots[name] : null; };
 const shape9 = () => W > HH * 0.95 ? 'w' : 'p', NEEDS = { den: () => ['den-' + shape9(), 'loose-' + shape9()], far: () => ['far-' + shape9()] };
 // Lay a material over an area. Every other piece is turned over, so the edges meet.
 function lay(c, name, x, y, w, h, flip = true) {
@@ -66,6 +66,14 @@ function lay(c, name, x, y, w, h, flip = true) {
     for (let j = 0; j * sh < h; j++) for (let i = 0; i * sw < w; i++) { const fx = flip && i % 2, fy = flip && j % 2; c.save(); c.translate(x + i * sw + (fx ? sw : 0), y + j * sh + (fy ? sh : 0)); c.scale(fx ? -1 : 1, fy ? -1 : 1); c.drawImage(art, sx, sy, sw, sh, 0, 0, sw, sh); c.restore(); } c.restore();
 }
 const bit = (c, name, x, y) => { const [a, b, w, h] = BITS[name]; c.drawImage(shots.bits, a, b, w, h, Math.round(x - w / 2), Math.round(y - h / 2), w, h); };       // x and y are its middle
+// The props on the lower shelves have transparent margins and slightly different
+// baselines in the atlas. Align the painted bottoms, not the sprite rectangles.
+// Let the steel front lip cover the last two pixels so nothing floats above it.
+function shelfStock(c, name, x, y) {
+    const [sx, sy, w] = BITS[name], left = Math.round(x - w / 2);
+    const parts = name === 'stockb' ? [[0, 65, 66], [65, 85, 69]] : [[0, 150, 62]];
+    for (const [offset, width, bottom] of parts) c.drawImage(shots.bits, sx + offset, sy, width, bottom, left + offset, y + 2 - bottom, width, bottom);
+}
 // Lengths of rail: how far down the strip each one is, and how thick.
 const RAIL = { wood: [4, 16, 4, 16], pad: [27, 20, 25, 20], steel: [54, 16, 51, 15], pipe: [79, 14] };
 function across(c, kind, x, y, w) { const [a, b] = BITS.bars, [o, t] = RAIL[kind]; x = Math.round(x); y = Math.round(y); for (let i = 0; i < w; i += 780) { const n = Math.min(780, Math.round(w) - i); c.drawImage(shots.bits, a + 20, b + o, n, t, x + i, y, n, t); } return t; }
@@ -83,7 +91,7 @@ const tape = (c, x, y, w, h, r = 0) => { c.save(); c.translate(x, y); c.rotate(r
 // A rack with goods on it: one board to every row.
 let racked = [{ y: 300, h: 100, l: 40, r: 300 }];
 function rackRows() {
-    const at = mode === 'board' && board ? board.items.map((_, i) => boardAt(i)) : mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : []; if (!at.length) return racked; const rows = new Map(); for (const [x, y, h] of at) { const k = Math.round(y), r = rows.get(k) || { y, h, l: 1e9, r: -1e9 }; r.l = Math.min(r.l, x - h * 0.4); r.r = Math.max(r.r, x + h * 0.4); rows.set(k, r); } return racked = [...rows.values()];
+    const at = mode === 'board' && board ? board.items.map((_, i) => boardAt(i)) : mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : []; if (!at.length) return racked; const rows = new Map(); for (const [x, y, h] of at) { const k = Math.round(y), r = rows.get(k) || { y, h, l: 1e9, r: -1e9 }; r.l = Math.min(r.l, x - h * 0.44); r.r = Math.max(r.r, x + h * 0.44); rows.set(k, r); } return racked = [...rows.values()];
 }
 const rackTop = () => { const r = rackRows()[0]; return r ? r.y - r.h / 2 - (HH < 480 ? 8 : 14) : 200; };
 const SPOT = {
@@ -93,9 +101,13 @@ const SPOT = {
         dusk(c, l - 4, top, r - l + 8, h, 12); c.fillStyle = '#24150e'; c.fillRect(l, top, r - l, h); c.save(); c.globalAlpha = 0.32; lay(c, 'wall', l, top, r - l, h); c.restore(); const lit = [];
         // The boards stop inside the posts, and the posts stand a little proud of the top board, with a plastic cap on each.
         const post = x => { down(c, 'steel', x, top - 13, h); c.fillStyle = INK; c.fillRect(x - 1, top - 17, 17, 6); c.fillStyle = '#4a4640'; c.fillRect(x, top - 16, 15, 4); c.fillStyle = '#7d776c'; c.fillRect(x, top - 16, 15, 1); }, bolt = (x, y) => { c.fillStyle = INK; c.fillRect(x + 5, y + 5, 5, 5); c.fillStyle = '#c9c2a4'; c.fillRect(x + 6, y + 6, 3, 3); c.fillStyle = '#fff6d8'; c.fillRect(x + 6, y + 6, 1, 1); }, boards = [];
-        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); lip(y - 1); }
+        const lip = y => { c.fillStyle = shade(c, 0, y + 14, 0, y + 34, '#0c0604b8', '#0c060400'); c.fillRect(l, y + 14, r - l, 20); across(c, 'steel', l - 6, y, r - l + 12); boards.push(y); }; lip(top - 9); for (const k of rows) { const y = Math.round((k.y + k.h * 0.5) / u); c.fillStyle = shade(c, 0, y - 12, 0, y, '#0c060400', '#0c060490'); c.fillRect(l, y - 12, r - l, 12); c.fillStyle = '#0c060480'; for (const [x, cy, ch] of (mode === 'shop' ? g.shelf.map((_, i) => shelfAt(i)) : [])) { if (Math.round(cy) !== Math.round(k.y)) continue; c.beginPath(); c.ellipse(x / u, y - 1, ch * 0.32 / u, 3, 0, 0, 7); c.fill(); } lip(y - 1); }
         // Below what is for sale: shelves of what is not.
-        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) { for (let x = mid - 78 - (n % 2) * 40, i = n; x > l - 60; x -= 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); for (let x = mid + 80 - (n % 2) * 40, i = n + 1; x < r + 60; x += 158, i++) bit(c, i % 2 ? 'stockb' : 'stocka', x, y - (i % 2 ? 31 : 30)); c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
+        const last = rows[rows.length - 1], mid = Math.round(cx), clip = Math.round((last.y + last.h * 0.5) / u) + 14; c.save(); c.beginPath(); c.rect(l, clip, r - l, h); c.clip(); for (let y = Math.round((last.y + last.h * 0.5) / u) + 82, n = 0; y < h + 60; y += 84, n++) {
+            const count = Math.max(0, Math.floor((r - l - 18) / 150));
+            // A narrow painted top surface connects the props to the front of the shelf.
+            c.fillStyle = '#555047'; c.fillRect(l, y - 4, r - l, 4); c.fillStyle = '#736c5c'; c.fillRect(l, y - 1, r - l, 1);
+            for (let i = 0; i < count; i++) { const name = (i + n) % 2 ? 'stockb' : 'stocka'; shelfStock(c, name, mid + (i - (count - 1) / 2) * 150, y); } c.fillStyle = '#1a0c0870'; c.fillRect(l, y - 68, r - l, 68); lip(y); } c.restore();
         c.fillStyle = '#0c0604'; for (const x of [l - 9, r - 6]) { c.globalAlpha = 0.45; c.fillRect(x + 15, top + 6, 5, h); c.globalAlpha = 1; } for (const x of [l - 9, r - 6]) { post(x); for (const y of boards) bolt(x, y); }
         const roof = 46 / u + 24; if (w > 420 && top - roof > 62) { const x = Math.min(w - 62, r - 58), y = Math.round(roof + 30); bit(c, 'open', x, y); lit.push([x, y]); }
         lamplight(c, w, h, cx, h * 0.4, Math.min(w, h) * 0.62, 0.9, true);
@@ -144,12 +156,12 @@ function denPlan() {
 const running = () => g.wave > 0;
 let denFoot = 1e9;       // where the buttons start, when there are two rows of them
 function denSpots() {
-    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Dares ' + book.dares.length + '/' + H.DARES.length, hot: n > 0, act: () => openDares(back) });
-    if (book.runs) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
+    const z = denPlan(), px = id => { const [x, y, w, h] = z.at[id]; return { x: W / 2 + x * z.u, y: y * z.u, w: w * z.u, h: h * z.u }; }, list = [], n = waiting(), on = running(), ty = onTable(), back = () => lobby(); if (taught() || n) list.push({ ...px('dares'), id: 'dares', text: n ? n + ' to collect' : 'Challenges', hot: n > 0, act: () => openDares(back) });
+    if (book.wins || book.shown) list.push({ ...px('room'), id: 'room', text: 'Back room' + (book.shown && book.caps + book.tokens ? ' (' + (book.caps + book.tokens) + ')' : ''), hot: !book.shown, act: () => openPusher(back) });
     if (taught()) list.push({ ...px('tree'), id: 'tree', text: 'Upgrades' + (ready() ? ' (' + ready() + ')' : ''), hot: ready() > 0, act: () => openTree(back) });
     list.push({ ...px('binder'), id: 'binder', text: 'Binder ' + H.found(book) + '/' + H.POCKETS(), act: () => openBinder(back) });
     if (!on && myLevel() >= H.DAILY_LEVEL) list.push({ ...px('today'), id: 'today', text: "Today's run", act: () => begin({ daily: today() }) });
-    const side = Math.min(W * 0.34, z.table[1] * 0.86 * z.u), dh = denCard() * 0.72, dy = Math.min(ty - dh * 0.55, denFoot - dh * 1.1 - 12); if (!on && mine().decks.length > 1) list.push({ x: W / 2 - side - dh * 0.4, y: dy, w: dh * 0.8, h: dh * 1.1, id: 'deck', text: deckOf(book.deck).name, act: () => openDecks(back) });
+    const side = Math.min(W * 0.34, z.table[1] * 0.86 * z.u), dh = denCard() * 0.72, dy = Math.min(ty - dh * 0.55, denFoot - dh * 1.1 - 12); if (!on) { const h = denCard() * 1.08, y = Math.min(ty - denCard() * 0.08, denFoot - h / 2 - 16); list.push({ x: W / 2 - h * 0.36, y: y - h / 2, w: h * 0.72, h, id: 'deck', text: book.deckNews.length ? 'New deck!' : deckOf(book.deck).name, hot: book.deckNews.length > 0, act: () => openDecks(back) }); }
     if (!on && book.table > 1) list.push({ x: W / 2 + side - dh * 0.4, y: dy, w: dh * 0.8, h: dh * 1.1, id: 'level', text: 'Table ' + g.table, act: nextTable });
     // Only what is on the screen, above the buttons, and clear of whatever stands in front of it.
     const foot = Math.min(z.foot * z.u, denFoot - 10), near = list.filter(s => s.id === 'deck' || s.id === 'level'); return list.map(s => {
@@ -163,9 +175,9 @@ function layDen() { toy9.over = ''; denFoot = $('do').getBoundingClientRect().to
 const knock = id => { buzz(10); if (id === 'room') { tone(150, 95, 0.09, 0.5); tone(720, 420, 0.22, 0.05, 'sawtooth', 0.05); } else if (id === 'dares') { hiss(2600, 1400, 0.05, 0.6, 2); hiss(3800, 2200, 0.05, 0.4, 2, 'bandpass', 0.05); } else if (id === 'tree') { tone(330, 250, 0.06, 0.4, 'square'); clay(1, 0.8); } else if (id === 'binder') { tone(130, 80, 0.08, 0.5); hiss(900, 2800, 0.14, 0.4); } else if (id === 'today') hiss(1400, 5200, 0.16, 0.7, 1.5); else clay(2, 0.9); };
 // What stands on the table: your best cards if there is a run waiting, and a pack if there is not.
 function denCards(put) {
-    const z = denPlan(), h = denCard(), y = onTable() - h * 0.08, sway = calm.matches ? 0 : Math.sin(now * 1.1) * 0.16;
+    const z = denPlan(), h = denCard(), y = Math.min(onTable() - h * 0.08, denFoot - h * 0.54 - 16), sway = calm.matches ? 0 : Math.sin(now * 1.1) * 0.16;
     if (running()) { const n = finest.length, gap = h * 0.42; finest.forEach((c, i) => { const k = i - (n - 1) / 2, a = calm.matches ? 1 : clamp((now - endAt - i * 0.06) / 0.35, 0, 1), e = 1 - (1 - a) ** 3; put(W / 2 + k * gap * e, mix(HH + h, y + k * k * h * 0.03, e), i * 4, { q: qm(qz(-k * 0.09 * e), qy(sway * 0.8 + Math.sin(now + i) * 0.05)), h, cell: c.kind, finish: c.finish }); }); return; }
-    put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(g.start).pack] ?? PACK, finish: 1 }); const d = denSpots().find(s => s.id === 'deck'); if (d) put(d.x + d.w / 2, d.y + d.h / 2, 10, { q: qm(qz(0.07), qy(0.25 + sway * 0.4)), h: d.h * 0.92, cell: deckCell(book.deck), glow: pointedAt() === 'deck' ? LIFT9 : 0 });
+    put(W / 2, y, 20, { q: qy(sway), h: h * 1.08, cell: PACK_CELL[deckOf(book.deck).pack] ?? PACK, finish: 1 });
 }
 function denOver() {
     o2.globalAlpha = 1; nightOver(); const low = HH < 480; for (const s of denSpots()) {
@@ -177,7 +189,7 @@ function denOver() {
 }
 
 // ---------- who runs the store
-let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead' }, paying = [], gaze = null;
+let keeper = { mood: 0, blink: 2, look: [0, 0.3], talk: 0, reach: 0, way: 'ahead', flip: false }, paying = [], gaze = null;
 const QUIPS = ['No refunds.', 'Chips only. No credit.', 'I am not a rat.', "Keep it down. Mom's asleep.", 'You break it, you buy it.', 'Nice hat. Want another?'];
 let quipAt = Math.floor(Math.random() * QUIPS.length); const quip = () => QUIPS[quipAt++ % QUIPS.length];
 // The picture is 104 across and 104 down, and row 90 of it is the edge of the shelf: the arms lie over that, and the rest is behind it.
@@ -189,41 +201,94 @@ for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { gaze 
 // What they look at: the pointer, or on a phone the thing you tapped. Across and down, from -1 to 1.
 function watching(z) {
     const at = picked >= 0 && !matchMedia('(hover: hover)').matches ? shelfAt(picked) : gaze; if (!at) return [0.1, 0.35];
-    return [clamp((at[0] - z.x - 6 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
+    return [clamp((at[0] - z.x - 3 * z.k) / clamp(W * 0.34, 130, 380), -1, 1), clamp((at[1] - z.y + 50 * z.k) / clamp(HH * 0.36, 110, 260), -1, 1)];
 }
-// A head turned a little further than it was drawn. What is closest to you, the snout above all, moves furthest, and the ears hardly at all.
-// How far each point goes is worked out once for each way of facing, and each head is read from the picture once, so a new turn is only looking things up.
-const bent = new Map(), CHIN9 = 66, bends = {}; let bentFrom = null, headsAt = null, bentOn = null, bentTo = '';
-function bendOf(side) {
-    if (bends[side]) return bends[side]; const n = KEEP * CHIN9, f = [new Float32Array(n), new Float32Array(n)];
-    for (let y = 0, i = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++, i++) {
-        if (side) { const t = clamp((x - 51) * side / 31, -0.6, 1.15); f[0][i] = Math.max(0, t) * 7; f[1][i] = 1 + t * 6; continue; }
-        const z = Math.sqrt(Math.max(0, 1 - ((x - 51) / 27) ** 2 - ((y - 34) / 25) ** 2)), s = Math.exp(-((x - 56) ** 2 + (y - 41) ** 2) / 150); f[0][i] = 6.5 * z + 4.5 * s + 0.8; f[1][i] = (4.2 * z + 3.6 * s + 1.2) * (1 - 0.35 * clamp((y - 50) / 6, 0, 1));
-    } return bends[side] = f;
+// The three renders cover different parts of the turn. Give the front views a shallow
+// rounded skull and a projecting muzzle, then rotate their surface about the neck.
+// In profile the nod is already in the picture plane, so rotate the whole silhouette.
+const MIDDLE = 100, CHIN9 = 72, faces = new Map(), turns = new Map();
+const headCanvas = document.createElement('canvas');
+headCanvas.width = KEEP; headCanvas.height = CHIN9;
+const headCtx = headCanvas.getContext('2d', { willReadFrequently: true });
+function surface(name) {
+    if (faces.has(name)) return faces.get(name);
+    headCtx.clearRect(0, 0, KEEP, CHIN9);
+    headCtx.drawImage(shot('keeper'), HEADS[name] * KEEP, 0, KEEP, CHIN9, 0, 0, KEEP, CHIN9);
+    const pixels = new Uint32Array(headCtx.getImageData(0, 0, KEEP, CHIN9).data.buffer);
+    const points = [], colors = [], side = name === 'left' || name === 'right';
+    // Sample inside each texel so rotation leaves no gaps between neighbouring pixels.
+    for (let i = 0; i < pixels.length; i++) if (pixels[i] >>> 24) {
+        const sx = i % KEEP, sy = Math.floor(i / KEEP);
+        // Long silhouette whiskers on the source plane detach when the face turns. Keep the fur and muzzle, omit the outer strands.
+        if (!side && sy >= 32 && sy <= 62 && (sx < 20 || sx > 75)) continue;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+            const x = i % KEEP - 50 + a / 3, y = Math.floor(i / KEEP) - 37 + b / 3;
+            const skull = Math.max(0, 1 - (x / 29) ** 2 - (y / 28) ** 2);
+            const muzzle = Math.exp(-((x - 6) ** 2 + (y - 5) ** 2) / 180);
+            points.push(x, y, side ? 12 * skull + 14 * Math.exp(-((Math.abs(x) - 28) ** 2 + (y - 5) ** 2) / 300) : 18 * skull + 14 * muzzle);
+            colors.push(pixels[i]);
+        }
+    }
+    const mesh = { xyz: new Float32Array(points), colors: new Uint32Array(colors) };
+    faces.set(name, mesh); return mesh;
 }
-function readHeads(art) {
-    if (bentFrom === art) return; bentFrom = art; bent.clear(); bentTo = ''; bentOn = document.createElement('canvas'); bentOn.width = KEEP; bentOn.height = CHIN9; const c = document.createElement('canvas'); c.width = art.width; c.height = CHIN9; const d = c.getContext('2d', { willReadFrequently: true }); d.drawImage(art, 0, 0); headsAt = new Uint32Array(d.getImageData(0, 0, c.width, CHIN9).data.buffer);
+// The depth projection can separate short whisker tips from the silhouette.
+// Keep the largest 8-connected opaque component, including diagonal pixel-art
+// edges. Do this only on a cache miss, not on every frame.
+function keepHeadSilhouette(pixels, w, h) {
+    const seen = new Uint16Array(pixels.length), queue = new Uint16Array(pixels.length);
+    let group = 0, largest = 0, size = 0;
+    for (let i = 0; i < pixels.length; i++) {
+        if (seen[i] || !(pixels[i] >>> 24)) continue;
+        group++; seen[i] = group; queue[0] = i; let end = 1;
+        for (let start = 0; start < end; start++) {
+            const at = queue[start], x = at % w, y = Math.floor(at / w);
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const nx = x + dx, ny = y + dy, j = ny * w + nx;
+                if (nx < 0 || nx >= w || ny < 0 || ny >= h || seen[j] || !(pixels[j] >>> 24)) continue;
+                seen[j] = group; queue[end++] = j;
+            }
+        }
+        if (end > size) { largest = group; size = end; }
+    }
+    if (group > 1) for (let i = 0; i < pixels.length; i++) if (seen[i] !== largest) pixels[i] = 0;
 }
-function bentHead(name, yaw, pitch) {
-    const art = shot('keeper'); if (!art) return null;
-    readHeads(art); yaw = Math.round(yaw * 6) / 6; pitch = Math.round(pitch * 6) / 6; const key = name + yaw + '/' + pitch; if (key === bentTo) return bentOn; let out = bent.get(key); const c = bentOn.getContext('2d', { willReadFrequently: true });
-    if (!out) {
-        bent.set(key, out = c.createImageData(KEEP, CHIN9)); const to = new Uint32Array(out.data.buffer), [across, down] = bendOf(name === 'left' ? -1 : name === 'right' ? 1 : 0), wide = art.width, from = HEADS[name] * KEEP;
-        for (let y = 0; y < CHIN9; y++) for (let x = 0; x < KEEP; x++) { let a = x, b = y; for (let i = 0; i < 4; i++) { const at = (b < 0 ? 0 : b > CHIN9 - 1 ? CHIN9 - 1 : b + 0.5 | 0) * KEEP + (a < 0 ? 0 : a > KEEP - 1 ? KEEP - 1 : a + 0.5 | 0); a = x - yaw * across[at]; b = y - pitch * down[at]; } a = Math.round(a); b = Math.round(b); if (a >= 0 && b >= 0 && a < KEEP && b < CHIN9) to[y * KEEP + x] = headsAt[b * wide + from + a]; }
-    } c.putImageData(out, 0, 0); bentTo = key; return bentOn;
+function turnedHead(name, yaw, pitch, flip = false) {
+    const side = name === 'left' ? -1 : name === 'right' ? 1 : 0;
+    const turn = Math.round(yaw * 24) / 24, nod = Math.round(pitch * 6) / 6 * 0.19;
+    const key = [name, turn, nod, flip].join('/');
+    let frame = turns.get(key);
+    if (!frame) {
+        const { xyz, colors } = surface(name);
+        frame = headCtx.createImageData(KEEP, CHIN9);
+        const to = new Uint32Array(frame.data.buffer), depth = new Float32Array(to.length).fill(-Infinity);
+        const c = Math.cos(turn), s = Math.sin(turn), cp = Math.cos(nod), sp = Math.sin(nod);
+        for (let i = 0, j = 0; i < colors.length; i++, j += 3) {
+            const x = xyz[j], y = xyz[j + 1], z = xyz[j + 2];
+            const u = c * x + s * z, w = c * z - s * x;
+            const px = Math.round(MIDDLE / 2 + (flip ? -1 : 1) * (side ? cp * u - side * sp * y : u));
+            const py = Math.round(37 + cp * y + sp * (side ? side * u : w));
+            const d = cp * w - sp * y, at = py * KEEP + px;
+            if (px >= 0 && px < KEEP && d >= depth[at]) { depth[at] = d; to[at] = colors[i]; }
+        }
+        keepHeadSilhouette(to, KEEP, CHIN9);
+        if (turns.size >= 96) turns.delete(turns.keys().next().value);
+        turns.set(key, frame);
+    }
+    headCtx.putImageData(frame, 0, 0); return headCanvas;
 }
 function keeperFace(dt, z) {
     const k = keeper, [x, y] = watching(z), e = 1 - Math.exp(-dt * 11); k.mood = Math.max(0, k.mood - dt * 0.6); k.reach = Math.max(0, k.reach - dt); k.talk = Math.max(0, k.talk - dt); k.blink -= dt; if (k.blink < -0.13) k.blink = rand(1.5, 5); k.look[0] += (x - k.look[0]) * e; k.look[1] += (y - k.look[1]) * e;
     // It takes a bit more to turn all the way round than to stay there, or they would flicker between the two.
-    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.56 : 0.48; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (1 - Math.abs(u)) * 1.7 * -Math.sign(u), v];
-    return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', u / 0.56, v];
+    const u = k.look[0], v = k.look[1], far = k.way === 'ahead' ? 0.69 : 0.61; k.way = u < -far ? 'left' : u > far ? 'right' : 'ahead'; if (k.way !== 'ahead') return [k.way, (Math.abs(u) - 1) * Math.sign(u), v];
+    if (Math.abs(u) > 0.04) k.flip = u < 0; return [k.mood > 0.2 ? 'glad' : k.talk > 0 && !calm.matches && Math.sin(now * 24) > 0 ? 'talk' : k.blink < 0 ? 'blink' : 'ahead', Math.abs(u) * 0.95 - 0.27, v, k.flip];
 }
 function keeperOver(dt) {
     const z = keeperAt(), art = shot('keeper'), was = o2.imageSmoothingEnabled, face = keeperFace(Math.min(dt, 0.05), z), x = Math.round(z.x - 47 * z.k), top = z.y - SILL * z.k; o2.imageSmoothingEnabled = false; o2.globalAlpha = 1;
     if (art && z.k > 0.35) {
         const take = keeper.reach > 0.25, cell = (take ? TAKE : 0) * KEEP, bob = calm.matches ? 0 : Math.round(Math.sin(now * 1.8) * 0.6 - keeper.mood * 2), part = (a, b, w, h) => o2.drawImage(art, cell + a, b, w, h, x + a * z.k, top + b * z.k, w * z.k, h * z.k);
-        part(0, 0, KEEP, SILL); if (!take) { const h = bentHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
-        for (const a of take ? [10] : [10, 71]) { o2.fillStyle = '#0c060470'; o2.fillRect(x + (a + 2) * z.k, top + 94 * z.k, 16 * z.k, 2 * z.k); part(a, SILL, 19, 4); }
+        part(0, 0, KEEP, SILL); if (!take) { const h = turnedHead(...face); if (h) o2.drawImage(h, x, top + bob * z.k, KEEP * z.k, CHIN9 * z.k); }
+        for (const a of take ? [10] : [10, 71]) { for (const [rx, ry, color] of [[10, 2.8, '#0c060432'], [8, 1.6, '#0c06045c']]) { o2.fillStyle = color; o2.beginPath(); o2.ellipse(x + (a + 10) * z.k, top + 94 * z.k, rx * z.k, ry * z.k, 0, 0, 7); o2.fill(); } part(a, SILL, 19, 4); }
     } o2.imageSmoothingEnabled = was;
     for (const p of paying) { p.t += dt; const a = clamp(p.t / 0.42, 0, 1), e = a * a * (3 - 2 * a); if (p.t < 0) continue; if (a >= 1) { clay(1, rand(0.7, 1)); p.done = true; } coin(mix(p.x, z.x + 31 * z.k, e) + p.dx * Math.sin(a * 3.14), mix(p.y, z.y - 30 * z.k, e) - Math.sin(a * 3.14) * 34, 9); } paying = paying.filter(p => !p.done);
 }

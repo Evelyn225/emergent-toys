@@ -43,18 +43,20 @@ function sheetOver(i, { id = H.TOYS[i].id, fine = 1, line = 2.6, sharp = 2, tug 
     const it = {
         loose: false, off: false, to: [0, 0], done: false,
         step(dt) {
+            if (id === 'PUSHER' && this.off) { gone += dt; if (gone > 0.34) this.done = true; return; }
             if (whisk >= 0) { whisk += dt; const e = clamp(whisk / 0.5, 0, 1); this.to = [swing[0] + 150 * e * e, swing[1] - 62 * Math.sin(e * 2.4)]; if (!this.off && whisk > 0.16) this.free(); if (e >= 1) { whisk = -1; held = -1; } }
             if (still > 12 && held < 0 || (odd = !odd)) return; move(dt * 2, 6); let most = 0; for (let n = 0; n < N * 3; n += 7) most = Math.max(most, Math.abs(P[n] - Q[n])); still = most < 0.07 && held < 0 && !this.off ? still + 1 : 0; picture = null;
             if (this.off && held < 0) { let high = 1e9; for (let n = 1; n < N * 3; n += 3) high = Math.min(high, P[n]); if (high > 330 || gone > 6) this.done = true; }
         },
         draw(c) {
+            if (id === 'PUSHER' && this.off) { const k = Math.min(1, gone / 0.34); c.save(); c.translate(155 * k * k, -48 * Math.sin(k * Math.PI) + 38 * k * k); c.rotate(k * 0.25); c.globalAlpha = 1 - k; drawCloth(c, 1); c.restore(); return; }
             if (!this.off) under(c, 47); if (still > 12 && !this.off) { if (!picture) { const k = document.createElement('canvas'); k.width = 240 * sharp; k.height = 165 * sharp; const p = k.getContext('2d'); p.scale(sharp, sharp); p.translate(120, 130); drawCloth(p, Math.max(2, fine)); picture = k; } c.drawImage(picture, -120, -130, 240, 165); return; } drawCloth(c, fine);
         },
         down(x, y) { let best = -1, d = 1e9; for (let n = 0; n < N; n++) { const [a, b] = seen(n), e = Math.hypot(a - x, b - y); if (e < 20 && e - P[n * 3 + 2] * 0.25 < d) { d = e - P[n * 3 + 2] * 0.25; best = n; } } if (best < 0) return false; whisk = -1; take(best); this.to = swing = [x, y]; hiss(600, 1100, 0.09, 0.4, 0.7); buzz(4); return true; },
         move(x, y) { this.to = [x, y]; if (often('cloth', 0.09)) hiss(rand(500, 900), 900, 0.08, 0.16, 0.7); if (this.loose && !this.off && Math.hypot(x - swing[0], y - swing[1]) > tug) this.free(); },
         up() { held = -1; still = 0; },
         free() { this.off = true; still = 0; hiss(500, 2600, 0.38, 0.9, 0.6); hiss(300, 900, 0.5, 0.6, 0.5, 'lowpass', 0.05); buzz([20, 10, 30]); reveal(); },
-        pull() { if (this.off || whisk >= 0) return; this.loose = true; let best = 0, d = 1e9; for (let n = 0; n < N; n++) { const e = Math.hypot(P[n * 3] - x1 * 0.5, P[n * 3 + 1] - top, P[n * 3 + 2] - hd); if (e < d) { d = e; best = n; } } take(best); swing = [0, 0]; this.to = [0, 0]; whisk = 0; }
+        pull() { if (this.off || whisk >= 0) return; if (id === 'PUSHER') { this.free(); return; } this.loose = true; let best = 0, d = 1e9; for (let n = 0; n < N; n++) { const e = Math.hypot(P[n * 3] - x1 * 0.5, P[n * 3 + 1] - top, P[n * 3 + 2] - hd); if (e < d) { d = e; best = n; } } take(best); swing = [0, 0]; this.to = [0, 0]; whisk = 0; }
     };
     const tone = new Float32Array(N), quads = Array.from({ length: (C - 1) * (R - 1) }, (_, n) => { const r = Math.floor(n / (C - 1)); return r * C + n % (C - 1); }), near = new Float32Array(N);
     function drawCloth(c, fine) {

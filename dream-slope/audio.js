@@ -1,24 +1,22 @@
-// Wind, the board, and slow music that belongs to whichever place this is. All synthesised.
-// Everything goes through one gentle compressor: the ride into .out, the music into .song, so the music can go on, muffled, while the ride is stopped.
-// Those two, and what each of them sends to the echo, are where the volume sliders act. The fair's organ counts as music, and the notes you set off yourself count as the ride.
+// Wind, the board and everything you hit, all synthesised, and the way out for the songs.
+// The ride goes through one gentle compressor, into .out. The songs go round it, by .tape. Those, and what the ride sends to the echo, are where the volume sliders act.
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-// two chords for each place, five notes each (the lowest is the bass), and the notes that ring over both of them
-const PLACES = [
-  { a: [45, 52, 57, 61, 68], b: [50, 57, 61, 64, 66], ring: [73, 76, 80, 83, 85] }, { a: [46, 53, 60, 62, 69], b: [43, 50, 58, 62, 65], ring: [74, 77, 81, 84, 86] },
-  { a: [48, 55, 59, 64, 71], b: [45, 52, 59, 60, 67], ring: [76, 79, 83, 86, 88] }, { a: [42, 49, 57, 61, 64], b: [38, 45, 54, 57, 61], ring: [73, 76, 78, 81, 85] },
-  { a: [43, 50, 58, 62, 65], b: [39, 46, 55, 58, 62], ring: [70, 74, 77, 81, 86] }, { a: [44, 51, 58, 63, 67], b: [41, 48, 56, 60, 67], ring: [75, 79, 82, 84, 87] }];
-const BEAT = 60 / 84, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// each place has five notes of its own, for whatever rings when you do something, and a low one that its steel is tuned to
+const PLACES = [{ low: 45, ring: [73, 76, 80, 83, 85] }, { low: 46, ring: [74, 77, 81, 84, 86] }, { low: 48, ring: [76, 79, 83, 86, 88] }, { low: 42, ring: [73, 76, 78, 81, 85] }, { low: 43, ring: [70, 74, 77, 81, 86] }, { low: 44, ring: [75, 79, 82, 84, 87] }];
+const TAPE = .62, BEAT = 60 / 84, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export class Sound {
-  zone = 0; live = false; beat = 0; walk = 2; lull = 0; levels = { effects: 1, music: 1 }; knobs = { effects: [], music: [] };
+  zone = 0; live = false; levels = { effects: 1, music: 1 }; knobs = { effects: [], music: [] };
   start(given) { // given: a context to render into, for measuring it
     if (this.ac) { if (!this.resting) this.ac.resume?.(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A && !given) return; const ac = this.ac = given || new A(); this.live = true;
     const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filter = (type, f, Q, to) => { const k = ac.createBiquadFilter(); k.type = type; k.frequency.value = f; k.Q.value = Q; if (to) k.connect(to); return k; };
     const squeeze = ac.createDynamicsCompressor(); squeeze.threshold.value = -20; squeeze.knee.value = 14; squeeze.ratio.value = 3; squeeze.attack.value = .006; squeeze.release.value = .22; squeeze.connect(ac.destination); this.master = gain(0, squeeze); this.master.gain.setTargetAtTime(this.muted ? 0 : .62, ac.currentTime, .25); // it comes up out of nothing
     const knob = (which, to) => { const g = gain(this.levels[which], to); this.knobs[which].push(g); return g; }; // nothing but level() turns these: what fades or muffles comes after them
-    this.ride = gain(1, this.master); this.out = knob('effects', this.ride); this.near = knob('effects', this.master); this.veil = filter('lowpass', 16000, .4, this.master); this.mood = gain(.9, this.veil); this.song = knob('music', this.mood); this.ring = knob('effects', this.mood); this.fair = knob('music', this.ride);
+    this.ride = gain(1, this.master); this.out = knob('effects', this.ride); this.near = knob('effects', this.master); this.veil = filter('lowpass', 16000, .4, this.master); this.mood = gain(.9, this.veil); this.ring = knob('effects', this.mood);
+    // the songs go round all that and straight out, or the kick would push the wind and the board down with it
+    this.loud = gain(this.muted ? 0 : TAPE, ac.destination); this.door = filter('lowpass', 20000, .4, this.loud); this.tape = knob('music', this.door);
     // noise with less and less of it the higher you go, its end folded into its start so that it never ticks
     const N = ac.sampleRate * 6, F = ac.sampleRate >> 2, n = this.air = ac.createBuffer(1, N, ac.sampleRate), d = n.getChannelData(0), raw = new Float32Array(N + F); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < raw.length; i++) { const w = Math.random() * 2 - 1; b0 = .99765 * b0 + w * .0990460; b1 = .96300 * b1 + w * .2965164; b2 = .57000 * b2 + w * 1.0526913; raw[i] = (b0 + b1 + b2 + w * .1848) * .16; } for (let i = 0; i < N; i++) { const u = i < F ? i / F : 1; d[i] = raw[i] * Math.sqrt(u) + (i < F ? raw[N + i] * Math.sqrt(1 - u) : 0); }
-    const ir = ac.createBuffer(2, ac.sampleRate * 4, ac.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); let l = 0; for (let i = 0; i < q.length; i++) { const u = i / q.length, k = .75 - .6 * u; l += ((Math.random() * 2 - 1) - l) * k; q[i] = l * Math.pow(1 - u, 3.2) * Math.min(1, i / 400); } } const echo = ac.createConvolver(); echo.buffer = ir; echo.connect(gain(.55, this.veil)); this.rev = knob('effects', echo); this.wash = knob('music', echo); this.nave = gain(0, echo); this.ride.connect(this.nave); // the ride itself only rings indoors
+    const ir = ac.createBuffer(2, ac.sampleRate * 4, ac.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); let l = 0; for (let i = 0; i < q.length; i++) { const u = i / q.length, k = .75 - .6 * u; l += ((Math.random() * 2 - 1) - l) * k; q[i] = l * Math.pow(1 - u, 3.2) * Math.min(1, i / 400); } } const echo = ac.createConvolver(); echo.buffer = ir; echo.connect(gain(.55, this.veil)); this.rev = knob('effects', echo); this.nave = gain(0, echo); this.ride.connect(this.nave); // the ride itself only rings indoors
     const layer = (type, f, Q, pan = 0) => { const s = ac.createBufferSource(), g = gain(0), p = ac.createStereoPanner(), k = filter(type, f, Q, g); p.pan.value = pan; s.buffer = n; s.loop = true; s.connect(k); g.connect(p).connect(this.out); s.start(0, Math.random() * 5); return { k, g, p }; };
     this.windL = layer('bandpass', 380, .6, -.55); this.windR = layer('bandpass', 430, .6, .55); this.rush = layer('bandpass', 1500, .5); this.low = layer('lowpass', 130, .4); this.snow = layer('bandpass', 1700, .35); this.carve = layer('bandpass', 1500, .8); this.scrape = layer('bandpass', 820, .9); this.fall = layer('lowpass', 1300, .3);
     { // the board catching and letting go as it skids: never evenly, since a steady beat sounds like a helicopter
@@ -31,60 +29,63 @@ export class Sound {
     const src = (rate, to, at) => { const s = ac.createBufferSource(); s.buffer = this.grit; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, at); return s; }; { const n_ = ac.sampleRate * 3, b = this.grit = ac.createBuffer(1, n_, ac.sampleRate), g = b.getChannelData(0); let e = 0, slow = 0; for (let i = 0; i < n_; i++) { if (Math.random() < 900 / ac.sampleRate) e = Math.max(e, Math.pow(Math.random(), 3) * 1.6); e *= .9965; slow += (Math.random() - .5 - slow) * .002; g[i] = (Math.random() * 2 - 1) * (.16 + e) * (1 + slow * 9); } for (let i = 0; i < 2000; i++) { const u = i / 2000; g[n_ - 2000 + i] = g[n_ - 2000 + i] * (1 - u) + g[i] * u; } }
     this.scr = [src(1, this.bite, .3), src(.73, this.bite, 1.4)]; this.hum = [1, 1.58, 2.24, 2.92, 4.16, 5.43].map((m, i) => { const k = filter('bandpass', 520 * m, [16, 22, 26, 30, 30, 28][i], gain([1.5, 1.7, 1.5, 1.2, .8, .5][i], this.rail)); drive.connect(k); return { k, m }; });
     this.hiss_ = filter('highpass', 3200, .5, gain(.13, this.rail)); drive.connect(this.hiss_); { const k = filter('lowpass', 240, .9, gain(1.5, this.rail)); src(.31, k, .9); }
-    // two choirs, taking turns: one learns the next chord while it is silent
-    this.tone = filter('lowpass', 500, .5); this.tone.connect(this.song); this.tone.connect(gain(.8, this.wash)); this.choir = [0, 1].map(c => { const g = gain(0, this.tone); return { g, v: [0, 1, 2, 3, 4].map(i => { const p = ac.createStereoPanner(), vg = gain([.075, .05, .042, .036, .026][i], p); p.pan.value = i ? (i - 2.5) * .36 : 0; p.connect(g); return [-5, 4].map((c_, q) => { const o = ac.createOscillator(); o.type = i ? q ? 'sawtooth' : 'triangle' : 'triangle'; o.detune.value = o.at_ = c_ + i; const wow = ac.createOscillator(); wow.frequency.value = .13 + i * .05 + q * .07; wow.connect(gain(5, o.detune)); wow.start(); o.connect(vg); o.start(); return o; }); }) }; });
-    this.box = gain(1, this.song); this.box.connect(gain(.9, this.wash)); this.turn = 0; this.chord(ac.currentTime); this.next = ac.currentTime + 1.2; this.tuneRail();
+    this.tuneRail();
   }
-  chord(t) { const c = this.choir[this.turn % 2], o = this.choir[1 - this.turn % 2], notes = PLACES[this.zone][this.turn % 2 ? 'b' : 'a']; c.v.forEach((v, i) => v.forEach(q => q.frequency.setValueAtTime(hz(notes[i]), t))); c.g.gain.setTargetAtTime(1, t, .9); o.g.gain.setTargetAtTime(0, t, .7); this.turn++; }
-  tuneRail(up = 1, k = .2) { let f = hz(PLACES[this.zone].a[0] + 24); while (f < 420) f *= 2; for (const { k: q, m } of this.hum) q.frequency.setTargetAtTime(f * m * up, this.ac.currentTime, k); }
-  // stopped: the ride falls silent and the music goes on behind a door. If nobody is looking, that stops too
-  rest(r) { this.resting = r; const ac = this.ac; if (!ac) return; clearTimeout(this.sleep); if (!r) ac.resume(); const t = ac.currentTime; this.ride.gain.setTargetAtTime(r ? 0 : 1, t, r ? .05 : .15); this.veil.frequency.setTargetAtTime(r ? 420 : 16000, t, r ? .12 : .3); this.mood.gain.setTargetAtTime(r ? .6 : .9, t, .2); if (r) this.sleep = setTimeout(() => ac.suspend(), document.hidden || !document.hasFocus() ? 350 : 45000); }
-  level(which, v) { this.levels[which] = v; if (!this.ac) return; for (const g of this.knobs[which]) g.gain.setTargetAtTime(v, this.ac.currentTime, .03); if (this.resting) { this.ac.resume?.(); this.rest(true); } } // while it is stopped, the music has to be going for you to set it by
-  mute(m) { this.muted = m; if (this.ac) this.master.gain.setTargetAtTime(m ? 0 : .62, this.ac.currentTime, .06); }
+  tuneRail(up = 1, k = .2) { let f = hz(PLACES[this.zone].low + 24); while (f < 420) f *= 2; for (const { k: q, m } of this.hum) q.frequency.setTargetAtTime(f * m * up, this.ac.currentTime, k); }
+  // stopped: the ride falls silent, and the song goes on, quieter and from behind a door. If you are looking at something else, that stops too, until you are back
+  rest(r) {
+    this.resting = r; const ac = this.ac; if (!ac) return; clearTimeout(this.sleep); const away = this.away = r && (document.hidden || !document.hasFocus()); if (!away) { ac.resume(); this.nap?.(false); } const t = ac.currentTime;
+    this.door.frequency.setTargetAtTime(r ? 520 : 20000, t, r ? .12 : .3); this.loud.gain.setTargetAtTime(this.volume, t, away ? .08 : .2); this.ride.gain.setTargetAtTime(r ? 0 : 1, t, r ? .05 : .15); this.veil.frequency.setTargetAtTime(r ? 420 : 16000, t, r ? .12 : .3); this.mood.gain.setTargetAtTime(r ? .6 : .9, t, .2); if (away) this.sleep = setTimeout(() => { this.nap?.(true); ac.suspend(); }, 450);
+  }
+  get volume() { return this.muted || this.away ? 0 : this.resting ? TAPE * .7 : TAPE; } // of the songs, before the slider
+  level(which, v) { this.levels[which] = v; if (!this.ac) return; for (const g of this.knobs[which]) g.gain.setTargetAtTime(v, this.ac.currentTime, .03); }
+  mute(m) { this.muted = m; if (!this.ac) return; this.master.gain.setTargetAtTime(m ? 0 : .62, this.ac.currentTime, .06); this.loud.gain.setTargetAtTime(this.volume, this.ac.currentTime, .06); }
+  // put whatever is playing the songs through all this. ear: for watching them
+  plug(el) { const ac = this.ac; if (!ac?.createMediaElementSource) return false; const s = ac.createMediaElementSource(el), a = this.ear = ac.createAnalyser(); a.fftSize = 1024; a.smoothingTimeConstant = .55; const fade = ac.createGain();
+    s.connect(fade); fade.connect(this.tape); s.connect(a);
+    // Follow media time so a seek or a pause cannot leave the next track muted.
+    const blend = () => {
+      const left = Number.isFinite(el.duration) ? el.duration - el.currentTime : Infinity;
+      const level = Math.max(0, Math.min(1, el.currentTime / .7, left / 1.6));
+      fade.gain.setTargetAtTime(level, ac.currentTime, .08);
+    };
+    if (!el.addEventListener) return true;
+    el.addEventListener('loadstart', () => fade.gain.setTargetAtTime(0, ac.currentTime, .025));
+    for (const event of ['playing', 'timeupdate', 'seeked']) el.addEventListener(event, blend);
+    blend();
+    return true; }
   tick(o) {
     if (this.live) { const m = o.mill, k = Math.max(m?.near || 0, (o.chute || 0) * .62), t = this.ac.currentTime; this.fall.g.gain.setTargetAtTime(k * k * .34, t, .4); if (k > .02) { this.fall.p.pan.setTargetAtTime((o.chute ? 0 : m.side) * .75, t, .15); this.fall.k.frequency.setTargetAtTime(500 + 1500 * k, t, .4); if (m.near > .02 && m.knock !== this.knock) { this.knock = m.knock; const q = m.knock % 3; this.block(t + .02, [210, 176, 236][q], .10 * k * k); if (!q) this.hit(t + .06, 74, 61, .12 * k * k, .7, 'triangle'); } } } // the windmill: water, a board at a time coming round, and now and then a groan
-    this.organ(o.fair);
     if (!this.ac || !this.live || this.resting) return; const t = this.ac.currentTime, set = (p, v, k = .09) => p.setTargetAtTime(v, t, k), v = clamp(o.speed / 34, 0, 1.45), air = o.air ? 1 : 0, rail = o.grind ? 1 : 0, snow = air || rail ? 0 : 1, edge = Math.pow(clamp(Math.abs(o.lean) * .8 + (o.slip || 0) * 1.6), 1.4), skid = clamp(o.skid || 0), boost = o.boost || 0;
     { const h = o.hall || 0; set(this.nave.gain, h * .55, .4); this.hall_ = h; }
     const gust = 1 + .22 * Math.sin(t * .7) + .14 * Math.sin(t * 1.93 + 1), w = v * v * gust * (air ? .26 : 1) * (1 - .6 * (this.hall_ || 0)); // off the ground it all drops away
     set(this.windL.g.gain, .03 + w * .34 * (1 + o.lean * .35), air ? .16 : .1); set(this.windR.g.gain, .03 + w * .34 * (1 - o.lean * .35), air ? .16 : .1); set(this.windL.k.frequency, 260 + v * 420 + gust * 60 - air * 90, .2); set(this.windR.k.frequency, 300 + v * 470 + gust * 50 - air * 110, .2);
     set(this.rush.g.gain, Math.max(0, v - .55) * .20 * (air ? .3 : 1) + boost * .16, .18); set(this.rush.k.frequency, 1100 + v * 900 + boost * 700, .2); set(this.low.g.gain, snow * v * .55 + .03);
-    set(this.snow.g.gain, snow * (.02 + v * .26) * (1 - skid * .5), snow ? .06 : .02); set(this.snow.k.frequency, 900 + v * 900); set(this.carve.g.gain, snow * edge * (.15 + v) * .62 * (1 - skid * .6), snow ? .05 : .02); set(this.carve.k.frequency, 1250 + v * 900 + edge * 1300);
+    // Loose snow muffles the hiss and the edge sweeps across the stereo
+    // field as weight moves from heel to toe. No extra sources or loops.
+    const soft = clamp((o.powder || 0) / .32);
+    set(this.carve.p.pan, clamp(o.lean * .34, -.4, .4), .075);
+    set(this.snow.g.gain, snow * (.02 + v * .26) * (1 - skid * .5), snow ? .06 : .02); set(this.snow.k.frequency, (900 + v * 900) * (1 - .48 * soft)); set(this.carve.g.gain, snow * edge * (.15 + v) * .62 * (1 - skid * .6), snow ? .05 : .02); set(this.carve.k.frequency, (1250 + v * 900 + edge * 1300) * (1 - .42 * soft));
     set(this.scrape.g.gain, snow * skid * clamp(o.speed / 9) * .95, snow ? .05 : .02); set(this.scrape.k.frequency, 560 + v * 700); set(this.judder.playbackRate, .7 + v * .6); this.slide(t, rail, v, o); set(this.scrape.p.pan, clamp(o.lean * .3, -.5, .5));
-    // the music listens to how it is going: faster lets the light in, and leaving the ground opens it right up
-    const lift = this.lift = (this.lift ?? 0) + (clamp(v * .62 + boost * .2 + air * .35 + rail * .15) - (this.lift ?? 0)) * .03; set(this.tone.frequency, 340 + lift * lift * 2300 + air * 500, .25); set(this.mood.gain, .72 + lift * .42, .3);
-    if (o.zone !== this.zone && o.zone >= 0) { this.zone = o.zone; this.turn &= ~1; this.chord(t); this.tuneRail(); this.beat = 0; }
-    if (this.next < t - .5) this.next = t + .05; while (this.next < t + .12) { this.play(this.next, lift, air); this.next += BEAT / 2; }
+    if (o.zone !== this.zone && o.zone >= 0) { this.zone = o.zone; this.tuneRail(); }
   }
   slide(t, on, v, o) { // faster is higher, brighter and rougher; it wanders as your weight does; and it rings on for a moment when you leave
     const set = (p, q, k) => p.setTargetAtTime(q, t, k); if (on) { const w = Math.sin(t * 5.3) * .5 + Math.sin(t * 8.9 + 1) * .3 + Math.sin(t * 2.1) * .4; set(this.rail.gain, .30 + .20 * v + .04 * w, .025); set(this.bite.gain, .7 + 1.1 * v + .25 * w, .04); const low = o.tube ? .42 : 1; /* a big hollow plastic pipe, not a steel bar */ this.tuneRail(low * (.92 + .16 * v + .012 * w + .03 * (o.lean || 0)), .06); this.scr.forEach((s, i) => set(s.playbackRate, [.75, .52][i] + v * .55, .08)); set(this.hiss_.frequency, (2600 + 1900 * v) * (o.tube ? .6 : 1), .1);
       if (!this.on_) this.join = t + .12; while (this.join < t + .05) { const T = Math.max(t, this.join); if (o.tube) { this.hit(T, 190, 120, .10, .13, 'triangle'); this.puff(T, 700, 380, 2, .12, .06, .002); } else { this.hit(T, 1240, 1180, .035, .05, 'triangle'); this.puff(T, 2600, 1500, 2, .13, .03, .002); } this.join += 4 / Math.max(4, o.speed); } }
     else { set(this.rail.gain, 0, this.on_ ? .09 : .05); set(this.bite.gain, 0, .02); } this.on_ = on; }
-  // the fair's organ: a slow waltz in whatever key the music is in, a beat at a time, on a tape that has stretched. o: { near, side }
-  organ(o) {
-    const k = o?.near || 0, ac = this.ac; if (k < .03 || !this.live || this.resting) { this.beat_ = null; return; } const t = ac.currentTime; if (this.beat_ == null || this.beat_ < t - 1) { this.beat_ = t + .1; this.bar_ ??= 0; } if (this.beat_ > t + .12) return; const at = this.beat_, n = this.bar_++, r = PLACES[this.zone].ring, f = q => hz(r[((q % 5) + 5) % 5] + 12 * Math.floor(q / 5) + .5 * Math.sin(at * .8) + .22 * Math.sin(at * 2.3)); this.beat_ += .30 + .05 * Math.sin(at * .45); const T = [5, 7, 8, 9, 8, 7, 6, 8, 7, 5, null, 4, 5, 6, 8, 10, 9, 8, 7, 6, 5, 5, null, null][n % 24];
-    if (!this.pipes) { const p = ac.createStereoPanner(), l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 1900; l.connect(p); p.connect(this.fair); p.connect(this.wash); this.pipes = { l, p }; } this.pipes.p.pan.setTargetAtTime((o.side || 0) * .7, t, .2); this.pipes.l.frequency.setTargetAtTime(500 + 2000 * k, t, .3);
-    const pipe = (h, len, v) => { const g = ac.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v * k * k, at + .03); g.gain.setTargetAtTime(0, at + len, .05); g.connect(this.pipes.l); [[1, 'triangle'], [2.006, 'sine']].forEach(([m, y], i) => { const q = ac.createOscillator(); q.type = y; q.frequency.setValueAtTime(h * m * .988, at); q.frequency.linearRampToValueAtTime(h * m, at + .05); q.connect(g); q.start(at); q.stop(at + len + .4); if (i) q.onended = () => g.disconnect(); }); };
-    if (n % 3) for (const q of [n % 12 < 6 ? 2 : 1, n % 12 < 6 ? 4 : 3]) pipe(f(q), .09, .016); else pipe(f(n % 12 < 6 ? 0 : 1) / 2, .17, .045); if (T != null) pipe(f(T), .2, .034);
-  }
   toot() { // the little one beside the run: two short, much nearer
     if (!this.live || !this.ac) return; const ac = this.ac, t = ac.currentTime, g = ac.createGain(), k = ac.createBiquadFilter(); k.type = 'lowpass'; k.frequency.value = 2600; g.gain.value = 0; g.connect(k); k.connect(this.out); k.connect(this.rev); for (const [a, len] of [[.05, .16], [.36, .5]]) { g.gain.setTargetAtTime(.055, t + a, .02); g.gain.setTargetAtTime(0, t + a + len, .07); }
     const all = [523, 659, 784].map((f, i) => { const o = ac.createOscillator(); o.type = i ? 'triangle' : 'sine'; o.frequency.setValueAtTime(f * .97, t); o.frequency.setTargetAtTime(f, t, .05); o.connect(g); o.start(t); o.stop(t + 1.6); return o; }); all[0].onended = () => { g.disconnect(); k.disconnect(); };
   }
+  ding(v, low) { if (!this.live || v < .02) return; const t = this.ac.currentTime, f = low ? 698 : 740; [[1, .075, .30], [2.76, .040, .20], [5.4, .018, .09]].forEach(([m, k, len]) => this.hit(t, f * m, f * m * .997, k * v * v, len, 'triangle')); } // the bell at a railway crossing: a small one, struck quickly, never quite in tune with itself
   whistle(side) { // a long way up, twice, and the line humming after it
     if (!this.live || !this.ac) return; const ac = this.ac, t = ac.currentTime, p = ac.createStereoPanner(), k = ac.createBiquadFilter(), g = ac.createGain(); p.pan.setValueAtTime(side * .6, t); p.pan.linearRampToValueAtTime(-side * .6, t + 22); k.type = 'lowpass'; k.frequency.value = 1500; g.gain.value = .0; g.connect(k).connect(p); p.connect(this.out); p.connect(this.rev);
     for (const [a, len] of [[.4, .5], [1.15, 1.9]]) { g.gain.setTargetAtTime(.05, t + a, .07); g.gain.setTargetAtTime(0, t + a + len, .22); }
     const all = [311, 370, 466, 622].map((f, i) => { const o = ac.createOscillator(); o.type = i > 2 ? 'sine' : 'triangle'; o.frequency.setValueAtTime(f * .96, t + .4); o.frequency.setTargetAtTime(f, t + .4, .08); o.frequency.setTargetAtTime(f * .985, t + 3, .5); o.connect(g); o.start(t); o.stop(t + 5); return o; }); all[0].onended = () => g.disconnect();
     const s = ac.createBufferSource(), r = ac.createGain(), q = ac.createBiquadFilter(); s.buffer = this.air; s.loop = true; q.type = 'bandpass'; q.frequency.value = 1300; q.Q.value = 1.6; r.gain.value = 0; s.connect(q).connect(r).connect(p); for (let u = 2; u < 24; u += .52) for (const d of [0, .13]) { const v = .8 * Math.sin(Math.PI * (u - 2) / 22); r.gain.setTargetAtTime(v, t + u + d, .012); r.gain.setTargetAtTime(v * .16, t + u + d + .04, .05); } r.gain.setTargetAtTime(0, t + 24, .3); s.start(t); s.stop(t + 26); s.onended = () => { r.disconnect(); p.disconnect(); };
   }
-  shift(on) { // the wave going out, or coming back: everything bends down a little way and up again, and a chord that isn't from here
-    if (!this.live) return; const t = this.ac.currentTime; this.puff(t, on ? 240 : 1800, on ? 2600 : 260, .7, .5, 1.6, .25); this.veil.frequency.cancelScheduledValues(t); this.veil.frequency.setValueAtTime(on ? 500 : 900, t); this.veil.frequency.setTargetAtTime(16000, t + .5, 1.1); (on ? [-7, -3, 1, 6] : [6, 3, 0]).forEach((n, i) => this.note(n, .055, i * .11)); for (const c of this.choir) for (const v of c.v) for (const o of v) { o.detune.cancelScheduledValues(t); o.detune.setTargetAtTime(o.at_ + (on ? -170 : 0), t, on ? .5 : 1.2); } }
-  play(at, lift, air) { // half a beat at a time
-    const P = PLACES[this.zone], b = this.beat++ % 32; if (b === 0 && this.beat > 1) this.chord(at); const bass = P[this.turn % 2 ? 'a' : 'b'][0]; // (chord() has already moved on to the next turn)
-    if (lift > .34 && (b % 8 === 0 || b % 8 === 3 || (b % 8 === 6 && lift > .55))) this.pulse(at, hz(bass + (b % 8 === 6 ? 7 : 0)), .11 + .12 * lift);
-    if (this.lull > 0) { this.lull--; return; } if (Math.random() < (b % 2 ? .10 : .26) + lift * (b % 2 ? .34 : .40)) { this.walk = clamp(this.walk + [-2, -1, -1, 1, 1, 2][Math.random() * 6 | 0], 0, 5 + air * 3); this.note(this.walk, .035 + lift * .030, Math.max(0, at - this.ac.currentTime), this.box); } else if (b % 16 === 15 && Math.random() < .5) this.lull = 5;
-  }
-  pulse(t, f, v) { const ac = this.ac, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * 1.03, t); o.frequency.exponentialRampToValueAtTime(f, t + .06); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .018); g.gain.setTargetAtTime(0, t + .05, .16); o.connect(g).connect(this.song); o.start(t); o.stop(t + 1.3); }
+  shift(on) { // the wave going out, or coming back: the echo closes up and opens again, and a chord that isn't from here
+    if (!this.live) return; const t = this.ac.currentTime; this.puff(t, on ? 240 : 1800, on ? 2600 : 260, .7, .5, 1.6, .25); this.veil.frequency.cancelScheduledValues(t); this.veil.frequency.setValueAtTime(on ? 500 : 900, t); this.veil.frequency.setTargetAtTime(16000, t + .5, 1.1); (on ? [-7, -3, 1, 6] : [6, 3, 0]).forEach((n, i) => this.note(n, .055, i * .11)); }
   // the nth note of the place, up or down as far as you like, on something between a music box and an electric piano
   note(n, v = .06, wait = 0, to) {
     const ac = this.ac; if (!ac || !this.live) return; const r = PLACES[this.zone].ring, f = hz(r[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)), t = ac.currentTime + wait, len = 2.4, o = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain(), p = ac.createStereoPanner(), bus = to || (this.chime ??= (() => { const c = ac.createGain(); c.connect(this.ring); const s = ac.createGain(); s.gain.value = .9; c.connect(s).connect(this.rev); return c; })());
@@ -104,7 +105,7 @@ export class Sound {
   stomp(k) { if (!this.live || k < .02) return; const t = this.ac.currentTime + (1 - k) * .25; this.hit(t, 62, 27, .62 * k, .55); this.puff(t, 260, 70, .5, .7 * k, .5, .012, 'lowpass'); this.puff(t + .05, 1500, 500, .6, .16 * k * k, .7, .08); } // a foot the size of a car, coming down in snow
   pop(v) { if (!this.live) return; const t = this.ac.currentTime; this.hit(t, 150, 300, .20 * v, .12, 'triangle'); this.puff(t, 1100, 2800, .8, .30 * v, .16); }
   swish() { if (this.live) this.puff(this.ac.currentTime, 900, 2200, .8, .30, .26, .05); }
-  clank() { if (!this.live) return; const t = this.ac.currentTime, f = hz(PLACES[this.zone].a[0] + 24); this.thump(.35); [1, 1.58, 2.24, 2.92, 4.16, 5.43].forEach((m, i) => this.hit(t, f * m * 1.01, f * m, [.08, .10, .08, .05, .035, .02][i], .34 - i * .045)); this.puff(t, 3800, 1700, 1.2, .5, .09, .002); this.puff(t + .03, 1500, 900, .8, .35, .14); }
+  clank() { if (!this.live) return; const t = this.ac.currentTime, f = hz(PLACES[this.zone].low + 24); this.thump(.35); [1, 1.58, 2.24, 2.92, 4.16, 5.43].forEach((m, i) => this.hit(t, f * m * 1.01, f * m, [.08, .10, .08, .05, .035, .02][i], .34 - i * .045)); this.puff(t, 3800, 1700, 1.2, .5, .09, .002); this.puff(t + .03, 1500, 900, .8, .35, .14); }
   block(t, f, v) { this.hit(t, f, f * .97, v, .07); this.hit(t, f * 2.42, f * 2.36, v * .35, .035); this.puff(t, 3000, 2400, 1, v * .5, .02, .002); } // two pieces of wood
   tap(k) { if (this.live && this.ac.state === 'running') { const v = this.out; this.out = this.near; this.block(this.ac.currentTime, k ? 980 : 760, .10); this.out = v; } }
   trick(chain, mark, wait) { for (let i = 0; i <= 2 + mark; i++) this.note(Math.min(chain - 1, 5) + i, .055 + i * .006, i * BEAT / 8); if (this.live) this.block(this.ac.currentTime + wait, 620 + mark * 90, .26 + mark * .05); } // up the scale from wherever the chain has got to, and the stamp comes down
@@ -114,7 +115,12 @@ export class Sound {
     const ac = this.ac; if (!ac || !this.live) return; const t = ac.currentTime; if (!this.hiss) { const b = this.hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const air = (at, f, Q, g0, len, f2 = f, type = 'bandpass') => { const s = ac.createBufferSource(), k = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = this.hiss; k.type = type; k.Q.value = Q; k.frequency.setValueAtTime(f, t + at); k.frequency.exponentialRampToValueAtTime(f2, t + at + len); g.gain.setValueAtTime(.0001, t + at); g.gain.linearRampToValueAtTime(g0 * v, t + at + Math.min(.004, len * .2)); g.gain.exponentialRampToValueAtTime(.0001, t + at + len); s.connect(k).connect(g).connect(this.out); s.start(t + at, Math.random() * .5, len + .02); };
     const ring = (at, f, g0, len) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * (1 + (Math.random() - .5) * .03); g.gain.setValueAtTime(g0 * v, t + at); g.gain.exponentialRampToValueAtTime(.0001, t + at + len); o.connect(g).connect(this.out); o.start(t + at); o.stop(t + at + len); };
-    if (kind === 'clack') { air(0, 4200, 1.2, .34, .035); air(.016, 2600, 2, .22, .05); ring(0, 3150, .045, .11); ring(.004, 5230, .03, .16); ring(0, 1420, .05, .05); }
+    // a button going in: a dull knock, then the click under it. Coming back is the same, smaller and higher. The drum: one soft tooth at a time
+    if (kind === 'press') { air(0, 1300, 1.1, .34, .030); air(.012, 4600, 1.6, .30, .016); ring(.012, 2150, .050, .035); ring(0, 330, .10, .045); }
+    else if (kind === 'lift') { air(0, 5600, 1.6, .20, .014); ring(0, 2900, .030, .028); ring(.002, 620, .035, .03); }
+    else if (kind === 'notch') { air(0, 3400, 2.2, .26, .012); ring(0, 1680, .055, .022); ring(.001, 760, .040, .020); }
+    else if (kind === 'stop') { air(0, 700, 1, .30, .04); ring(0, 240, .10, .06); }
+    else if (kind === 'clack') { air(0, 4200, 1.2, .34, .035); air(.016, 2600, 2, .22, .05); ring(0, 3150, .045, .11); ring(.004, 5230, .03, .16); ring(0, 1420, .05, .05); }
     else if (kind === 'spin') { air(0, 700, 1.4, .16, .24, 1900); ring(0, 2300, .010, .20); } else if (kind === 'ring') { ring(0, 2637, .05, .5); ring(.002, 4180, .03, .4); air(0, 3500, 1, .15, .03); }
     else if (kind === 'slosh') { air(0, 380, 1.6, .26, .16, 760); air(.13, 620, 1.8, .20, .20, 330); } else if (kind === 'pop') { ring(0, 520, .16, .05); air(0, 1500, 1, .22, .03); } else if (kind === 'shine') { for (let i = 0; i < 5; i++) ring(i * .055, 1046.5 * Math.pow(2, [0, 4, 7, 11, 14][i] / 12), .030, .8); }
     else if (kind === 'glug') { const o = ac.createOscillator(), g = ac.createGain(), f = 210 + Math.random() * 60; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.1, t + .11); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.16 * v, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + .15); o.connect(g).connect(this.out); o.start(t); o.stop(t + .17); }

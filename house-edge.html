@@ -39,7 +39,7 @@
         header > span:empty, header b:empty { display: none; }
         header b { font-weight: 400; color: #ffce54; }
         #hearts { display: flex; gap: 2px; } #hearts i { width: 18px; height: 18px; background: var(--i-heart) center / 100% 100%; image-rendering: pixelated; } #hearts i.gone { background-image: var(--i-gone); }
-        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
+        #credit { color: #e0d0b4; font-size: 16px; padding: 14px 0; margin-left: auto; }
         #mute { margin: 0 4px 0 auto; width: 44px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-gear) center / 18px 18px no-repeat; image-rendering: pixelated; } #credit:not([hidden]) + #mute { margin-left: 0; }
         header > * { flex-shrink: 0; } #credit { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } @media (max-width: 400px) { header { gap: 8px; padding-left: 8px; } #credit { font-size: 14px; } }
         #stop { margin: 0 4px 0 auto; width: 48px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-stop) center / 22px 22px no-repeat; image-rendering: pixelated; }
@@ -67,6 +67,9 @@
 
         /* the sign: a printed card with what this screen is, or what you tapped */
         #say { position: fixed; z-index: 1; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(100% - 16px, 560px); top: calc(env(safe-area-inset-top) + 66px); text-align: center; pointer-events: none; text-wrap: balance; color: #1d1216; font-size: 18px; border: 8px solid; border-width: 6px 8px 10px; border-image: var(--paper) 24 32 40 32 fill / 6px 8px 10px; padding: 1px 10px 2px; }
+        #run-tools { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top) + 48px); right: 8px; display: flex; gap: 5px; } #run-tools:empty { display: none; } #run-tools button { min-height: 34px; font-size: 17px; padding: 1px 8px; }
+        @media (max-width: 850px) and (min-height: 480px) { #run-tools { left: 8px; justify-content: center; } body:has(#run-tools button) #say { top: calc(env(safe-area-inset-top) + 92px); } }
+        @media (max-height: 479px) { #run-tools { top: 45px; right: 5px; } #run-tools button { min-height: 28px; font-size: 15px; } }
         #say:empty { display: none; }
         /* a strip of tape holds it up, unless somebody is saying it */
         #say::before { content: ''; position: absolute; left: calc(50% - 32px); top: -15px; width: 64px; height: 17px; rotate: -2deg; background: linear-gradient(#f6eac2 2px, #e6d5a2 2px); clip-path: polygon(0 0, 3% 25%, 0 50%, 3% 75%, 0 100%, 100% 100%, 97% 75%, 100% 50%, 97% 25%, 100% 0); }
@@ -107,10 +110,11 @@
 </head>
 <body>
     <main id="stage" aria-label="House Edge. In a fight, the number keys throw a card at the closest enemy."><canvas id="gl"></canvas><canvas id="over-canvas"></canvas></main>
-    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><a id="credit" href="audio/house-edge/CREDITS.txt" target="_blank" rel="noopener">Music: Kevin MacLeod</a><button id="mute" aria-label="Settings"></button><button id="stop" aria-label="Pause" hidden></button></header>
+    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><span id="credit">Music: Elektrobear</span><button id="mute" aria-label="Settings"></button><button id="stop" aria-label="Pause" hidden></button></header>
     <div id="road" hidden></div>
     <div id="say" role="status"></div>
     <div id="pockets"></div>
+    <div id="run-tools" aria-label="Run tools"></div>
     <div id="do"></div>
     <dialog id="pause" aria-labelledby="paused">
         <h2 id="paused">Paused</h2>
@@ -162,13 +166,14 @@
         const OPEN = ['fight', 'finale', 'over', 'pack', 'reveal'], META = ['lobby', 'tree', 'room', 'pusher', 'binder', 'board', 'dares'];    // where the table is on show, and where no run is going on
         const say = (big, small = '') => { const s = $('say'); peeked = null; s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } if (big && !peeking && !calm.matches && !OPEN.includes(mode)) s.animate([{ transform: 'translateY(-8px) rotate(-1.2deg)' }, { transform: 'translateY(2px)' }, { transform: 'none' }], { duration: 150, easing: 'steps(3)' }); };
         // {c} in a button's text is a chip. The third thing says how big it is: true for the main one, 'big' for the one that moves the game on.
-        const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); chipped(b, text); b.className = main === 'big' ? 'main big' : main || ''; if (main === true) b.className = 'main'; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
+        const buttons = (...list) => { $('run-tools').replaceChildren(); $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); chipped(b, text); b.className = main === 'big' ? 'main big' : main || ''; if (main === true) b.className = 'main'; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; })); };
+        function runTools(list) { $('run-tools').replaceChildren(...list.map(([name, act]) => { const b = document.createElement('button'); b.textContent = name; b.addEventListener('click', () => { wake(); act(); }); return b; })); }
         // A chip never ends up on a line by itself: it stays with the word before it.
         const chipped = (el, text) => { const bits = String(text).split('{c}'); bits.forEach((t, i) => { if (i === bits.length - 1) return el.append(t); const at = t.lastIndexOf(' ') + 1, n = document.createElement('span'); n.className = 'keep'; n.append(t.slice(at), chipIcon()); el.append(t.slice(0, at), n); }); return el; };
         const chipIcon = (what = 'chip') => { const i = document.createElement('i'); i.className = what; i.setAttribute('role', 'img'); i.setAttribute('aria-label', what + 's'); return i; };
         const put1 = (el, key, ...parts) => { if (el.dataset.n !== key) { el.dataset.n = key; el.replaceChildren(...parts); } };
         function hud() {
-            const meta = META.includes(mode), run = g.wave > 0 && !meta, some = !run && taught(), money = String(run ? g.chips : some ? book.tickets - owed : ''); document.body.classList.toggle('open', OPEN.includes(mode)); document.body.classList.toggle('shopping', mode === 'shop' && !g.picking()); $('hearts').parentNode.classList.toggle('playing', run || some);
+            const meta = META.includes(mode), run = g.wave > 0 && !meta && mode !== 'over' && mode !== 'finale', some = !run && taught(), money = String(run ? g.chips : some ? book.tickets - owed : ''); document.body.classList.toggle('open', OPEN.includes(mode)); document.body.classList.toggle('shopping', mode === 'shop' && !g.picking()); $('hearts').parentNode.classList.toggle('playing', run || some);
             const list = run || g.wave === 0 && mode === 'fight'; put1($('hearts'), list ? g.hearts + '/' + g.most : '', ...(list ? Array.from({ length: g.most }, (_, i) => { const h = document.createElement('i'); if (i >= g.hearts) h.className = 'gone'; return h; }) : [])); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts');
             const w = run ? 'Wave ' + g.wave : some ? 'Level ' + myLevel() : ''; if ($('wave').textContent !== w) $('wave').textContent = w; put1($('chips'), money && (run ? 'c' : 't') + money, money, ...(money ? [chipIcon(run ? 'chip' : 'ticket')] : []));
             const road = run && g.wave <= H.WIN, at = road ? g.wave + '/' + g.fighting : ''; if ($('road').hidden === road) $('road').hidden = !road; put1($('road'), at, ...(road ? Array.from({ length: H.WIN }, (_, i) => { const n = document.createElement('i'), on = g.fighting && i + 1 === g.wave; n.className = (H.bossOf(i + 1, g.tour) ? 'boss ' : '') + (on ? 'now' : i < g.wave ? 'done' : ''); return n; }) : []));
@@ -181,9 +186,9 @@
         const has = (k, f) => book.got[H.KEY(k, f)], best = k => { for (let f = 4; f >= 0; f--) if (has(k, f)) return f; return -1; };
         // On a phone held upright they would be too small all at once, so the binder has pages.
         let leaf = 0, leafAt = 0; const perLeaf = () => W > HH * 1.05 ? H.KINDS.length : 16, onLeaf = i => Math.floor(i / perLeaf()) === leaf;
-        function pocket(n) { const low = HH < 480, page = Math.floor(n / perLeaf()), i = n % perLeaf(), cols = W > HH * 1.05 ? low ? 12 : 8 : 4, rows = Math.ceil(perLeaf() / cols), top = low ? 78 : 146, bot = low ? 60 : 78, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (page - leafAt) * W + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
+        function pocket(n) { const low = HH < 480, page = Math.floor(n / perLeaf()), i = n % perLeaf(), cols = W > HH * 1.05 ? low ? 12 : 8 : 4, rows = Math.ceil(perLeaf() / cols), top = low ? 78 : 146, bot = low ? 60 : 78, wide = W > HH * 1.05, room = Math.min(W - 26, 1100), gutter = wide ? Math.max(30, grid() * 36) : Math.max(32, grid() * 32), cw = (room - gutter) / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (page - leafAt) * W + (i % cols - (cols - 1) / 2) * cw + (wide ? (i % cols < cols / 2 ? -gutter / 2 : gutter / 2) : gutter / 2), top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
         function turnLeaf() { leaf = (leaf + 1) % Math.ceil(H.KINDS.length / perLeaf()); hiss(700, 3400, 0.16, 0.5); buzz(8); hover = [-999, -999]; binderButtons(); layPockets(); }
-        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Cards you open are kept here.'); binderButtons(); layPockets(); }
+        function openBinder(back) { mode = 'binder'; if (!zoom) leaf = 0; leaf = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); leafAt = leaf; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n + ' of ' + H.POCKETS() + ' finishes found. Copies are kept automatically; trade duplicates for tickets without removing run cards.'); binderButtons(); layPockets(); }
         function shut() { const b = leave; leave = null; $('pockets').replaceChildren(); b(); }
         function layPockets() {
             $('pockets').replaceChildren(...(zoom ? [] : H.KINDS.map((k, i) => { if (!onLeaf(i)) return null; const at = leafAt; leafAt = leaf; const [x, y, h] = pocket(i), b = document.createElement('button'), n = [0, 1, 2, 3, 4].filter(f => has(i, f)).length; leafAt = at; b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.disabled = !n; b.setAttribute('aria-label', n ? title(k.name) + ', ' + n + ' of 5 finishes' : 'Not found yet'); b.addEventListener('click', () => { wake(); hiss(1500, 3200, 0.08, 0.4); inspect(i, best(i)); }); return b; }).filter(Boolean)));
@@ -222,7 +227,7 @@
             const p = document.createElement('p'); p.className = 'pairs'; p.append('Combos with '); list.slice(0, 4).forEach((k, i) => { if (i) p.append(', '); const b = document.createElement(had.has(k) ? 'em' : 'span'); b.textContent = title(H.KINDS[k].name); p.append(b); }); $('say').append(p);
         }
         const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, 'big']);
-        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; shot('keeper'); g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick cards at the dice. Don\'t let them reach the red line.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
+        function fight() { mode = 'fight'; pack = null; pour = []; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; shot('keeper'); g.startWave(); const boss = H.bossOf(g.wave, g.tour), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick cards at the dice. Don\'t let them reach the red line. Chips buy cards during a run.' : news); if (g.bet) { const p = document.createElement('p'); p.className = 'pairs'; p.textContent = 'Side bet: ' + g.bet.text + '. Lose no hearts.'; $('say').append(p); } buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news || g.bet ? 3000 : 1400); }
         // Puts a finished run in the book, and gives back how many tickets it was worth.
         function settleUp(won) {
             let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
@@ -230,11 +235,11 @@
                 b.best = Math.max(b.best, wave); if (first) { if (!b.runs++) b.seen = H.LATEST.v; } const more = H.chipsFor(wave - (won ? 0 : 1)) - g.fed; if (more > 0) { g.fed += more; b.tokens = Math.min(H.TOKENS, b.tokens + more); g.gave = more; } else g.gave = 0; if (won) { b.wins++; if (!g.daily && g.table === b.table && b.table < H.TABLES.length) { b.table++; g.opened = b.table; } }
                 if (g.daily) { if (b.day !== g.daily) { b.days = b.day === dayBefore(g.daily) ? b.days + 1 : 1; b.day = g.daily; b.dayBest = 0; g.bonus = 4 + Math.min(6, b.days); n += g.bonus; } b.dayBest = Math.max(b.dayBest, wave); }
                 b.tickets += n; b.xp += xp; b.kills += g.kills - g.counted; if (won && !g.daily && !b.beat.includes(g.start)) b.beat.push(g.start);
-            }); g.paid += due; g.xpaid += xp; g.counted = g.kills; g.gain = { from: book.xp - xp, to: book.xp }; g.news = [...(g.news || []), ...newThings(H.levelOf(book.xp - xp).n, H.levelOf(book.xp).n)]; g.earned = n; if (won && !g.daily) tableAt = 0; return n;
+            }); g.paid += due; g.xpaid += xp; g.counted = g.kills; g.gain = { from: book.xp - xp, to: book.xp }; g.news = [...(g.news || []), ...newThings(H.levelOf(book.xp - xp).n, H.levelOf(book.xp).n)]; rememberDecks(g.news); g.earned = n; if (won && !g.daily) tableAt = 0; return n;
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You got to wave ' + g.wave + (g.wave <= H.WIN ? ' of ' + H.WIN : '') + '. ' + (record ? 'New best!' : (g.daily ? "Today's best: " + book.dayBest : 'Best: ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ' (' + g.bonus + ' for the daily run).' : g.change() ? ' (' + g.change() + ' for leftover chips).' : '.') + tokensGot() })] : [])); lookNow(); if (firstLook(() => end(record))) return; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), ['Main menu', basement]); }
+        function end(record) { mode = 'over'; g.record = record; endScreen(); say('The house wins', 'You got to wave ' + g.wave + (g.wave <= H.WIN ? ' of ' + H.WIN : '') + '. ' + (record ? 'New best!' : (g.daily ? "Today's best: " + book.dayBest : 'Best: ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ' (' + g.bonus + ' for the daily run).' : g.change() ? ' (' + g.change() + ' for leftover chips).' : '.') + tokensGot() })] : [])); resultActions(false); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -322,7 +327,7 @@
         }
         function size() {
             W = innerWidth; HH = innerHeight; fitCanvas(); look();
-            if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (!g) return; if (mode === 'binder') { leaf = leafAt = Math.min(leaf, Math.ceil(H.KINDS.length / perLeaf()) - 1); if (!zoom) binderButtons(); layPockets(); } if (mode === 'shop') fitShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'bet') layBet(); if (mode === 'board') layBoard(); if (mode === 'dares') layDares(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); if (mode === 'pusher') pusherButtons(); if (mode === 'lobby') layDen(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
         // For the first second each picture is waited for. The graphics card is still getting ready then, and pictures handed over meanwhile pile
@@ -332,14 +337,14 @@
         let last = 0, inking = 0, early = 60; const dot = new Uint8Array(4), STEP = 1 / 90;
         function frame(t) {
             requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); keepUp(t - last - inking); inking = 0; const gap = t - last; last = t; now += real; if (gl.isContextLost()) return;
-            slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            slow = Math.max(0, slow - real); shake = calm.matches || !dials.shake ? 0 : Math.max(0, shake - real * 5); const dt = (slow > 0 ? real * 0.12 : real) * (mode === 'fight' && breath > 0 ? 1 - 0.85 * breath / RESUME_TIME : 1);
             if (mode === 'fight' && !$('pause').open) breath = Math.max(0, breath - real); if (mode === 'fight' && !stopped() || mode === 'over' || mode === 'shop') { const n = Math.ceil(dt / STEP - 1e-6); for (let i = 0; i < n; i++) g.step(dt / n); }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
             watchDares(real); look(); const cards = ui(real); if (mode !== 'room' && mode !== 'pusher') draw(cards); drawOver(dt, real); hud(); moveMusic(real); inking = inkSome(gap < 28 ? 4 : 1); if (early > 0) { early--; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); } const first = (mode === 'pack' || mode === 'lobby') && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first; const on = going(); if ($('stop').hidden === on) { $('stop').hidden = !on; $('mute').hidden = on; }
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); station = book.station; wearBack(); W = innerWidth; HH = innerHeight; recallPicture(); start(); build(); requestAnimationFrame(frame); });
+        else Promise.all([document.fonts.load('40px House'), document.fonts.load('40px HouseBig'), Promise.race([printed, new Promise(f => setTimeout(f, 4000))])]).catch(() => {}).then(() => { setMute(); wearBack(); W = innerWidth; HH = innerHeight; recallPicture(); start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>

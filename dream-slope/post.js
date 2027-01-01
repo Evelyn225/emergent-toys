@@ -2,17 +2,15 @@
 import * as THREE from './three.module.min.js';
 import { fullscreen } from './sky.js';
 import { U, BAYER } from './shaders.js';
+import { WIDE } from './comfy.js';
 
 const SUN = new THREE.Vector4(), INV = new THREE.Matrix4();
 
 const V = `varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }`, sh = (u, f) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: `precision highp float; varying vec2 q; ${f}`, depthTest: false, depthWrite: false });
-// the first is what you get: fine square dots and not too many colours. The rest are for looking at it some other way
-export const LOOKS = ['ps1 light', 'ps1', 'film', 'clean', 'tape'], NAMES = ['細かいドット', 'ドット', 'フィルム', 'そのまま', 'ビデオ'];
-const KIND = { tape: 3 };
 // what is in focus and how far out the rest is. r: the biggest disc, as a part of the height of the picture. Sharp from a to b, metres; near: how much of r there is in front of that
 export function focus({ fidget = 0, ground = 0, on = true }) {
   if (!on) return { r: 0, a: 0, b: 1, near: 0 };
-  return { r: (.0040 - .0014 * ground) * fidget, a: 0, b: 16 + 34 * ground, near: 0 }; // on the snow you still have to see where you're going
+  return { r: (.0024 - .00084 * ground) * fidget, a: 0, b: 26 + 44 * ground, near: 0 }; // on the snow you still have to see where you're going
 }
 const LENS = `uniform sampler2D dep; uniform mat4 proj; uniform vec4 lens; float coc(float d, vec2 u) { if (d < .0402) return -9.; vec4 p = proj * vec4(vec3(u, d) * 2. - 1., 1.); float z = d > .99999 ? 1e5 : max(-p.z / p.w, .01); return lens.x * (z > lens.z ? 1. - lens.z / z : z < lens.y ? -min(lens.y / z - 1., 1.) * lens.w : 0.); }`; // -9: in your hand, and always sharp
 export class Post {
@@ -58,25 +56,16 @@ export class Post {
     this.rays = sh({ tex: v(null), dep: v(null), at: v(new THREE.Vector2()), k: v(0), seed: v(0), asp: v(1) }, `uniform sampler2D tex, dep; uniform vec2 at; uniform float k, seed, asp;
       void main() { vec2 to = at - q, one = to * vec2(asp, 1.); float l = length(one); vec2 st = to * min(1., .62 / max(l, 1e-3)) / 20.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + seed, vec2(.06711056, .00583715)))), w = 1., n = 0.; vec3 s = vec3(0.);
       for (int i = 0; i < 20; i++) { vec2 u = q + st * (float(i) + j); float in_ = step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.); s += min(texture2D(tex, u).rgb, 3.) * step(.99999, texture2D(dep, u).r) * w * in_; n += w; w *= .94; } gl_FragColor = vec4(s / n * k * exp(-l * 1.5), 1.); }`);
-    this.final = sh({ rays: v(null), low: v(new THREE.Color(1, 1, 1)), high: v(new THREE.Color(1, 1, 1)), tex: v(null), glow: v(null), exposure: v(1), white: v(0), seed: v(0), asp: v(1), night: v(0), cell: v(0), shades: v(23), film: v(0), tick: v(0), kind: v(0), time: v(0) }, `${BAYER} uniform float cell, shades, film, tick, time; uniform int kind;
-      float rnd(uvec3 p) { p = p * 1664525u + 1013904223u; p.x += p.y * p.z; p.y += p.z * p.x; p.z += p.x * p.y; p ^= p >> 16u; p.x += p.y * p.z; return float(p.x >> 8u) / 16777216.; }
-      float speck(vec2 g) { vec2 i = floor(g), f = fract(g); f = f * f * (3. - 2. * f); uint t = uint(tick); uvec2 a = uvec2(i); return mix(mix(rnd(uvec3(a, t)), rnd(uvec3(a + uvec2(1u, 0u), t)), f.x), mix(rnd(uvec3(a + uvec2(0u, 1u), t)), rnd(uvec3(a + 1u, t)), f.x), f.y) - .5; } uniform sampler2D tex, glow, rays; uniform float exposure, white, seed, asp, night; uniform vec3 low, high;
+    this.final = sh({ rays: v(null), low: v(new THREE.Color(1, 1, 1)), high: v(new THREE.Color(1, 1, 1)), tex: v(null), glow: v(null), exposure: v(1), white: v(0), seed: v(0), cell: v(1), goggles: v(new THREE.Vector2(0, 1)) }, `${BAYER} uniform vec2 goggles; uniform float cell;
+      uniform sampler2D tex, glow, rays; uniform float exposure, white, seed; uniform vec3 low, high;
       // a film curve: a toe, a straight middle, and a long shoulder so that snow in the sun keeps its shape
       vec3 tone(vec3 x) { const float m = .22, a = 1.12, l = .34, c = 1.33; float l0 = (1. - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a / (1. - S1); vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(m + l0, x), w1 = 1. - w0 - w2; return m * pow(x / m, vec3(c)) * w0 + (m + a * (x - m)) * w1 + (1. - (1. - S1) * exp(-C2 * (x - S0))) * w2; }
-      float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
-      vec3 yiq(vec3 c) { return vec3(dot(c, vec3(.299, .587, .114)), dot(c, vec3(.596, -.274, -.322)), dot(c, vec3(.211, -.523, .312))); } vec3 rgb(vec3 y) { return vec3(y.x + .956 * y.y + .621 * y.z, y.x - .272 * y.y - .647 * y.z, y.x - 1.106 * y.y + 1.703 * y.z); }
-      vec3 dev(vec3 c) { c = tone(max(c, 0.) * exposure * 1.06); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); } // as it would be on the screen
-      vec3 cassette(vec2 u, vec2 res) { // the colour is a long way behind the picture, and the bottom of the frame doesn't hold
-        float L = 288., y = floor(u.y * L), t = floor(time * 30.), w = (rnd(uvec3(uint(y), uint(t), 3u)) - .5) * .0011 + .0012 * sin(u.y * 9. + time * 1.7); float roll = fract(time * .045), bandy = smoothstep(.05, 0., abs(u.y - 1.2 + roll * 1.5)); w += bandy * .006 * (rnd(uvec3(uint(y / 2.), uint(t), 5u)) - .3); float foot = smoothstep(.035, .0, u.y); w += foot * (.03 + .02 * sin(time * 11. + y));
-        vec2 q = vec2(u.x + w, (y + .5) / L); q = mix(q, vec2(q.x, u.y), .55); float d = 1. / 420.; float Y = yiq(dev(texture2D(tex, q).rgb)).x, Yl = yiq(dev(texture2D(tex, q - vec2(d, 0.)).rgb)).x, Yr = yiq(dev(texture2D(tex, q + vec2(d, 0.)).rgb)).x; vec2 iq = vec2(0.); float n = 0.; for (int i = -3; i <= 3; i++) { float k = 1. - abs(float(i)) * .22; iq += yiq(dev(texture2D(tex, q + vec2(float(i) * .0042 - .0055, .002)).rgb)).yz * k; n += k; } iq /= n;
-        Y = (Y + Yl + Yr) / 3. + (Y - (Yl + Yr) * .5) * .75 ; vec3 c = rgb(vec3(Y * .90 + .055, iq * 1.18 * mat2(.985, -.17, .17, .985))); vec2 s = vec2(floor(u.x * 420.), y); c += (rnd(uvec3(uvec2(s), uint(t))) - .5) * (.035 + .15 * bandy + .22 * foot); c += step(.9972, rnd(uvec3(uint(s.x / 14.), uint(y), uint(t) + 9u))) * (.10 + .5 * bandy) ; c *= .955 + .045 * cos(u.y * L * 6.2831853); return c; }
-      void main() { vec2 res = vec2(textureSize(tex, 0)), Q = cell > 0. ? (floor(q * res / cell) + .5) * cell / res : q; vec2 e = Q - .5; float r2 = dot(e, e); vec3 c = texture2D(tex, Q).rgb; if (film > 0.) { vec2 o = e * r2 * .0045; c.r = texture2D(tex, Q - o).r; c.b = texture2D(tex, Q + o).b; /* a lens is never quite sharp in the corners */ vec3 h = texture2D(glow, Q).rgb; c += vec3(1., .22, .05) * max(max(h.r, h.g), h.b) * (.03 + .16 * night); } /* light that went through the film, hit the back and came out red */ c += texture2D(glow, Q).rgb * .16 + texture2D(rays, Q).rgb; c *= exposure; c = mix(c, vec3(2.2), white * (.7 + .3 * white)); float l = dot(c, vec3(.2126, .7152, .0722)); c *= mix(low, high, smoothstep(.04, .75, l)); c = mix(c, vec3(l), smoothstep(1.1, 3.5, l) * .45); c = tone(max(c, 0.) * 1.06); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.16); c = pow(clamp(c, 0., 1.), vec3(1. / 2.2)); c *= 1. - r2 * .22 * (1. - white); c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.55) - .5) * .006;
-        if (film > 0.) { float z = max(1., res.y / 900.), y = dot(c, vec3(.3, .6, .1)), k = film * (.35 + .65 * smoothstep(0., .35, y)) * (1. - .62 * smoothstep(.6, 1., y)); vec2 g = gl_FragCoord.xy / (1.35 * z); c += (speck(g) * vec3(1.) + .30 * vec3(speck(g + 311.), speck(g + 977.), speck(g + 1531.))) * k; }
-        if (kind == 3) c = mix(cassette(Q, res), vec3(.96), white * .9);
-        if (cell > 0.) c = floor(clamp(c, 0., 1.) * shades + bayer(floor(q * res / cell))) / shades; /* big square dots, and as many colours as an old console could manage */ gl_FragColor = vec4(c, 1.); }`);
+      void main() { vec2 res = vec2(textureSize(tex, 0)), Q = cell > 0. ? (floor(q * res / cell) + .5) * cell / res : q; vec2 e = Q - .5; float r2 = dot(e, e); vec3 c = texture2D(tex, Q).rgb; c += texture2D(glow, Q).rgb * .16 + texture2D(rays, Q).rgb; c *= exposure; c = mix(c, vec3(2.2), white * (.7 + .3 * white)); float l = dot(c, vec3(.2126, .7152, .0722)); c *= mix(low, high, smoothstep(.04, .75, l)); c = mix(c, vec3(l), smoothstep(1.1, 3.5, l) * .45); c = tone(max(c, 0.) * 1.06); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.16); c = pow(clamp(c, 0., 1.), vec3(1. / 2.2)); c *= 1. - r2 * .22 * (1. - white); c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.55) - .5) * .006;
+        if (goggles.x > 0.) c *= 1. - goggles.x * smoothstep(goggles.y, goggles.y + ${WIDE}, length(e) * 2.); // tricks, seen from inside goggles (comfy.js)
+        c = floor(clamp(c, 0., 1.) * 31. + bayer(floor(q * res / cell))) / 31.; /* big square dots, and as many colours as an old console could manage */ gl_FragColor = vec4(c, 1.); }`);
   }
   // how many of the screen's pixels across one of the old console's dots is
-  cells(h) { return this.look === 'ps1' ? Math.max(2, Math.round(h / 270)) : this.look === 'ps1 light' ? Math.max(1.75, Math.round(h / 180) / 2) : 0; }
+  cells(h) { return Math.max(1.75, Math.round(h / 180) / 2); } // PS1 Light
   size(w, h, samples) {
     const c = this.cells(h), k = c ? Math.min(1, (samples ? 1.4 : 1) / c) : 1; w = Math.round(w * k); h = Math.round(h * k); this.dots = c * k; // little is worked out that the dots would hide
     for (const t of this.all || []) { t.depthTexture?.dispose(); t.dispose(); } const mk = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
@@ -89,12 +78,12 @@ export class Post {
     let src = this.a; for (const [i, t] of this.chain.entries()) { const u = this.down.uniforms; u.tex.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.cut.value = i ? 0 : this.cut ?? o.cut; fullscreen(r, this.down, t); src = t; }
     for (let i = this.chain.length - 1; i > 0; i--) { const u = this.up.uniforms, s = this.chain[i]; u.tex.value = s.texture; u.px.value.set(1 / s.width, 1 / s.height); fullscreen(r, this.up, this.chain[i - 1]); }
     { const u = this.rays.uniforms, p = SUN.set(U.uSun.value.x, U.uSun.value.y, U.uSun.value.z, 0).applyMatrix4(INV.copy(o.inv).invert()); u.k.value = 0; if (p.w > .05) { const x = p.x / p.w, y = p.y / p.w; u.at.value.set(x * .5 + .5, y * .5 + .5); u.k.value = .55 * Math.max(0, 1 - Math.max(0, Math.hypot(x, y) - .9) / 1.1); } if (u.k.value > .002 || !this.seen) { this.seen = true; /* once at the start, seen or not, so that it is ready when the sun comes round */ u.tex.value = this.a.texture; u.dep.value = this.scene.depthTexture; u.seed.value = o.seed; u.asp.value = this.w / this.h; fullscreen(r, this.rays, this.shaft); this.lit = true; } else if (this.lit) { r.setRenderTarget(this.shaft); r.clear(); this.lit = false; } }
-    const F = o.focus; let pic = this.a; this.open = F && (F.r * this.h > .6 || o.prime); // when there is nothing to blur it costs nothing
+    const F = o.focus; let pic = this.a; this.open = F && (F.r * this.h > .36 || o.prime); // when there is nothing to blur it costs nothing
     if (this.open) {
       if (!this.lensT) { const mk = (a, b) => { const t = new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: THREE.HalfFloatType, depthBuffer: false }); this.all.push(t); return t; }; this.lensT = [mk(this.w >> 1, this.h >> 1), mk(this.w >> 1, this.h >> 1), mk(this.w, this.h)]; } const [p, g, out] = this.lensT, A = this.lensA.uniforms, B = this.lensB.uniforms, C = this.lensC.uniforms;
       for (const u of [A, C]) { u.dep.value = this.scene.depthTexture; u.proj.value.copy(o.proj); u.lens.value.set(F.r, F.a, F.b, F.near); u.tex.value = this.a.texture; } A.px.value.set(...px); fullscreen(r, this.lensA, p); B.tex.value = p.texture; B.h.value = p.height; B.taps.value = o.taps || 34; B.px.value.set(1 / p.width, 1 / p.height); fullscreen(r, this.lensB, g); C.wide.value = g.texture; C.h.value = this.h; C.px.value.set(.5 / g.width, .5 / g.height); fullscreen(r, this.lensC, out); pic = out;
     }
-    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.film.value = this.look === 'film' ? .055 : 0; f.tick.value = Math.floor((o.clock || 0) * 24) % 4096; f.night.value = U.uNight.value; f.cell.value = this.dots; f.shades.value = this.look === 'ps1' ? 23 : 31; f.kind.value = KIND[this.look] || 0; f.time.value = (o.clock || 0) % 600; f.asp.value = this.w / this.h;
+    const f = this.final.uniforms; f.rays.value = this.shaft.texture; f.tex.value = pic.texture; f.glow.value = this.chain[0].texture; f.exposure.value = o.exposure; f.white.value = o.white; f.seed.value = o.seed; f.cell.value = this.dots; f.goggles.value.set(this.goggles?.dark || 0, this.goggles?.from ?? 1);
     fullscreen(r, this.final, null); r.autoClear = ac;
   }
 }

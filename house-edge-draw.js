@@ -66,12 +66,12 @@ const SRC = {
             vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.09, 0.063, 0.055), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha * soft; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
     flat: [`in vec2 at; in vec4 box; in vec4 tone; uniform mat4 m; out vec2 u; out vec3 P; out vec4 T; void main(){ u = at * 2.0 - 1.0; T = tone; P = vec3(box.x + u.x * box.z, tone.w, box.y + u.y * box.w); gl_Position = m * vec4(P, 1.0); }`,
     `in vec2 u; in vec3 P; in vec4 T; uniform sampler2D art; uniform float table, wide, mood, time; uniform vec3 cloth, print, wood; out vec4 o; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
-        void main(){ if (table < 0.5) { float d = length(u);
+        void main(){ if (P.z < ${H.BACK_EDGE.toFixed(1)}) discard; if (table < 0.5) { float d = length(u);
             if (T.y > 0.5) {      // a slick of oil, or a burning one
                 float an = atan(u.y, u.x); d *= 1.06 + 0.07 * sin(an * 3.0 + T.y * 5.0) + 0.05 * sin(an * 5.0 - T.y * 9.0); float e = T.x * (1.0 - smoothstep(0.93, 0.98, d)); vec3 sheen = 0.5 + 0.5 * cos(6.2832 * (d * 1.7 + u.x * 0.4 + time * 0.08 + vec3(0.0, 0.33, 0.67)));
                 vec3 c = vec3(0.025, 0.02, 0.035) + sheen * 0.2 * smoothstep(0.25, 0.85, d) + pow(max(0.0, 1.0 - length(u - vec2(-0.35, -0.3)) * 2.4), 2.0) * 0.3; float f = h(floor(u * 9.0) + floor(time * 14.0)); c = mix(c, mix(vec3(0.95, 0.2, 0.02), vec3(1.0, 0.86, 0.3), f * (1.2 - d)), T.z); o = vec4(c * e, e); return; } o = vec4(0.0, 0.0, 0.0, T.x * smoothstep(1.0, 0.15, d)); return; }
             float k = smoothstep(-34.0, -13.0, P.z), edge = abs(P.x) - wide; vec3 bg = vec3(0.09, 0.063, 0.055);
-            if (edge > 0.55 || P.z < -24.0 || P.z > 7.0) discard;
+            if (edge > 0.55 || P.z > 7.0) discard;
             vec3 c; if (edge > 0.0) { float r = edge / 0.55; c = mix(wood, wood * 0.36, abs(r - 0.35) * 1.4); c += pow(1.0 - abs(r - 0.35), 10.0) * 0.22; }
             else { float n = h(floor(P.xz * 46.0)); vec3 felt = cloth * (0.88 + 0.2 * n); vec4 a = texture(art, vec2(P.x / wide * 0.5 + 0.5, (P.z + 24.0) / 30.0)); felt = mix(felt, print, a.a * 0.62); float pool = exp(-dot(P.xz - vec2(0.0, -4.0), P.xz - vec2(0.0, -4.0)) * vec2(0.012, 0.012).x); c = felt * mix(vec3(0.34, 0.38, 0.60), vec3(1.46, 1.36, 1.18), pool); c = mix(c, (c * vec3(1.35, 0.62, 0.55) + vec3(0.05, 0.0, 0.0)) * (0.62 + 0.5 * pool + 0.05 * sin(time * 2.2)), mood); c *= 0.55 + 0.45 * smoothstep(0.0, -0.5, edge);
                 float line = smoothstep(0.05, 0.02, abs(P.z - 3.1)); c = mix(c, vec3(0.95, 0.25, 0.2), line * 0.8); }

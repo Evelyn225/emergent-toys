@@ -9,34 +9,59 @@ const packDoes = id => packOf(id).does || 'Five cards from ' + listed(g.inPack(i
 const mine = () => H.openTo(book.xp, book.early, book.dares), myLevel = () => H.levelOf(book.xp).n;
 
 function boardAt(i) {
-    const n = board.items.length, low = HH < 480, top = low ? 78 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
-    for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), h = Math.min(w / cols * 0.9 / 0.72, room / rows * 0.88, 290); if (!best || h > best.h) best = { cols, rows, h }; }
-    const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h];
+    const n = board.items.length, reward = board.items[0].reward, low = HH < 480, top = low ? 78 : reward ? 150 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
+    for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), h = Math.min(w / cols * 0.9 / 0.72, room / rows * (reward ? 0.8 : 0.88), 290); if (!best || h > best.h) best = { cols, rows, h }; }
+    const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * (reward ? 1.24 : 1.12), h];
 }
 function openBoard(items, words, ask) { mode = 'board'; shown = []; pack = null; pile = null; hover = [-999, -999]; board = { items, on: -1, ask, words }; say(...words); ask(null); layBoard(); }
 function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', locked. ' + it.lock.text : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); boardTell(it); board.ask(it); }, false, () => boardTell(it)])); }
 function boardTell(it) { say(it.name, it.lock ? it.lock.text : it.does); if (it.kind != null) pairLine({ kind: it.kind }); }
 function boardCards(put, dt) {
     board.items.forEach((it, i) => {
-        const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0;
-        if (it.in > 0) { const was = it.in; it.in -= dt; turn = clamp(it.in / 0.35, 0, 1) * Math.PI; if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); } }
-        put(x, y - (board.on === i ? h * 0.04 : 0), near || board.on === i ? 30 : 0, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h, cell: it.cell, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : 0) });
+        const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, animating = it.in > 0, near = !animating && Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches || animating ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0, pop = 0;
+        if (animating) {
+            const was = it.in; it.in = Math.max(0, it.in - dt);
+            const a = clamp(1 - it.in / 0.35, 0, 1), ease = a * a * (3 - 2 * a);
+            turn = (1 - (it.reward ? ease : a)) * Math.PI;
+            if (it.reward) pop = Math.sin(a * Math.PI);
+            if (was > 0.17 && it.in <= 0.17) { [0, 7, 12].forEach((n, k) => tone(523 * 2 ** ((n + i * 2) / 12), 525 * 2 ** ((n + i * 2) / 12), 0.3, 0.12, 'triangle', k * 0.05)); hiss(1200, 4200, 0.1, 0.4); buzz(15); screenBurst(x, y, 22, SHINE[i % 5], 340); }
+        }
+        const on = !animating && board.on === i;
+        put(x, y - (on ? h * 0.04 : pop * h * 0.03), near || on ? 30 : pop * 24, { q: qm(qy(near ? dx : sway + turn), qx(near ? dy * 0.8 : 0)), h: h * (1 + pop * 0.045), cell: it.cell, back: it.reward ? myBack : undefined, finish: it.finish || 0, glow: (it.lock ? -0.32 : 0) + (near ? LIFT9 : pop * 0.35) });
     });
 }
 function boardOver() {
-    o2.globalAlpha = 1; board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag(it.lock.tag, x, y, z, 'paper'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
+    o2.globalAlpha = 1; board.items.forEach((it, i) => {
+        const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24);
+        if (it.reward && it.in > 0.17) return;
+        if (it.lock) tag(it.lock.tag, x, y, z, 'paper');
+        else if (it.reward) {
+            // Keep the whole plaque inside its column, even for long card-back names.
+            const text = it.back ? it.name : it.note;
+            o2.save();
+            o2.font = Math.round(z) + 'px House, Georgia';
+            const width = o2.measureText(text).width + Math.round(z) * 0.9 + 6;
+            const scale = Math.min(1, (h * 0.8 - 4) / width, h / 120);
+            o2.translate(x, y + h * (it.back ? 0.36 : -0.57));
+            o2.scale(scale, scale);
+            tag(text, 0, 0, z);
+            o2.restore();
+        } else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z);
+    });
 }
 // ---------- what a run starts with
 // Given somewhere to go back to, it only sets the deck for next time, so a run that can still go on is not lost.
 function openDecks(back) {
-    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'The cards you start a run with.'],
+    keep(b => { b.deckNews = []; });
+    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.deck === d.id ? 'Selected' : book.beat.includes(d.id) ? 'Beaten' : '' })), ['Starting deck', 'Choose the cards you start a run with.'],
         it => buttons(...(it && !it.lock ? [[back ? running() ? 'Use it next run' : 'Use the ' + it.name : 'Play the ' + it.name, () => { keep(b => { b.deck = it.id; }); [0, 5, 12].forEach((n, i) => tone(494 * 2 ** (n / 12), 496 * 2 ** (n / 12), 0.2, 0.14, 'triangle', i * 0.06)); hiss(900, 3600, 0.16, 0.5); back ? back() : begin(); }, true]] : []), ['Back', () => back ? back() : begin(), !(it && !it.lock)]));
 }
 // ---------- what the last run opened
+function rememberDecks(items) { const ids = items.filter(it => it.note === 'Deck').map(it => H.DECKS.find(d => deckCell(d.id) === it.cell)?.id).filter(Boolean); if (ids.length) keep(b => { b.deckNews = [...new Set([...b.deckNews, ...ids])]; }); }
 const newThings = (from, to) => H.LEVELS.slice(from - 1, to - 1).flatMap(l => [...l.decks.map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...l.kinds.filter(k => !book.early.includes(k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...l.charms.map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))]);
 function openNews(back) {
-    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'Added since you last played.' : 'You unlocked these.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
-    openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', () => openNews(back), true]] : []), [back ? 'Back' : g.wave ? 'Play again' : 'Play', () => back ? back() : begin(), !more], ...(decks ? [['Pick a deck', () => openDecks(back)]] : [])));
+    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.3 + i * 0.1 })); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'Added since you last played.' : 'You unlocked these.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
+    openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', () => openNews(back), true]] : []), [back ? 'Continue' : 'Main menu', () => back ? back() : basement(), !more]));
 }
 
 // ---------- three cards made into one

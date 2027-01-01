@@ -3,7 +3,7 @@
 
 tools/assets/house-edge-keeper.webp has seven renders in a row: looking left, ahead and right, a blink, talking, pleased, and a paw up for the
 money. This writes images/house-edge/keeper.webp with eight pictures of the same size: the body with no head on it, the first six heads on their
-own, and the last render as it was. house-edge-den.js puts them together and bends the heads (bentHead).
+own, and the last render as it was. house-edge-den.js puts them together and rotates the heads (turnedHead).
 
     python3 -m pip install pillow numpy
     python3 tools/house-edge-keeper.py

@@ -1,6 +1,6 @@
 // How your head travels: what makes it feel smooth. Your knees take the bumps, so your eyes follow the shape of the hill
 // and not every lump on it, and nothing you see ever starts or stops moving at once. Plain numbers, tested without a screen.
-import { height } from './path.js';
+import { ground as height } from './path.js';
 import { clamp, damp } from './util.js';
 
 // a spring that arrives without going past. x is where it is, v how fast it is going; w is how stiff

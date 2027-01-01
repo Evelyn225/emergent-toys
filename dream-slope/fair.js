@@ -55,6 +55,39 @@ export function ground() { // the island, and everything on it that stays where 
     P(new THREE.SphereGeometry(.85, 14, 10).scale(.8, 1.5, .9).translate(0, -.2, 2.9), [.90, .70, .48], .55); tube([[-2.7, -2.7, F(2.7, 2.7)], [-1.2, -3.7, F(1.2, 3.7) + .15], [.6, -3.8, F(.6, 3.8) + .15], [2.9, -2.4, F(2.9, 2.4)]], .34, RED); P(new THREE.OctahedronGeometry(.5).translate(3.5, -.6, 2.9), [.5, .8, 1], 3);
     for (let i = 0; i < 18; i++) { const a = i / 18 * TAU, L = i & 1 ? 3.4 : 5.2, g = new THREE.ConeGeometry(.95, L, 7, 8).translate(0, L / 2, 0); if (Math.sin(a) < -.72) continue; warp([g], (x, h, c) => [x + .9 * Math.sin(h * 1.1), h, c]); g.rotateZ(a - Math.PI / 2).translate(Math.cos(a) * 6.7, Math.sin(a) * 6.7, -.3); P(g, i & 1 ? RED : GOLD); bulb(q, Math.cos(a) * 7, Math.sin(a) * 7, 1, .26, LAMPS[i % 4], 4); }
     for (const g of q) g.applyMatrix4(new THREE.Matrix4().makeRotationZ(.13).setPosition(0, y, z)); l.push(...q); }
+  // A crescent on the way out, paired with the sun at the front. The
+  // coaster threads the gap between two striped pylons below the stars.
+  for (const s of [-1,1]) {
+    const x = s*10, z = -48;
+    striped(l,x,z,[[1.5,0],[.9,12],[1.7,13],[.62,17],[.05,20]],12,[TEAL,CREAM]);
+    bulb(l,x,20,z,.48,MINT);
+    const a = V(x,17,z), b = V(0,20,z);
+    strings(l,a,b,2.3,12,.19);
+    for (const u of [.22,.54,.79]) {
+      const p = a.clone().lerp(b,u);
+      p.y -= 2.3*4*u*(1-u);
+      const q = p.clone().add(V(0,-1.25-u,0));
+      bar(l,p,q,.034,GOLD);
+      for (let j=0;j<5;j++) {
+        const t = TAU*j/5;
+        bar(l,q,q.clone().add(V(Math.sin(t)*.74,Math.cos(t)*.74,0)),.105,WARM,2.6);
+      }
+    }
+  }
+  // Two offset arcs meet in sharp horns. Give the lit face a dark rim.
+  for (let i=0;i<28;i++) {
+    const point = (j,inner) => {
+      const a = (j/28-.5)*4.45;
+      return V(-4.6*Math.cos(a)+(inner ? 2.35*Math.sin(Math.PI*j/28) : 0),24.5+4.6*Math.sin(a),-48);
+    };
+    const a=point(i,false), b=point(i+1,false), c=point(i+1,true), d=point(i,true);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([a,b,c,d].flatMap(v=>v.toArray()),3));
+    g.setIndex([0,1,2,0,2,3]); g.computeVertexNormals();
+    l.push(paint(g,WARM,1.66));
+    bar(l,a,b,.15,GOLD); bar(l,c,d,.11,TEAL);
+    if (i%2===0) bulb(l,a.x,a.y,a.z+.18,.15,WARM);
+  }
   { const n = 260, at = i => { const a = i / n * TAU, q = 64 + 5 * Math.sin(a * 5); return V(Math.cos(a) * q, -15 + 9 * Math.sin(a * 3 + 1) + 2 * Math.cos(a * 7), Math.sin(a) * q); }, side_ = i => { const a = i / n * TAU, t = a * 4; return V(Math.cos(a) * Math.cos(t), Math.sin(t), Math.sin(a) * Math.cos(t)).multiplyScalar(1.5); }; for (let i = 0; i < n; i++) { const p = at(i), q = at(i + 1), a = side_(i), b = side_(i + 1); for (const s of [-1, 1]) bar(l, p.clone().addScaledVector(a, s), q.clone().addScaledVector(b, s), .22, i % 8 < 4 ? PINK : CREAM, .4, 6); if (i % 2 === 0) bar(l, p.clone().add(a), p.clone().sub(a), .11, WHITE, .4, 4); if (i % 4 === 0) { const c = p.clone().addScaledVector(a, 1.25); bulb(l, c.x, c.y, c.z, .3, LAMPS[i / 4 % 4], 4); } } } // a track with no beginning, turning over as it goes round underneath
   return merge(warp(l, (x, y, z) => { const q = Math.hypot(x, z); if (q > 56) return [x, y, z]; const w = 2.4 * Math.sin(3 * Math.atan2(z, x) + .6) * (q / 54) ** 6; if (y > -3) return [x, y + w, z]; const [X, Z] = spin(x, z, (y + 3) * .012), u = (y + 3) / 40; return [X + 9 * u * u, y + w, Z - 6 * u * u]; })); // the rim rolls, and what hangs underneath is screwed round
 
@@ -84,7 +117,7 @@ export const SHAPE = [...SPARE.map(([x, y, z, k]) => [x, y, z, 32 * k]), [-25, 4
 const flip = h => hash2(h * 17 + seed * 59, 331);
 export class Fairs {
   constructor(group, park, mills) { // an opening that nothing else has taken
-    this.park = park; this.others = mills; this.known = new Map(); this.time = this.near = this.side = 0; this.box = new THREE.Group(); this.box.visible = false; group.add(this.box); const mat = solidMaterial({ cap: .10, double: true }), inst = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; this.box.add(m); return m; };
+    this.park = park; this.others = mills; this.known = new Map(); this.time = 0; this.box = new THREE.Group(); this.box.visible = false; group.add(this.box); const mat = solidMaterial({ cap: .10, double: true }), inst = (g, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; this.box.add(m); return m; };
     this.ground = inst(ground(), 1); this.wheel = inst(wheel(), 3); this.cabins = inst(cabin(), WHEEL.n * 3); this.ponies = inst(pony(), ESCAPED); this.merry = inst(merry(), 1); this.chairs = inst(chairs(), 1); this.fall = inst(fall_(), 1); this.R = new THREE.Matrix4(); this.m = new THREE.Matrix4(); this.b = new THREE.Matrix4(); this.n = new THREE.Matrix4();
   }
   *tries(k) {
@@ -97,7 +130,7 @@ export class Fairs {
   update(dt, S, off) {
     this.time += dt; if (this.was !== seed) { this.was = seed; this.known.clear(); this.asked = null; } const a = Math.floor(S.t / CELL), T = this.time;
     for (let k = a - 1; k <= a + 2; k++) if (!this.known.has(k)) { if (!this.others.known.has(k)) break; if (this.asked !== k) { this.asked = k; this.go = this.tries(k); } const r = this.go.next(); if (r.done) { this.known.set(k, r.value); this.asked = null; } break; } if (this.known.size > 60) for (const k of this.known.keys()) if (k < a - 3) this.known.delete(k);
-    let o = null; for (let k = a - 1; k <= a + 2; k++) { const q = this.known.get(k); if (q && Math.abs(q.t - S.t) < SEE && (!o || Math.abs(q.t - S.t) < Math.abs(o.t - S.t))) o = q; } this.box.visible = !!o; this.now = o; this.near = o ? smooth(420, 90, Math.hypot(o.x - S.x, o.y - S.y, o.t - S.t)) : 0; if (!o) return; this.side = Math.sin(Math.atan2(o.x - S.x, o.t - S.t) - S.th);
+    let o = null; for (let k = a - 1; k <= a + 2; k++) { const q = this.known.get(k); if (q && Math.abs(q.t - S.t) < SEE && (!o || Math.abs(q.t - S.t) < Math.abs(o.t - S.t))) o = q; } this.box.visible = !!o; this.now = o; if (!o) return;
     const R = this.R.makeRotationY(o.turn).scale(V(o.s, o.s, o.s)).setPosition(o.x - off.x, o.y - off.y, -o.t - off.z), put = (g, i, m) => { m.premultiply(R); const A = g.instanceMatrix.array; A.set(m.elements, i * 16); A[i * 16 + 3] = 0; A[i * 16 + 7] = SEE; g.instanceMatrix.needsUpdate = true; }, M = this.m, w = T * .16;
     put(this.ground, 0, M.identity()); const n = this.n, hub = [[0, WHEEL.y, WHEEL.z, 1, 0, 0], ...SPARE.map(q => [q[0], q[1] + 1.5 * Math.sin(T * .3 + q[0]), ...q.slice(2)])];
     hub.forEach(([x, y, z, k, rx, ry], h) => { const a0 = h ? -w * (1 + h * .6) : w, B = this.b.makeRotationY(ry).multiply(n.makeRotationX(rx)).scale(V(k, k, k)).setPosition(x, y, z); put(this.wheel, h, M.makeRotationZ(a0).premultiply(B)); for (let i = 0; i < WHEEL.n; i++) { const a = i / WHEEL.n * TAU, c = h ? .5 * Math.sin(T * .7 + i) : .16 * Math.sin(T * 1.1 + i * 2); put(this.cabins, h * WHEEL.n + i, M.makeRotationZ(c).setPosition(Math.cos(a + a0) * WHEEL.R * egg(a), Math.sin(a + a0) * WHEEL.R * egg(a), buckle(a)).premultiply(B)); } });

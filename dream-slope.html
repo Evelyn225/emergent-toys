@@ -32,12 +32,12 @@
     <header id="sign"><h1><span lang="ja">夢の坂</span><b>Dream<br>Slope</b></h1></header>
     <div id="keys">
         <p class="go"><b class="desk">Press any key to ride</b><b class="touch">Tap to ride</b><b class="pad">Press A to ride</b> <span>or just watch</span></p>
-        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li></ul>
-        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>second finger to boost or grab</li><li>tilt steering is in the pause menu</li></ul>
-        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake</li></ul>
+        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>↓</kbd> with <kbd>←</kbd><kbd>→</kbd> turn around</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li><li><kbd>T</kbd> music player</li></ul>
+        <ul class="touch"><li>Drag to steer · Flick up to jump</li></ul>
+        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake, and steer to turn around</li><li><kbd>View / Create</kbd> music player</li></ul>
         <button id="skip">Skip</button>
     </div>
-    <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
+    <div id="ride" aria-hidden="true"><span id="score" data-t="0">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
     <div id="card" class="word" role="status"></div>
     <div id="trick" class="word" role="status"></div>
     <button id="open-pause" aria-label="Pause"><i></i><i></i></button>
@@ -47,23 +47,27 @@
             <button id="resume" class="main" autofocus>Resume</button>
             <button id="to-run">Back to the run</button>
             <button id="again">New mountain</button>
+            <button id="to-deck" aria-label="Music player">Music player<kbd class="desk">T</kbd><kbd class="pad">View / Create</kbd></button>
+            <button id="outfit" class="set" aria-label="Outfit"><span>Outfit</span><output>classic</output></button>
             <button id="view-mode" class="set" aria-label="View"><span>View</span><output>first person</output></button>
+            <button id="comfy" class="set" aria-label="Flips and spins in first person are easier on your stomach: the edges of the screen go dark and the view keeps steady"><span>Comfy tricks</span><output>light</output></button>
             <button id="sound" class="set"><span>Sound</span><output>on</output></button>
             <label class="set slide"><span>Effects</span><input id="effects" type="range" min="0" max="100" step="5" value="80" autocomplete="off" aria-label="Sound effects volume"><output>80</output></label>
             <label class="set slide"><span>Music</span><input id="music" type="range" min="0" max="100" step="5" value="100" autocomplete="off" aria-label="Music volume"><output>100</output></label>
             <button id="tilt" class="set touch"><span>Steering</span><output>drag</output></button>
-            <button id="assist" class="set" aria-label="Jumps bend a little to keep you on the path"><span>Jump assist</span><output>on</output></button>
-            <button id="look" class="set"><span>Look</span><output>ps1 light</output></button>
+            <button id="assist" class="set" aria-label="Jumps bend a little and walls and rails steer a little, to keep you on the path"><span>Ride assist</span><output>on</output></button>
             <button id="focus" class="set" aria-label="Blur what is out of focus"><span>Focus blur</span><output>on</output></button>
             <button id="toys" class="set" aria-label="Toys you have found. Press twice to start the collection over"><span>Toys</span><output>1 of 7</output></button>
             <button id="detail" class="set"><span>Detail</span><output>high</output></button>
+            <p class="credit">Music by Hazard Pay</p>
         </div>
-        <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>inspect what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>L</kbd><kbd>M</kbd></dt><dd>view, look, sound</dd></dl>
-        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>glance to the side. Press it to look behind</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
-        <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Second finger to boost, or to grab in the air. The way you drag picks which grab.</p>
-        <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air, and the way you lean picks which grab. Hold the left side to brake. However you're holding it when you resume is straight ahead.</p>
+        <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air. Land lengthwise for a 50-50 or sideways for a boardslide. Hold boost to spin faster. Hold the brake and steer to turn around</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>inspect what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>M</kbd></dt><dd>view, sound</dd></dl>
+        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>glance to the side. Press it to look behind</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab, and the way you push picks which grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake. Land lengthwise for a 50-50 or sideways for a boardslide. Hold boost to spin faster. Hold the brake and steer to turn around</dd><dt><kbd>X / □</kbd></dt><dd>inspect what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
+        <p class="touch by-drag">Drag to carve and spin. Flick up to jump. Pull down to brake or lock a 50-50 on a rail, and sideways while you brake to turn around. Second finger to boost, or to grab in the air. The way you drag picks which grab.</p>
+        <p class="touch by-tilt">Tip the phone to carve and spin. Flick up to jump. Hold the right side to boost, or to grab in the air, and the way you lean picks which grab. Hold the left side to brake or lock a 50-50 on a rail, and lean while you brake to turn around. However you're holding it when you resume is straight ahead.</p>
     </dialog>
-    <div id="hold"><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">inspect</button></div>
+    <ul id="deck-keys" aria-hidden="true"><li class="desk"><kbd>wheel</kbd> or <kbd>↑</kbd><kbd>↓</kbd> songs</li><li class="desk"><kbd>enter</kbd> play</li><li class="desk"><kbd>←</kbd><kbd>→</kbd> skip</li><li class="desk"><kbd>R</kbd> shuffle</li><li class="desk"><kbd>click</kbd> pick and put away</li><li class="desk"><kbd>T</kbd> put away</li><li class="pad"><kbd>D-pad</kbd> songs, skip</li><li class="pad"><kbd>X / □</kbd> play</li><li class="pad"><kbd>LB</kbd> shuffle</li><li class="pad"><kbd>View / Create</kbd> put away</li></ul>
+    <div id="hold"><button id="open-deck">music</button><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">inspect</button></div>
     <script type="module" src="dream-slope/main.js"></script>
 </body>
 

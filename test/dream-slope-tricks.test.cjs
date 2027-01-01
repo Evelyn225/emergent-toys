@@ -16,6 +16,17 @@ async function fly(plan, { up = 9, high = 6, back = false } = {}) {
   assert.ok(land && !land.bad, 'lands'); return { ...land, name: land.words.join(' '), holds, S };
 }
 
+test('stadium lights and course flags can be knocked over', async () => {
+  const { Ride, touching } = await load('ride.js');
+  for (const kind of ['flood', 'flag0', 'flag1']) {
+    const S = new Ride(300), o = { kind, x: S.x, t: S.t + .3, y: S.y, s: 1, ry: 0, rad: .55 };
+    const q = touching(o, S.x, S.t, S.y);
+    assert.ok(q, `${kind}: collision geometry exists`);
+    S.dir = 0; S.v = 20; S.meet(o, { ...q, nx: 0, nt: -1 });
+    assert.equal(o.gone, true, `${kind}: collision knocks it over`);
+  }
+});
+
 test('turns are named by which way, how far, and whether you set off backwards', async () => {
   const low = { up: 4, high: 1 };
   for (const [plan, o, name] of [
@@ -52,12 +63,12 @@ test('the way you push when you take hold of the board says which grab it is', a
 });
 
 test('the hand gets to the part of the board it is said to be holding, both ways round', async () => {
-  const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), { GRABS } = await load('tricks.js');
+  const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), { GRABS } = await load('tricks.js'), { HIP } = await load('legs.js');
   for (const back of [false, true]) for (const [kind, way] of [['indy', {}], ['melon', L], ['mute', R], ['nose', U], ['tail', D]]) {
     const { holds } = await fly([[.2, .5, back && way === L ? R : back && way === R ? L : way], [.2, .9, HOLD]], { back }), hold = holds.at(-1), r = new Rider(OUTFITS.you); assert.equal(hold.kind, kind); assert.equal(hold.hand, back ? 1 - GRABS[kind].hand : GRABS[kind].hand);
     r.hold = hold; for (let i = 0; i < 60; i++) { r.pose(1 / 60, { crouch: .8, lean: 0, speed: 20, air: 1, grab: 1, way: back ? Math.PI : 0 }); for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite)); }
     const wrist = new THREE.Vector3(0, -.54, 0).applyMatrix4(r.bones[4 + hold.hand * 2]), gap = wrist.distanceTo(new THREE.Vector3(...hold.at)); assert.ok(gap < .16, `${kind}${back ? ', backwards' : ''}: ${gap.toFixed(2)} m short`);
-    for (const i of [0, 1]) { const foot = new THREE.Vector3(0, -.855, 0).applyMatrix4(r.bones[10 + i * 2]); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${kind}: a foot leaves the board`); }
+    for (const i of [0, 1]) { const foot = new THREE.Vector3(HIP[0], HIP[1] - .855, i ? HIP[2] : -HIP[2]).applyMatrix4(r.bones[10 + i * 2]); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${kind}: a foot leaves the board`); }
   }
 });
 
@@ -65,7 +76,53 @@ test('on to a rail and off it again: what you did at each end is part of the nam
   const { Ride } = await load('ride.js'), P = await load('path.js'); let r, t = 100; while (!(r = P.rail(t)) || r.tube || r.wide) t += 5;
   const slide = (spin, off, back) => { const S = new Ride(r.from + 4); let land = null, let_go = 0; S.x = P.centre(S.t) + r.off; S.v = 20; if (back) S.face = S.spun = Math.PI; S.leave(0); S.y = P.railTop(S.t, r) + .2; S.air = .8; S.vy = -4; S.spin = spin; S.on = (k, o) => { if (k === 'land') land = o; };
     for (let i = 0; i < 900 && !land; i++) { const I = { ...idle }; if (off && S.grind > 1 && !let_go) { I.jump = 1; if (S.grind > 1.3) { I.jump = 0; I.pop = let_go = 1; } } if (off && let_go && S.air && S.air < .55) Object.assign(I, off); S.step(1 / 90, I); } return land; };
-  for (const [args, name] of [[[0], 'boardslide'], [[0, null, true], 'switch boardslide'], [[Math.PI], '180 on, boardslide'], [[2 * Math.PI, L], '360 on, boardslide, 360 off'], [[Math.PI, R], '180 on, boardslide, pretzel 360']]) assert.equal(slide(...args).words.join(' '), name);
+  for (const [args, name] of [[[0], '50-50'], [[0, null, true], 'switch 50-50'], [[Math.PI], '180 on, 50-50'], [[2 * Math.PI, L], '360 on, 50-50, 360 off'], [[Math.PI, R], '180 on, 50-50, pretzel 360']]) assert.equal(slide(...args).words.join(' '), name);
+});
+
+test('brake on a rail to lock a 50-50, then pop off and bank it once', async () => {
+  const { Ride } = await load('ride.js'), P = await load('path.js');
+  const find = match => {
+    for (let t = 100; t < 50000; t += 2) { const r = P.rail(t); if (r && match(r)) return r; }
+    assert.fail('no matching rail');
+  };
+  const on = (r, back = false, across = false) => {
+    const S = new Ride(r.from + 4);
+    S.x = P.centre(S.t) + r.off; S.y = P.railTop(S.t, r); S.v = 20;
+    if (back) S.face = S.spun = Math.PI;
+    S.th = P.heading(S.t) + (across ? Math.PI / 2 : 0);
+    S.grip(0, 0, r.wide ? null : P.heading(S.t));
+    return S;
+  };
+  const bar = find(r => !r.tube && !r.wide && !r.box);
+  for (const input of [{ u: 1 }, { d: 1 }]) {
+    const S = on(bar);
+    S.step(1 / 90, { ...idle, ...input });
+    assert.equal(S.log.surface, "fifty");
+  }
+  for (const back of [false, true]) {
+    assert.equal(on(bar, back).fifty, true);
+    const S = on(bar, back, true);
+    let land, locks = 0;
+    S.on = (k, o) => { if (k === 'land') land = o; if (k === 'fifty') locks++; };
+    S.step(1 / 90, { ...idle }); // begin sideways
+    assert.equal(S.log.surface, 'rail');
+    S.step(1 / 90, { ...idle, d: 1 });
+    const start = S.pending;
+    for (let i = 0; i < 45; i++) S.step(1 / 90, { ...idle, d: i < 6 || i === 12 });
+    assert.equal(locks, 1);
+    assert.equal(S.fifty, true);
+    assert.ok(Math.abs(S.pending - start - 275) < 1e-6);
+    assert.equal(S.score, 0);
+    S.step(1 / 90, { ...idle, pop: 1 });
+    assert.ok(S.air && !S.fifty);
+    for (let i = 0; i < 900 && !land; i++) S.step(1 / 90, { ...idle });
+    assert.equal(land?.words.join(' '), back ? 'switch 50-50' : '50-50');
+    assert.ok(land.trick && S.score === land.pts && S.combo === 1);
+  }
+  for (const r of [find(r => r.box), find(r => r.wide)]) {
+    const S = on(r); S.step(1 / 90, { ...idle, d: 1 });
+    assert.equal(S.log.surface, r.box ? 'fifty' : 'duct');
+  }
 });
 
 test('in a chute there is a half pipe under you, and the tricks that belong to one', async () => {
@@ -102,9 +159,156 @@ test('what turns, flips, grabs and time in the air are worth has not changed; on
 
 test('every trick that counts has a name, in letters the sign has, whatever the hands do', async () => {
   const { Ride } = await load('ride.js'), P = await load('path.js'); await chutes(); let x = 7, n = 0; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647, seen = new Set();
-  try { for (const seed of [0, 1, 2]) { P.reseed(seed); const S = new Ride(96), I = { ...idle }; let plan = null; S.on = (k, o) => { if (k !== 'land' || !o.trick || o.bad) return; n++; const w = o.words.join(' '); seen.add(w); assert.ok(o.words.length > 0 && /^[A-Za-z0-9, ]+$/.test(w) && !/undefined|NaN|  |, ,/.test(w), w); assert.ok(o.words.length < 13, w); assert.ok(o.pts > 0 && Number.isInteger(o.pts), `${w}: ${o.pts}`); };
+  try { for (const seed of [0, 1, 2]) { P.reseed(seed); const S = new Ride(96), I = { ...idle }; let plan = null; S.on = (k, o) => { if (k !== 'land' || !o.trick || o.bad) return; n++; const w = o.words.join(' '); seen.add(w); assert.ok(o.words.length > 0 && /^[A-Za-z0-9, -]+$/.test(w) && !/undefined|NaN|  |, ,/.test(w), w); assert.ok(o.words.length < 13, w); assert.ok(o.pts > 0 && Number.isInteger(o.pts), `${w}: ${o.pts}`); };
     for (let i = 0; i < 90 * 240; i++) { Object.assign(I, idle, { jump: I.jump }); if (S.air) { plan ||= { s: ['', 'l', 'r'][rnd() * 3 | 0], f: ['', 'u', 'd'][rnd() * 3 | 0], a: rnd() * 1.4, b: rnd() * .7, g: rnd() * 2, e: rnd() * 1.5 }; if (plan.s && S.air < plan.a) I[plan.s] = 1; if (plan.f && S.air > .05 && S.air < plan.b) I[plan.f] = 1; I.jump = S.air > plan.g && S.air < plan.g + plan.e ? 1 : 0; }
       else { plan = null; const was = I.jump; I.jump = P.kicker(S.t + .5) > 0 || S.grind > .8 && rnd() < .97 || S.way && i % 240 < 60 ? 1 : 0; if (was && !I.jump) I.pop = 1; if (!S.way && !S.grind) I.axis = Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 18) - S.x) / 18) - S.th) * 4)); }
       S.step(1 / 90, I); } } } finally { P.reseed(0); }
   assert.ok(n > 40 && seen.size > 25, `${n} tricks, ${seen.size} names`);
+});
+
+test('turned back the way you came, both ways count and the name says so', async () => {
+  const { EXTRAS } = await load('tricks.js'), D_U = [[.1, .85, D], [1, 1.6, U]], L_R = [[.1, 1.3, L], [1.4, 2.4, R]];
+  for (const [plan, o, name, half, over] of [
+    [D_U, {}, 'backflip rewind', 0, 2], [[[.1, .85, U], [1, 1.6, D]], {}, 'frontflip rewind', 0, 2], [D_U, { back: true }, 'switch backflip rewind', 0, 2], [[[.1, .85, D], [1, 1.3, U], [.4, .8, HOLD]], {}, 'backflip rewind tail grab', 0, 2],
+    [L_R, {}, 'frontside 360 rewind', 4, 0], [[...D_U, ...L_R], {}, 'frontside rodeo 360 rewind', 4, 2], [[[.1, .7, L], [.75, 1, R]], {}, 'frontside 180 rewind', 2, 0],
+    [[[.1, .65, L], [.75, 1.1, R]], {}, 'frontside 180 to cab 360', 3, 0], [[[.1, .8, D], [1.1, 1.8, U]], { high: 14 }, 'backflip to double frontflip', 0, 3], [[[.1, .95, D], [.95, 1.95, U], [1.95, 2.9, D]], { high: 30 }, 'backflip double rewind', 0, 4],
+  ]) { const got = await fly(plan, o); assert.equal(got.name, name); assert.deepEqual([got.half, got.over], [half, over], name); assert.ok(got.pts >= half * 250 + over * 900 + EXTRAS.rewind, `${name}: ${got.pts}`); }
+  // a turn that is nowhere near done is nothing, however many of them there are
+  const plan = Array.from({ length: 12 }, (_, i) => [.1 + i * .35, .45 + i * .35, i % 2 ? U : D]); let got = await fly(plan, { high: 30 }); assert.equal(got.name, 'huge air'); assert.equal(got.over, 0);
+  got = await fly([[.1, .3, D], [.3, .6, U], [.6, .9, D], [.9, 1.2, U]], { high: 14 }); assert.equal(got.name, 'frontflip'); assert.equal(got.over, 1);
+  // and there is nothing to be had by going back and forth that you wouldn't get by going round and round, but for the one extra
+  for (const [a, b] of [[L, R], [D, U]]) { let most = 0, round = 0; for (let p = .3; p < 2; p += .1) { const back = [], on = [[.1, .1 + p * 2, a]]; for (let t = .1, i = 0; t < 4; t += p, i++) back.push([t, t + p, i % 2 ? b : a]); for (const [q, i] of [[back, 0], [on, 1]]) { const r = await fly(q, { high: 6 }).catch(() => null); if (r) i ? round = Math.max(round, r.pts) : most = Math.max(most, r.pts); } } assert.ok(most <= round + EXTRAS.rewind + 50, `${most} back and forth, ${round} round`); }
+  // on the way to a rail too
+  const { Legs, Log } = await load('tricks.js'), g = new Legs(Math.PI, .6); for (const x of [1, 3.2, 2.4, 3.2, 6.3, 5, 3, 1, .1]) g.at(x); assert.deepEqual(g.sum(0).l.map(q => q.n), [2, 2]); assert.equal(g.sum(0).all, 4);
+  const log = new Log(); log.leave(); for (const f of [2, 4, 6.2, 4, 2, 0]) log.air({ spin: 0, flip: f, air: .1, face: 0 }, .01, 0, 0, 0); log.catch_('rail', 5, 0); assert.equal(log.owed, 1800 + EXTRAS.rewind); log.leave(); assert.equal(log.land({ spin: 0, flip: 0, face: 0, air: .3, held: 0, out: false }).words.join(' '), 'backflip rewind on, boardslide');
+});
+
+test('holding a key turns you smoothly: nothing rocks, and nothing whips round once a turn', async () => {
+  const { Ride } = await load('ride.js'), { Rider, OUTFITS, stance } = await load('rider.js'), THREE = await load('three.module.min.js'), Q = () => new THREE.Quaternion();
+  for (const fps of [30, 60, 144]) for (const [keys, back] of [[L], [R], [R, true], [{ l: 1, d: 1 }], [{ r: 1, u: 1 }], [{ axis: .5 }], [{ l: 1, jump: 1 }]]) { const S = new Ride(300), r = new Rider(OUTFITS.you), dt = 1 / fps, ups = [], fronts = [], rates = []; let last; if (back) S.face = S.spun = Math.PI; for (let i = 0; i < fps * .4; i++) S.step(dt, { ...idle, l: keys.l || 0, r: keys.r || 0, axis: keys.axis || 0 }); S.leave(0); S.y += 14; S.vy = 9; last = S.spin;
+    while (S.air < 2.2) { S.step(dt, { ...idle, ...(S.air > .05 ? keys : { l: keys.l || 0, r: keys.r || 0 }) }); const all = S.spin + S.spun, c = Math.cos(all), speed = (S.spin - last) / dt; last = S.spin; // the same sums as in main.js, without the hill
+      r.pose(dt, { crouch: S.crouch, lean: S.lean * .4 * c, air: 1, grab: S.grab, turn: speed, way: all, speed: S.v }); if (S.air < .9) continue; const b = stance(Q(), { dir: 0, tilt: 0, turn: all, edge: -S.lean * .62 * c }), chest = Q().setFromRotationMatrix(r.bones[1]); rates.push(speed); ups.push(new THREE.Vector3(0, 1, 0).applyQuaternion(b)); fronts.push(chest); }
+    const name = `${JSON.stringify(keys)} at ${fps}`; assert.ok(Math.max(...rates) - Math.min(...rates) < .05, `${name}: the turn itself`); assert.ok(Math.max(...ups.map(u => u.angleTo(ups[0]))) < .06, `${name}: the board rocks`); for (let i = 1; i < fronts.length; i++) assert.ok(fronts[i].angleTo(fronts[i - 1]) / dt < .8, `${name}: the shoulders turn by themselves`); }
+  // your weight is back over the edge by the time you are down, or a turn held through a landing would start late
+  const S = new Ride(300); let down = false; S.on = k => { if (k === 'land') down = true; }; S.leave(0); S.y += 3; S.vy = 5; let lean = 0; while (!down) { lean = S.lean; S.step(1 / 60, { ...idle, r: 1 }); } assert.ok(lean > .9, `${lean}`);
+});
+
+test('comfy tricks: the edges go dark with how fast the view turns, softly, and only in your own eyes', async () => {
+  const { Comfy, COMFY } = await load('comfy.js'), dt = 1 / 60, run = (level, mine, plan) => { const c = new Comfy(); c.level = level; const out = []; for (const [sec, S] of plan) for (let i = 0; i < sec * 60; i++) { c.update(dt, S, mine); out.push(c.dark); } return out; }, up = (spinV, flipV) => ({ air: 1, spinV, flipV }), down = { air: 0, spinV: 0, flipV: 0 }, trick = [[1, down], [1.2, up(0, 6.6)], [1.5, down]];
+  assert.equal(new Comfy().level, 'light'); for (const [level, q] of Object.entries(COMFY)) { const l = run(level, true, trick); assert.ok(l.slice(0, 60).every(v => v === 0), 'nothing on the snow'); assert.ok(Math.abs(Math.max(...l) - (q?.dark || 0)) < .01); assert.ok(l.at(-1) < .001, 'clear again'); for (let i = 1; i < l.length; i++) assert.ok(Math.abs(l[i] - l[i - 1]) < .05, `${level}: a jump of ${l[i] - l[i - 1]}`); }
+  assert.ok(run('strong', false, trick).every(v => v === 0), 'nothing in third person'); assert.ok(Math.max(...run('strong', true, [[3, up(0, 0)]])) === 0, 'nor on a jump with no trick in it'); const at = v => run('light', true, [[2, up(v, 0)]]).at(-1); assert.ok(at(2.5) > .01 && at(2.5) < at(3.7) && at(3.7) < at(5)); assert.ok(COMFY.light.dark < .5 && COMFY.light.dark < COMFY.strong.dark && COMFY.light.from > COMFY.strong.from);
+});
+
+test('brake-jump camera does not unwind left or right while airborne', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const side of [-1, 1]) {
+    const S = new Ride(300);
+    S.spun = side * .6; S.skid = 1; S.skew = side * 1.2; S.lag = side * .15; S.sideV = side * 1.5;
+    S.leave(5); S.y += 80; S.vy = 12;
+    const before = S.eyeTurn;
+    for (let i = 0; i < 35; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.eyeTurn - before) < .02, `brake edge ${side}: camera stays steady in the air`);
+    assert.ok(Math.abs(S.spin) < .02, `brake edge ${side}: no unsolicited airborne spin`);
+  }
+});
+
+test('brake-jump takeoff preserves the camera heading on either brake edge', async () => {
+  const { Ride } = await load('ride.js');
+  for (const side of [-1, 1]) {
+    const S = new Ride(300);
+    S.spun = side * .6; S.skid = 1; S.skew = side * 1.2; S.lag = side * .15; S.sideV = side * 1.5;
+    const before = S.eyeTurn;
+    S.leave(5);
+    assert.ok(Math.abs(S.eyeTurn - before) < 1e-8, `brake edge ${side}: no instant camera snap`);
+    assert.ok(Math.abs(S.spun - before) > .1, `brake edge ${side}: board keeps its takeoff rotation`);
+  }
+});
+
+test('released flips stop rotating until the landing correction, in both directions', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const key of ['u', 'd']) {
+    const S = new Ride(300); S.leave(0); S.y += 70; S.vy = 12; S.armed = 1;
+    for (let i = 0; i < 25; i++) S.step(dt, { ...idle, [key]: 1 });
+    for (let i = 0; i < 35; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.flipV) < .03, `${key}: flip stops on release, rather than repeating`);
+    const stopped = S.flip;
+    for (let i = 0; i < 15; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.flip - stopped) < .005, `${key}: no extra flips before landing`);
+  }
+});
+
+test('held steering starts an airborne spin immediately and releasing stops the turn', async () => {
+  const { Ride } = await load('ride.js');
+  for (const key of ['l', 'r']) {
+    const S = new Ride(300), dt = 1 / 90;
+    for (let i = 0; i < 30; i++) S.step(dt, { ...idle, [key]: 1 });
+    S.leave(0); S.y += 30; S.vy = 8;
+    for (let i = 0; i < 12; i++) S.step(dt, { ...idle, [key]: 1 });
+    const started = S.spin;
+    assert.ok(Math.abs(started) > .015, `${key}: holding through takeoff should spin`);
+    assert.equal(Math.sign(started), key === 'l' ? 1 : -1);
+    for (let i = 0; i < 25; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.spinV) < .03, `${key}: released steering should stop spinning`);
+    const stopped = S.spin;
+    for (let i = 0; i < 15; i++) S.step(dt, { ...idle });
+    assert.ok(Math.abs(S.spin - stopped) < .005, `${key}: no continued turn after release`);
+  }
+});
+
+test('jump release has a brief coyote window after riding off an edge', async () => {
+  const { Ride } = await load('ride.js'), dt = 1 / 90;
+  for (const [delay, shouldJump] of [[.12, true], [.16, true], [.22, false]]) {
+    const S = new Ride(300);
+    S.leave(0); S.y += 25; S.vy = 0; S.late = 0;
+    for (let i = 0; i < Math.round(delay / dt); i++) S.step(dt, { ...idle, jump: 1 });
+    const before = S.vy;
+    S.step(dt, { ...idle, pop: 1 });
+    assert.equal(S.vy > before + 1, shouldJump, `release after ${delay}s`);
+  }
+});
+
+test('brake jumps charge until release and a quick tap still pops', async () => {
+  const { Ride } = await load('ride.js');
+  const loads = [];
+  for (const frames of [1, 45]) {
+    const S = new Ride(300);
+    for (let i = 0; i < frames; i++) {
+      S.step(1 / 90, { ...idle, d: 1, jump: 1 });
+      assert.equal(S.air, 0);
+    }
+    S.step(1 / 90, { ...idle, d: 1, pop: 1 });
+    assert.ok(S.air > 0);
+    loads.push(S.popLoad);
+  }
+  assert.ok(loads[1] > loads[0]);
+});
+
+test('braking carries the board angle through takeoff without a free trick', async () => {
+  const { Ride } = await load('ride.js');
+  for (const sign of [-1, 1]) {
+    const S = new Ride(400);
+    Object.assign(S, { skid: 1, skew: sign * 1.2, lag: sign * .2, twist: sign, spun: sign * .2, sideV: sign });
+    const before = S.spun + S.twist;
+    const eyeAngle = 0;
+    S.leave(5);
+    assert.ok(Math.abs(S.eyeTurn - eyeAngle) < 1e-6);
+    assert.ok(Math.abs(S.spun + S.twist + S.spin - before) < 1e-6);
+    assert.equal(S.spin, 0);
+    assert.equal(S.spinV, sign);
+  }
+});
+
+test('a moving train pushes a slow rider clear and carries a landing forward', async () => {
+  const { Ride } = await load('ride.js'), { HALF, LONG_, top } = await load('tramway.js');
+  const S = new Ride(400), q = { x: S.x, y: S.y, a: 0, g: 0 };
+  let u = LONG_ - .2;
+  S.tram = { v: 25, find: () => ({ q, l: S.x - q.x, u }) };
+  S.v = 6;
+  S.by = { u: LONG_ + .1, l: 0, up: -2 };
+  S.train(1 / 60, 0);
+  assert.ok(S.x > q.x + HALF && S.dir > 0 && !S.roof);
+  u = 18;
+  Object.assign(S, { air: .4, x: q.x, y: q.y + top(u) - .01, vy: -3, by: { u, l: 0, h: top(u), up: .05 } });
+  S.train(1 / 60, 0);
+  assert.ok(S.roof && S.v >= S.tram.v && S.dir === q.a);
 });
