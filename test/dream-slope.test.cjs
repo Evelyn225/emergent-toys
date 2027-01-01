@@ -521,7 +521,15 @@ test('the hand holds the player in one steady grip, going through none of it, an
 
 test('the player leaves the riding controls alone', () => {
   const src = fs.readFileSync(path.join(DIR, 'player.js'), 'utf8'), keys = src.match(/const KEYS = (\{[^}]+\})/)[1], pad = src.match(/const B = (\{[^}]+\})/)[1]; for (const k of ['Space', 'Shift', 'KeyW', 'KeyA', 'KeyS', 'KeyD']) assert.ok(!keys.includes(k), k); for (const b of [0, 1, 6, 7]) assert.ok(!new RegExp(`[{ ]${b}:`).test(pad), `pad button ${b}`); assert.ok(keys.includes('Enter'));
-  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), first = page.slice(page.indexOf('id="keys"'), page.indexOf('id="skip"')); assert.ok(first.includes('<kbd>T</kbd> music player') && first.includes('<kbd>View / Create</kbd> music player') && first.includes('tap music for the player'), 'how to take it out is with the controls at the start');
+  const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8'), first = page.slice(page.indexOf('id="keys"'), page.indexOf('id="skip"')); assert.ok(first.includes('<kbd>T</kbd> music player') && first.includes('<kbd>D-pad ↑</kbd> music player'), 'how to take it out is with the controls at the start');
+});
+
+test('the d-pad is the music player\'s, in or out of the hand, and never steers', async () => {
+  const { Deck } = await load('player.js'), log = [], tape = { i: 3, next() { this.i++; log.push('next'); }, back() { this.i--; log.push('back'); } };
+  const d = Object.assign(Object.create(Deck.prototype), { open: false, list: 0, live: () => true, join() {}, take() { this.open = true; log.push('out'); }, toggle() { this.open = !this.open; log.push('view'); }, roll: n => log.push(`roll ${n}`), down: k => log.push(k), up() {}, settle: () => log.push('pick') }); Object.defineProperty(d, 'tape', { value: tape });
+  let at = 1000; const press = i => { const on = Array(17).fill(false); on[i] = true; d.pad(on, at += 500); assert.ok(!on[i], `${i} got through to the ride`); d.pad(Array(17).fill(false), at += 50); return log.splice(0).join(); };
+  assert.equal(press(15), 'next'); assert.equal(press(14), 'back'); assert.ok(!d.open, 'skipping leaves it in your pocket'); assert.equal(press(12), 'out'); assert.equal(press(13), 'roll 1'); assert.equal(press(12), 'roll -1'); assert.equal(press(15), 'next'); assert.equal(press(2), 'play'); d.list = 1; assert.equal(press(2), 'pick'); assert.equal(press(4), 'mix'); assert.equal(press(8), 'view');
+  for (const i of [0, 1, 6, 7, 3]) { const on = Array(17).fill(false); on[i] = true; d.open = true; d.pad(on, at += 500); assert.ok(on[i], `${i} is for riding`); d.pad(Array(17).fill(false), at += 50); } assert.ok(!/HOLD\[|now\[1[2-5]\]/.test(fs.readFileSync(path.join(DIR, 'main.js'), 'utf8').split('deck.pad(now)')[1]), 'nothing after the player reads it');
 });
 
 test('one notch of any wheel is one song, and a trackpad has to travel for it', async () => {
