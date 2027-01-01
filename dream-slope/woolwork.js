@@ -4,7 +4,7 @@
 import * as THREE from './three.module.min.js';
 import { rng } from './util.js';
 import { FRONT, BACK } from './path.js';
-import { Kit, INK, LIT, pattern, ball, pom, skein, mitten, stocking, beanie, heart, cat, HEART } from './knit.js';
+import { Kit, INK, LIT, pattern, ball, pom, skein, mitten, stocking, beanie, heart, cat } from './knit.js';
 
 export const LEN = 16;
 const TAU = Math.PI * 2, IRON = [.09, .09, .12], OAK = [.40, .23, .12], BRASS = [.80, .55, .18], STEEL = [.62, .68, .78], M = THREE.Matrix4;
@@ -74,15 +74,14 @@ export function dressing(kind, lod) {
   return k.geometry();
 }
 
-// The way in, and the way out: needles as tall as the houses, crossed, and what is on them
+// The way in, and the way out: a garland from house to house, high enough to leave the view down the street open
 export function gateway(lod) {
-  const k = new Kit(), top = 12.6, cross = 9.0; for (const s of [-1, 1]) { const a = [s * -10.6, 2.2, s * .28], b = [s * 9.2, 17.6, s * .28]; k.rope([a, b], .26, s > 0 ? INK.pink : INK.lilac, .35, lod ? 6 : 12); const e = b; ball(k, e[0] + s * .4, e[1] + .35, e[2], .95, s > 0 ? INK.rose : INK.butter, lod ? { lay: 8, steps: 8, n: 8 } : { lay: 30, steps: 18, n: 12, seed: 3 }); k.turned(e[0], e[1] - .3, e[2], [[.34, 0], [.42, .16], [.34, .34]], 10, INK.cream, .4); }
-  // Across from one needle to the other, as far down as it goes before it is in your way. Every stitch is the same size, and there are more rows at the sides
-  const nu = lod ? 20 : 41, nv = lod ? 19 : 38, W = 8.2, H = 6.5, y0 = 5.95, edge = u => cross + .30 + Math.abs(u - .5) * W * .778, at = (u, v) => [(u - .5) * W * (1 - .05 * Math.sin(v * 3.1)), y0 + .45 * (Math.abs(u - .5) * 2) ** 2 + H * v, .62 + .16 * Math.sin(u * 9 + v * 3) * (1 - v) + .10 * Math.sin(v * 8 + u * 4)];
-  const words = (i, j) => { if (at((i + .5) / nu, (j + 1) / nv)[1] > edge((i + .5) / nu)) return null; const k = lod ? 2 : 1, q = j * k; if (q < 2 || i < 1 || i >= nu - 1) return INK.cream; if (q < 4) return (i * k >> 1) & 1 ? INK.pink : INK.cream; if (q === 4) return INK.rose; if (q < 15) { const e = (i * k - 4) % 12, n = Math.floor((i * k - 4) / 12); return n >= 0 && n < 3 && e < 11 && HEART[HEART.length - 1 - (q - 5)]?.[e] === '#' ? n === 1 ? INK.butter : INK.cream : INK.rose; } if (q < 17) return q & 1 ? INK.butter : INK.rose; return Math.floor((q - 17 + Math.abs(i * k % 8 - 4)) / 3) % 2 ? INK.pink : INK.cream; };
-  k.knit(nu, nv, at, words, .03); for (let i = 0; i < nu; i += lod ? 3 : 1) { const u = (i + .5) / nu, y = edge(u), p = [(u - .5) * W * .96, y, .6]; k.rope([[p[0] - .07, y - .22, p[2]], [p[0] - .05, y + .34, .30], [p[0] + .05, y + .34, .30], [p[0] + .07, y - .22, p[2]]], .045, INK.cream, .96, 3); }
-  for (let i = 0; i <= 8; i++) { const p = at(i / 8, 0); pom(k, p[0], p[1] - .16, p[2], .2, [INK.pink, INK.butter, INK.cream, INK.lilac][i % 4], lod ? 10 : 24); } { const p = at(1, .05), pts = []; for (let i = 0; i <= 26; i++) { const u = i / 26; pts.push([p[0] + u * 3.6, p[1] - 1.1 * Math.sin(u * Math.PI) + u * 3.2, p[2] - .5 * u]); } k.rope(pts, .05, INK.rose, .96, 4); }
-  for (let i = 0; i < 9; i++) k.blob(((i + .5) / 9 - .5) * W * .96, edge((i + .5) / 9) - .12, .74, .11, .11, .11, [LIT, [1, .42, .55], [.5, 1, .78]][i % 3], 3.2, 6, 5); return k.geometry();
+  const k = new Kit(), C = [INK.cream, INK.pink, INK.cream, INK.rose], tied = [[-10.1, 8.6, .2], [-5.4, 8.3, 1.9], [0, 8.1, 2.3], [5.4, 8.3, 1.9], [10.1, 8.6, .2]], hang = (a, b, sag) => u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u];
+  // four loops of it, with pom-poms and little lamps turn about, and a heart where two of them meet
+  for (let j = 0; j < 4; j++) { const f = hang(tied[j], tied[j + 1], 1.15), m = lod ? 5 : 12, n = 10; k.rope(Array.from({ length: m + 1 }, (_, i) => f(i / m)), .04, INK.cream, .96, lod ? 3 : 4); for (let i = 1; i < n; i++) { const p = f(i / n); if (i & 1) k.blob(p[0], p[1] - .16, p[2], .09, .12, .09, LIT, 3.4, 6, 5); else if (lod) k.blob(p[0], p[1] - .06, p[2], .23, .23, .23, C[i >> 1 & 3], .96, 6, 5); else pom(k, p[0], p[1] - .06, p[2], .24, C[i >> 1 & 3], 24); } }
+  for (const [j, [x, y, z]] of tied.slice(1, 4).entries()) { k.rope([[x, y + 1.6, z - 1.4], [x, y, z], [x, y - .25, z]], .03, INK.cream, .96, 3); const q = j === 1 ? 1.5 : 1.25, set = j === 1 ? [INK.rose, INK.cream] : [INK.pink, INK.cream]; lod ? k.blob(x, y - .2 - .32 * q, z, .32 * q, .34 * q, .17 * q, set[0], .96, 6, 5) : k.add(heart(...set), new M().makeScale(q, q, q).setPosition(x, y - .2, z)); }
+  for (const s of [-1, 1]) for (const [x, l, c, r] of [[9.95, 2.4, INK.cream, .30], [9.8, 1.5, INK.rose, .24]]) { const pts = Array.from({ length: 5 }, (_, i) => [s * (x + .05 * Math.sin(i * 2)), 8.6 - l * i / 4, .34]); k.rope(pts, .03, INK.cream, .96, 3); for (const q of [pts[0], pts[4]]) lod ? k.blob(...q, r, r, r, c, .96, 6, 5) : pom(k, ...q, r, c, 26); } // where it is tied, and the ends left over
+  return k.geometry();
 }
 
 // ---- what stands on the snow, and goes when you ride into it (loose.js)
