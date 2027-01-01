@@ -3,13 +3,13 @@ const test = require('node:test'), assert = require('node:assert/strict'), path 
 const DIR = path.join(__dirname, '..', 'dream-slope'), load = f => import(pathToFileURL(path.join(DIR, f)).href);
 
 test('everything you can put on is made of numbers, hangs on bones that exist, and is no heavier than it has to be', async () => {
-  const { riderGeometry, OUTFITS: WHO } = await load('rider.js'), { OUTFITS, BOARDS, CHARMS } = await load('wardrobe.js'), plain = riderGeometry(WHO.you).index.count;
+  const { riderGeometry } = await load('rider.js'), { OUTFITS, BOARDS, CHARMS } = await load('wardrobe.js'), MOST = 238e3; // triangles
   assert.equal(OUTFITS[0].name, 'classic'); assert.equal(BOARDS[0].draw, undefined); assert.equal(CHARMS[0].what, undefined);
   for (const [n, o] of OUTFITS.entries()) {
     const c = CHARMS[1 + n % (CHARMS.length - 1)], g = riderGeometry(o, { board: BOARDS[1], charm: c }), A = g.attributes, count = A.position.count, what = `${o.name} with ${c.name}`;
     for (const k of ['position', 'normal', 'color', 'uv', 'skin']) { assert.equal(A[k].count, count, `${what}: ${k}`); assert.ok(A[k].array.every(Number.isFinite), `${what}: ${k} has holes in it`); }
     for (let i = 0; i < count; i++) assert.ok(A.skin.getX(i) >= 0 && A.skin.getY(i) < 26 && A.skin.getZ(i) >= 0 && A.skin.getZ(i) <= 1, what); assert.ok(g.index.array.every(i => i < count), what);
-    assert.ok(g.index.count < plain * 2, /* sewn clothes have fur and separate locks of hair, and that is what they may cost */ `${what} has ${(g.index.count / plain).toFixed(2)} times the triangles`);
+    assert.ok(g.index.count / 3 < MOST, /* sewn clothes have fur and separate locks of hair, and that is what they may cost */ `${what} has ${g.index.count / 3} triangles`);
   }
 });
 
@@ -22,6 +22,13 @@ test('until you choose you have on the classic, and only what you have on is sew
     d.wear({}); assert.equal(put.length, 4, 'nothing new, nothing to do'); d.wear({ charm: 'star' }); assert.deepEqual(d.names, { outfit: 'classic', board: 'classic', charm: 'star' }, 'what is not said stays on'); put.length = 0; wardrobe().wear({ outfit: 'silver' }); assert.ok(!put.includes(true), 'somebody who chose does not wait for the classic');
   } finally { OUTFITS.forEach((o, i) => { o.cloth = had[i]; }); }
   assert.ok(a.uv.array.every((v, i) => i & 1 || v < .001 || v > 1.5), 'its board has no picture to look for');
+});
+
+test('whoever rides ahead has the same clothes on, dyed, and they are only cut once', async () => {
+  const { riderGeometry, Rider, OUTFITS } = await load('rider.js'), { BOARDS, CHARMS, OUTFITS: ALL } = await load('wardrobe.js'), other = new Rider(OUTFITS.ahead), self = new Rider(OUTFITS.you), a = other.mesh.geometry.attributes, b = self.mesh.geometry.attributes;
+  for (const k of ['position', 'normal', 'uv', 'skin']) assert.equal(a[k], b[k], k); assert.equal(other.mesh.geometry.index, self.mesh.geometry.index); assert.notEqual(a.color, b.color);
+  let same = 0, n = a.color.count; for (let i = 0; i < n; i++) { let d = 0; for (let j = 0; j < 4; j++) { const v = a.color.array[i * 4 + j]; assert.ok(Number.isFinite(v)); d += Math.abs(v - b.color.array[i * 4 + j]); } if (d < 1e-6) same++; } assert.ok(same < n * .9 && same > n * .2, `${(same / n * 100).toFixed()}% of it is the same colour`); // the rest of the colour is in the picture on the cloth
+  let gone = 0; self.mesh.geometry.addEventListener('dispose', () => gone++); self.wear({ outfit: ALL[1], board: BOARDS[1], charm: CHARMS[1] }); assert.equal(gone, 0, 'you change, and they keep theirs on'); self.wear({ outfit: ALL[0], board: BOARDS[0], charm: CHARMS[0] }); assert.equal(self.mesh.geometry, riderGeometry(OUTFITS.you));
 });
 
 test('a charm swings on its string and never flies off it', async () => {
