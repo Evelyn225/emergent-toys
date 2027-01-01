@@ -17,7 +17,7 @@ export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x 
 // of the picture is left out. uRayS: it is water, so there are two of them, going different ways, and light only where they both have some
 export const PICTURE = /* glsl */`uniform sampler2DArray uGobo; uniform vec4 uRayK; uniform float uRayS;
 vec3 picture(vec2 u, float lod) { vec2 p = u * .5 + .5; vec3 g; if (uRayS > 0.) { p += uTime * vec2(.013, .006); vec2 w = (texture(uNoise, u * .21 + uTime * .006).rg - .5) * .22; float k = min(textureLod(uGobo, vec3(p + w, uRayK.y), lod).g, textureLod(uGobo, vec3(p.yx * 1.31 - uTime * vec2(.021, -.009) - w, uRayK.y), lod).g); return vec3(.72, 1.02, 1.0) * smoothstep(.45, .78 - lod * .06, k) * 2.6; } else g = textureLod(uGobo, vec3(p, uRayK.y), lod).rgb; g *= g * 4.; return g * max(1. - uRayK.w / max(dot(g, vec3(.3, .6, .1)), .001), 0.); }`;
-// OUT: this is only ever out of doors, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
+// OUT: this is only ever out of doors, or in the mall, which has a light of its own, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
 // work all of that out again for every shader that has it, and that was most of the wait the first time the page is opened
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
