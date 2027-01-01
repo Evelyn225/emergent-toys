@@ -1,7 +1,7 @@
 // Where the camera may be when it rides behind you. Anywhere with a wall on both sides it is kept in there with you, however far round you look: it
 // slides along the wall in place of going through it. And whatever solid thing comes between it and you anywhere else, it comes in closer until it can
 // see you, and goes back out in its own time. Plain numbers, tested without a screen.
-import { hill, height, ground, built, base, centre, tram, aside, nave, streetAt, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
+import { plazaAt, MALL_X, hill, height, ground, built, base, centre, tram, aside, nave, streetAt, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
 import { clamp, smooth } from './util.js';
 import { inside, touching, GRAVITY } from './ride.js';
 import { spring } from './glide.js';
@@ -14,6 +14,7 @@ export function passage(S, was) {
   const n = tram(S.t); if (n) { const low = S.t > n.near, from = low ? n.to : n.up, l = centre(S.t) - aside(n, S.t) - S.x; if (S.under || S.t > from - 40 && S.t <= from && Math.abs(l) < WIDE + 2 + (from - S.t) * .3 && S.y < hill(S.x, S.t) + 13) return { kind: 'tunnel', from, to: from + BORE, mid: t => centre(t) - aside(n, t), wide: WIDE - .7, top: l => vault(l) - .6, floor: hill }; }
   const c = nave(S.t), d = Math.abs(S.x - centre(S.t)); if (c && S.t > c.from - 12 && S.t < c.to && d < WALL) return { kind: 'nave', from: c.from, to: c.to, mid: centre, wide: WALL - .8, top: () => c.alley ? 15 : 22, floor: height };
   const y = streetAt(S.t, 12); if (y && S.t < y.to && d < FRONT) return { kind: 'street', from: y.from, to: y.to, mid: centre, wide: FRONT - 2.4, top: () => 9.5, floor: height };
+  const m = plazaAt(S.t, 12); if (m && m.q < 690 && (m.q < 24 || was?.kind === 'mall') && Math.abs(S.x - centre(S.t) - MALL_X) < 21.4) /* in by the doors: there is no other way */ return { kind: 'mall', from: m.from, to: m.from + 672, mid: t => centre(t) + MALL_X, wide: 18.6, top: () => m.q < 224 ? 19 : m.q < 440 ? 38 : m.q < 490 ? 13 : m.q < 584 ? 10 : 17.5, floor: height };
   return was && S.t > was.to - 1 && S.t < was.to + 16 ? was : null;
 }
 // x, t, y: where it would like to be. p: the passage, if there is one

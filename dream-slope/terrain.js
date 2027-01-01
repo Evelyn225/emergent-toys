@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { plazaAt, plazaLine, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -20,6 +20,12 @@ function blocksFork(o, x = o.x, t = o.t) {
   const radius = o.kind === 'crag' ? 5.3 : o.kind === 'rock' ? .8 : o.rad || 0;
   return Math.abs(x - f.x) < 4.2 + radius * o.s * 1.25;
 }
+function inMall(x, t) {
+  const p = plazaAt(t, APPROACH);
+  if (!p) return false;
+  const d = x - centre(t);
+  return d > 5 && Math.abs(d - plazaLine(p.q)) < (p.q < -45 || p.q > PLAZA + 45 ? 14 : 34);
+}
 
 export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
@@ -36,7 +42,7 @@ function* strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
     for (let c = 0; c < C; c++) {
       const o = r * C + c, g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, u = g - C, v = g + C; P[o * 3] = X[g]; P[o * 3 + 1] = Y[g] - skirt * (1 + Math.abs(cols[c]) / 60); P[o * 3 + 2] = -t;
       const ax = X[b] - X[a], ay = Y[b] - Y[a], bx = X[v] - X[u], by = Y[v] - Y[u], bz = -2 * st; let nx = -(ay * bz), ny = ax * bz, nz = ay * bx - ax * by; nx = -nx; ny = -ny; const l = Math.hypot(nx, ny, nz) || 1, s = 1 / l; // cross(along, across)
-      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw; if (Math.abs(cols[c]) < 38) T[o * 4 + 3] = lane(X[g], t0 + t);
+      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw; if (Math.abs(cols[c]) < 38 || (cols[c] > 0 && cols[c] < 60 && plazaAt(t0 + t, APPROACH))) T[o * 4 + 3] = lane(X[g], t0 + t);
       if (I && r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
     }
   }
@@ -135,6 +141,7 @@ function signTexture() { const c = document.createElement('canvas'); c.width = 1
 // how bare the hill is here, 0 snow to 1 none: the same sum as the ground's shader, read out of the same noise
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
+  if (plazaAt(t) && Math.abs(x - centre(t) - MALL_X) < 24) return 0;
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
   return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t))) * (indoors(t) && Math.abs(x - centre(t)) < 14 ? 0 : 1 - lane(x, t));
 }
@@ -184,7 +191,7 @@ export class Terrain {
       const crags = l[0]?.[1] === ROOM.crag; for (const [o, m, side] of l) if (side < 0 && !crags) claim(plot, o, m);
       const stay = []; for (const [o, m, side] of l) if (!side) {
         const sg = Math.sign(o.x - centre(o.t)) || 1, fixed = !m.rank || crags || o.t < t0 + 7 || o.t > t1 - 7; let at = null;
-        for (const [a, d] of ELSEWHERE) { const dx = a * sg, moved = a || d; if (moved && (fixed || o.t + d < t0 + 7 || o.t + d > t1 - 7)) break; const y = moved ? o.y + height(o.x + dx, o.t + d) - height(o.x, o.t) : o.y; if (moved && (Math.abs(y - o.y) > 3 || lane(o.x + dx, o.t + d) > .02 || blocksFork(o, o.x + dx, o.t + d))) continue;
+        for (const [a, d] of ELSEWHERE) { const dx = a * sg, moved = a || d; if (moved && (fixed || o.t + d < t0 + 7 || o.t + d > t1 - 7)) break; const y = moved ? o.y + height(o.x + dx, o.t + d) - height(o.x, o.t) : o.y; if (moved && (inMall(o.x + dx, o.t + d) || Math.abs(y - o.y) > 3 || lane(o.x + dx, o.t + d) > .02 || blocksFork(o, o.x + dx, o.t + d))) continue;
           if (circles(o, m, (x, t, r, lo, hi) => plot.free(x, t, r, lo, hi) && (!moved || others.free(x, t, r, lo, hi)), dx, d, y) && !(streets.length && housed(o.x + dx, o.t + d, y, m.tall * (o.sy ?? o.s)))) { at = [dx, d, y]; break; } }
         if (!at) continue; if (crags) stay.push([o, m]); else claim(plot, o, m, ...at); out.push({ ...o, x: o.x + at[0], t: o.t + at[1], y: at[2] });
       }
@@ -237,6 +244,7 @@ export class Terrain {
     for (const e of [0, LEN - .1]) { const q = tram(t0 + e); if (q) for (const [t, turn, i] of [[q.up, 0, 1], [q.from, Math.PI, 0], [q.to, 0, 0], [q.down, Math.PI, 1]]) if (t >= t0 && t < t0 + LEN && !l.some(o => /^portal/.test(o.kind) && o.t === t)) { const x = centre(t) - aside(q, t); l.push({ kind: 'portal' + i, x, y: hill(x, t), t, s: 1, ry: turn, rad: 0, lean: 0 }); } } // the mouths of the railway's tunnels (ride.js knows what is solid about them)
     { const c = crossing(t0 + LEN / 2, LEN); if (c) { const x0 = centre(c.t); for (let i = l.length - 1; i >= 0; i--) { const o = l[i], d = o.t - c.t, a = Math.abs(o.x - x0); if (!o.far && (Math.abs(d) < 14 && a < MOUTH + 24 || a < 9 && d > -30 && d < 14 && /^(gate|torii|post|neon)/.test(o.kind))) l.splice(i, 1); } // nothing on it, or on what it comes out of, and nothing to hide the bar
       if (c.t >= t0 && c.t < t0 + LEN) for (const s of [-1, 1]) l.push({ kind: 'portal0', x: x0 + s * MOUTH, y: base(c.t), t: c.t, s: .55, ry: -s * Math.PI / 2, rad: 0, lean: 0 }); } }
+    if (plazaAt(t0 + LEN / 2, APPROACH + LEN)) return l.filter(o => o.far || !inMall(o.x, o.t));
     if (streetAt(t0 + LEN / 2, 60)) return l.filter(o => { const a = Math.abs(o.x - centre(o.t)), n = streetAt(o.t, 14); return !n || /^rail/.test(o.kind) || /^portal/.test(o.kind) || a > 24 + (o.far ? 40 : o.s * 2); }); // a street with nothing standing in it
     if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' && !(n.alley && o.t > n.from && o.t < n.to) || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
