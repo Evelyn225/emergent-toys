@@ -104,7 +104,10 @@ const strand = () => Array.from({ length: KNOTS + 1 }, (_, i) => ({ p: new THREE
 export class Rider {
   constructor(outfit) {
     this.outfit = outfit; this.swing = [new Swing(.15), new Swing(.15)]; this.material = solidMaterial({ joints: true, keep: true, sheet: true, wear: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
-    this.depth = jointDepthMaterial(this.material.uniforms.uB); this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0;
+    this.depth = jointDepthMaterial(this.material.uniforms.uB); this.still(); }
+  // standing as you do before you have moved at all
+  still() {
+    this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0; this.tail2 = this.bow = this.square = this.led = undefined; for (const q of this.swing) { q.from.set(1e9, 0, 0); q.v.set(0, 0, 0); }
   }
   // change what you have on. The clothes, the board and the charm, any of which can stay as they are
   wear({ outfit = this.outfit, board = this.board, charm = this.charm }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry, g = riderGeometry(outfit, { board, charm }); this.mesh.geometry = g; if (!was.shared) was.dispose(); }
@@ -112,7 +115,7 @@ export class Rider {
   body() { const B = this.bones, L = this.sticks ??= [[CHEST, [-.004, .12, -.055], [-.004, .36, -.075], .150], [CHEST, [-.004, .12, .055], [-.004, .36, .075], .150], [CHEST, [-.095, .405, -.050], [-.095, .405, .050], .100], [HEAD, [.0, .16, 0], [.0, .20, 0], .118], ...[0, 1].flatMap(i => { const R = armRest(i).invert(), at = y => new THREE.Vector3(0, y, 0).applyMatrix4(R).toArray(); return [[ARM + i * 2, at(0), at(-UA), .080], [ARM + i * 2 + 1, at(-UA), at(-UA - FA), .070]]; }), [PELVIS, [-.02, -.09, -.06], [-.02, -.09, .06], .125], ...[0, 1].flatMap(i => { const z = HIP[2] * (i ? 1 : -1); return [[LEG + i * 2, [HIP[0], -.06, z], [HIP[0], HIP[1] - TH, z], .100], [LEG + i * 2 + 1, [HIP[0], HIP[1] - TH, z], [HIP[0], HIP[1] - TH - SH, z], .105]]; }), ...(this.outfit.bag ? [[CHEST, ...this.outfit.bag]] : [])].map(([k, p, q, r]) => ({ k, p, q, r, a: V(), b: V(), soft: k === HEAD || k === CHEST && !this.outfit.tail?.low }));
     for (const c of L) { c.a.set(...c.p).applyMatrix4(B[c.k]); c.b.set(...c.q).applyMatrix4(B[c.k]); } return L; }
   // o: crouch, lean (+ is onto the toes), skid (across the hill on the brakes: 1 on the heels, facing down it, -1 on the toes, facing up it), air 0 or 1, grab, turn (how fast it is spinning), way (where it is going, 0 is along the nose), speed, hit
-  pose(dt, o) {
+  pose(dt, o, again = false) {
     const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air && !o.grind ? 1 : 0, o.air && !o.grind ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - Math.abs(o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
     weight(s, o, D);
     const { land, load, rail, flip, pop, press, transfer } = s;
@@ -178,6 +181,8 @@ export class Rider {
       for (let i = 0; i < KNOTS; i++) { if (!silk) { if (two) X2.subVectors(N[i].p, N[i + 1].p).cross(H); else X2.set(1, 0, 0).applyQuaternion(Q.setFromAxisAngle(ONEY, yaw * .5 + .35 * Math.sin(this.t * 9 - i))); } else X2.set(-.6, 1, 0).applyQuaternion(Q.setFromAxisAngle(X.subVectors(N[i + 1].p, N[i].p).normalize(), .55 * Math.sin(this.t * 2.9 - i * .8 + side * 2) + side * .25)); /* it lies on the wind, and rolls over on it */ along(B[K0 + i], N[i].p, N[i + 1].p, X2, i * LINK); } }
     // and the charms, one on the zip in front and one on the bag, where you can see it from behind
     if (this.charm?.what) for (const [i, q] of this.swing.entries()) { const w = o.way || 0, wind = Math.min(o.speed || 0, 40) * .16; a.set(...(i ? this.outfit.hang || this.outfit.hook || [-.262, .262, .105] : this.outfit.zip || [.196, .302, 0])).applyMatrix4(B[i && this.outfit.hang ? PELVIS : CHEST]); d.set(-Math.sin(w) * wind + clamp(kick, -6, 6) * -1.6 + noise(this.t * 5 + i * 9, 1) * wind * .5, -9.8 * (o.air ? .35 : 1) + noise(this.t * 7 + i * 9, 5) * wind * .7, Math.cos(w) * wind - s.turn * 5 + noise(this.t * 6 + i * 9, 3) * wind * .6); q.step(D, a, d, solid); X2.set(i ? -1 : 1, 0, 0).transformDirection(B[CHEST]); B[CHARM + i].copy(q.pose(a, X2)); }
+    // most of this goes on from where it was a moment ago, so one number that isn't one would never leave, and nothing of you would be drawn. Then you start again
+    if (!again && !B.every(m => Number.isFinite(m.elements.reduce((n, v) => n + v, 0)))) { this.still(); this.pose(dt, o, true); }
   }
 }
 const ONE = new THREE.Vector3(1, 1, 1), ONEY = new THREE.Vector3(0, 1, 0), ONEZ = new THREE.Vector3(0, 0, 1), V2 = V(), X2 = V(), EY = new THREE.Euler(0, 0, 0, 'YXZ');
