@@ -110,7 +110,7 @@ export const plazaFloor = t => 72 - SLOPE * t;
 export function plazaRail(t, x) {
   const p = plazaAt(t);
   if (!p || p.q < 336 || p.q > 432 || x < centre(t) + 24) return null;
-  return { from: p.from + 336, to: p.from + 432, off: MALL_X - 6, plaza: true };
+  return { from: p.from + 336, to: p.from + 432, off: MALL_X - 3, plaza: true };
 }
 function plazaSnow(y, t, d, q) {
   const end = Math.min(q, PLAZA - q);

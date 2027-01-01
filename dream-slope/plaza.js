@@ -111,11 +111,13 @@ export function plazaBay(from, index) {
   }
 
   const atrium = index>=7 && index<14, garage=index>=14 && index<18;
-  const aquarium=index>=18 && index<21;
+  const aquarium=index>=18 && index<21, courtyard=index>=21;
+  // The terrace is open to the sky. The old header was low enough to
+  // intercept a jump even after riding cleanly off the end of the deck.
   for(const a of [-1,1]) {
     if (!garage && !aquarium) for(let i=0;i<2;i++) shop(a,start+8+i*16,i);
     else box(a*24,4,mid,4,12,BAY,garage?steel:glass,true);
-    const levels=atrium?5:garage?1:2;
+    const levels=atrium?5:garage?1:courtyard?0:2;
     for(let j=1;j<=levels;j++) {
       const h=j*7, width=atrium?7+j*.82:6;
       box(a*24,h+3.5,mid,4,7,BAY, j%2?grape:pool,true);
@@ -136,7 +138,7 @@ export function plazaBay(from, index) {
     for(let i=0;i<4;i++) box(a*27.9,2,start+i*8,.65,18,.6,steel);
   }
 
-  if(!garage && !aquarium) {
+  if(!garage && !aquarium && !courtyard) {
     const h=atrium?41:20;
     for(const a of [-1,1]) {
       box(a*20,h,mid,16,.68,32,bone,true);
@@ -168,8 +170,14 @@ export function plazaBay(from, index) {
     for(const a of [-1,1]) rod([x+2,y+6.36,z-.26],[x+1,y+6.36+a*.68,z-.26],.16,tube);
   }
 
-  if(index===0 || index===23) {
-    const q=index?PLAZA:0;
+  if(index===23) {
+    // One surviving pier, with the exit letters still bolted to its side.
+    box(-21,9,PLAZA,6,22,4,tile,true);
+    sign('EXIT',-17,12,PLAZA-2.5,.56,peach,[1]);
+    for(let j=0;j<4;j++) rod([-21+j,18,PLAZA],[-22+j,21+j,PLAZA+1],.14,steel);
+  }
+  if(index===0) {
+    const q=0;
     for(const a of [-1,1]) {
       box(a*25,10,q,13,25,4,tile,true);
       for(let j=0;j<5;j++) box(a*(20+2.4*j),11,q-2.15,.42,22,.41,steel);
@@ -180,18 +188,16 @@ export function plazaBay(from, index) {
     box(0,10,q-2,48,1,7,rose,true);
     box(0,10.6,q-2,48,.3,7,frost);
     for(let i=-7;i<=7;i++) box(i*3,9.4,q-5,.18,.18,.22,i===3||i===-6?ink:peach);
-    sign(index?'EXIT':'PARADISE PLAZA',0,14.5,q-1.7,index ? .72 : .49,pink,index?[]:[3,11]);
-    if(!index) {
-      butterfly(0,23,q-2,3.4);
-      for(const a of [-1,1]) {
-        box(a*16,4,q,2.1,9,1.4,silver,true);
-        for(let j=0;j<3;j++) box(a*(16.4+j*.62),4,q-2,.22,8,.41,aqua);
-      }
+    sign('PARADISE PLAZA',0,14.5,q-1.7,.49,pink,[3,11]);
+    butterfly(0,23,q-2,3.4);
+    for(const a of [-1,1]) {
+      box(a*16,4,q,2.1,9,1.4,silver,true);
+      for(let j=0;j<3;j++) box(a*(16.4+j*.62),4,q-2,.22,8,.41,aqua);
     }
   }
 
   // The last shop to close left its window displays behind.
-  if(index===1 || index===6 || index===12 || index===21) {
+  if(index===1 || index===8 || index===12 || index===22) {
     const a=index%2?1:-1, x=a*16, z=mid-4;
     box(x,1,z,5,1,9,grape,true);
     box(x,1.55,z,5.1,.12,9.1,tile);
@@ -207,7 +213,7 @@ export function plazaBay(from, index) {
     sign(index===1?'SALE':'CLOSED',x,5.65,z-4.6,.2,index===1?peach:tile,[2]);
     for(const b of [-1,1]) rod([x+1.65*b,6,z-4.6],[x+1.65*b,7,z-4.6],.045,steel);
   }
-  if(index%3===1 && !garage && !aquarium) {
+  if(index%3===1 && !garage && !aquarium && !courtyard) {
     // A broken light box hangs by one end. Cable loops drape down
     // from exposed ceiling channels, above the snow line.
     const a=index%2?1:-1;
@@ -239,7 +245,8 @@ export function plazaBay(from, index) {
   // shift that never ended. The little islands leave a clear centre aisle.
   if(index>=2 && index<=5) {
     for(const a of [-1,1]) for(const z of [start+6,start+21]) {
-      const x=a*(13+random()*2);
+      if(a<0 && index>=4) continue;
+      const x=a*(index===3?10:13+random()*2);
       disc(x,1,z,1.45,.26,bone,true);
       disc(x,.55,z,.22,1.1,steel);
       for(let j=0;j<3;j++) {
@@ -258,25 +265,52 @@ export function plazaBay(from, index) {
 
   // Closed escalators with two continuous riding surfaces. Their combined
   // grade stays downhill, including the climb to the first mezzanine.
-  const ramp = (x,q,h0,h1) => {
+  const ramp = (side,q,h0,h1) => {
+    const x=side*9.25, width=10.5, light=side<0?pink:aqua;
     const slope=(h1-h0)/32;
-    const g=new T.BoxGeometry(7,.68,32,1,1,12), pos=g.attributes.position;
+    const g=new T.BoxGeometry(width,.68,32,1,1,12), pos=g.attributes.position;
     for(let i=0;i<pos.count;i++) pos.setY(i,pos.getY(i)+h0-.34+slope*(16-pos.getZ(i)));
     put(g.translate(x,0,-q-16),tile,true);
-    for(let j=0;j<32;j++) box(x,h0+slope*(j+.5)+.025,q+j+.5,6.96,.05,.1,steel);
+    for(let j=0;j<32;j++) box(x,h0+slope*(j+.5)+.025,q+j+.5,width,.05,.16,steel);
     for(const a of [-1,1]) {
-      const u=x+3.4*a;
+      const u=x+(width/2-.15)*a;
+      if(h1>h0) {
+        // Readable from the snow and from above during a jump.
+        for(let j=0;j<4;j++) {
+          const z=q+j*8, y=h0+j*8*slope+.09;
+          rod([x+a*3,y,z],[x,y+2*slope,z+2],.18,light);
+        }
+        if(h0<0) for(let j=1;j<=3;j++) {
+          const z=q-j*7;
+          rod([x+a*3,.13,z],[x,.13,z+2],.17,light);
+        }
+      }
       for(let i=0;i<8;i++) {
         const y=h0+i*4*slope,z=q+i*4;
-        rod([u,y+.9,z],[u,y+.9+4*slope,z+4],.13,ink);
+        rod([u,y+.9,z],[u,y+.9+4*slope,z+4],.15,i%4===3?ink:light);
         box(u,y+.4,z,.09,.85,.11,silver);
       }
     }
   };
-  if(index===5 || index===6) ramp(-10.5,start,index===5?-.2:3.4,index===5?3.4:7);
+  if(index===5 || index===6) ramp(-1,start,index===5?-.2:3.4,index===5?3.4:7);
   if(atrium) {
-    box(-10.5,6.58,mid,7.2,.84,32,tile,true);
-    box(-7,6.7,mid,.2,.24,32,pink);
+    box(-9.25,6.58,mid,10.5,.84,32,tile,true);
+    box(-4,6.7,mid,.2,.24,32,pink);
+    // Inlaid terrazzo diamonds above, dead fluorescent strips below.
+    for(const x of [-13.8,-4.7]) {
+      box(x,7.02,mid,.28,.04,32,grape);
+      for(let j=0;j<4;j++) {
+        const z=start+4+8*j;
+        box(x,6.06,z,.6,.22,6,ink);
+        box(x,5.93,z,.32,.09,5.6,(j+index)%3?steel:tube);
+        box(x,7.05,z,.16,.04,4,(j+index)%4?pink:steel);
+      }
+    }
+    for(const a of [-1,1]) for(const b of [-1,1]) {
+      rod([-9.25,7.02,mid+6*b],[-9.25+a*3.6,7.02,mid],.14,rose);
+      rod([-9.25,7.02,mid+4*b],[-9.25+a*2.4,7.02,mid],.12,pool);
+    }
+    for(let j=0;j<3;j++) oval(-14,7,start+4+9*j,1.4,.32,3.6,frost);
     for(const a of [-1,1]) {
       box(a*19,20,start,1.6,42,1.65,tile,true);
       for(let j=1;j<=5;j++) box(a*19,j*7-1,start,2,.4,2,rose);
@@ -308,20 +342,21 @@ export function plazaBay(from, index) {
       rod([0,16,mid],[0,43,mid],.08,silver);
     }
   }
-  if(index===14 || index===15) ramp(-10.5,start,index===14?7:3.4,index===14?3.4:-.2);
+  if(index===14 || index===15) ramp(-1,start,index===14?7:3.4,index===14?3.4:-.2);
 
   // A grindable chrome divider past the fountain.
   for(let q=Math.max(336,start);q<Math.min(432,start+32);q+=4) {
-    rod([-6,.91,q],[-6,.91,q+4],.09,silver);
-    box(-6,.46,q,.1,.92,.1,steel);
+    rod([-3,.91,q],[-3,.91,q+4],.09,silver);
+    box(-3,.46,q,.1,.92,.1,steel);
   }
 
   if(garage) {
-    box(0,12,mid,48,1,32,steel,true);
+    box(0,index===14?16:12,mid,48,1,32,steel,true);
     for(const a of [-1,1]) {
       box(a*16,5,mid,2.2,13,2.2,bone,true);
       box(a*16,3,mid,2.3,1.6,2.3,peach);
       for(let k=0;k<4;k++) {
+        if(index===14 && a<0) continue;
         const z=start+4+k*8;
         box(a*5,10.8,z,7,.28,.55,ink);
         if(random()>.48) box(a*5,10.58,z,6.8,.15,.2,tube);
@@ -343,8 +378,8 @@ export function plazaBay(from, index) {
       oval(x,1.22,z-3,3.7,1.05,2.7,frost);
       for (let j=0;j<4;j++) box(10*a,.045,start+j*8,6,.07,.25,bone);
     }
-    if(index===14) for(const a of [-1,1]) rod([1+a*5,9,start+5],[1+a*5,12,start+5],.08,steel);
-    if(index===14) sign('PARKING',1,8,start+5,.35,peach,[2]);
+    if(index===14) for(const a of [-1,1]) rod([5+a*5,9,start+5],[5+a*5,12,start+5],.08,steel);
+    if(index===14) sign('PARKING',5,8,start+5,.35,peach,[2]);
   }
 
   if(aquarium) {
@@ -358,12 +393,12 @@ export function plazaBay(from, index) {
     }
     // An empty ocean tunnel with the carcass of a suspended display whale.
     for(let k=0;k<4;k++) for(let j=0;j<16;j++) {
-      const point = i => [18*Math.cos(i*Math.PI/16),1+12*Math.sin(i*Math.PI/16),start+8*k];
+      const point = i => [18*Math.cos(i*Math.PI/16),5+14*Math.sin(i*Math.PI/16),start+8*k];
       const p=point(j);
       rod(p,point(j+1),.24,steel);
       if(j%2===0) rod(p,[p[0],p[1],p[2]+8],.11,j===8?aqua:pool);
     }
-    if(index===19) {
+    if(index===18) {
       rod([-11,16,mid],[11,16,mid],.26,bone);
       for(let j=-7;j<=7;j++) {
         const x=j*1.26, r=2.8*Math.sqrt(1-j*j/60);
@@ -374,10 +409,18 @@ export function plazaBay(from, index) {
     }
     box(0,20,mid,46,.8,32,glass,true);
     // Stair out to the snow-covered terrace on the right.
-    ramp(10.5,start,(index-18)*3-.2,(index-17)*3-.2);
+    ramp(1,start,(index-18)*3-.2,(index-17)*3-.2);
   }
   if(index===21 || index===22) {
-    box(10.5,8.4,mid,8,.8,32,frost,true);
+    box(9.25,8.4,mid,10.5,.8,32,frost,true);
+    for(const x of [4.3,13.9]) box(x,8.82,mid,.25,.07,32,pool);
+    if(index===22) {
+      for(let j=0;j<3;j++) for(const a of [-1,1])
+        rod([9.25+3*a,8.87,mid+j*5],[9.25,8.87,mid+j*5+2],.17,pool);
+      for(const x of [-20,-10]) box(x,11,mid,.32,9,.45,steel);
+      sign('THANK YOU',-15,15,mid,.37,pink,[1,6]);
+      butterfly(-15,19,mid,1.7);
+    }
     box(14.4,9.2,mid,.2,.9,32,pool);
     for(let j=0;j<4;j++) {
       box(14.5,9.7,start+8*j,.6,1,.6,steel);
@@ -385,6 +428,93 @@ export function plazaBay(from, index) {
     }
   }
 
+  // Shuttered concessions jut out into the concourse. These alternate
+  // sides, keeping the sightline to the next escalator open.
+  const kiosk = {1:[-9,'PHOTO'],4:[10,'SODA'],9:[11,'PEARL'],13:[10,'VIDEO'],21:[-10,'TAXI']}[index];
+  if(kiosk) {
+    const [x,name]=kiosk, trim=index%2?rose:pool;
+    box(x,1.2,mid,6,2.4,8,trim,true);
+    box(x,2.4,mid,6.5,.3,8.4,bone);
+    box(x,3.65,mid,5.5,2.4,7.4,ink,true);
+    for(let i=0;i<8;i++) box(x,4.8-i*.26,mid-3.75,5.44,.23,.16,steel);
+    for(let i=-4;i<=4;i++) {
+      if(i===2) continue;
+      box(x+i*.8,5,mid,.79,.36,9,i%2?trim:tile,false,i===3?.3:0);
+    }
+    sign(name,x,5.9,mid-4.6,.25,index%2?pink:aqua,[2]);
+    oval(x-1,0,mid-4,3.4,1.15,2.2,frost);
+    // A drift of printouts from the last shift.
+    for(let i=0;i<15;i++) {
+      const sheet=new T.BoxGeometry(.42,.035,.6).rotateY(i*2.4);
+      put(sheet.translate(x*.6+Math.sin(i)*2,.11,-mid+5+i*.6),i%4?bone:rose);
+    }
+  }
+  // A dead carousel below the balcony. Some poles have lost their mounts.
+  if(index===8) {
+    const x=10, z=mid;
+    disc(x,.46,z,6.2,.98,grape,true);
+    ring(x,.98,z,6,.18,peach);
+    disc(x,4,z,.8,7,rose,true);
+    for(let j=0;j<12;j++) {
+      const a=tau*j/12, dx=Math.cos(a), dz=Math.sin(a);
+      const u=x+4.5*dx, v=z+4.5*dz, y=2.7+.53*Math.sin(a*3);
+      rod([u,1,v],[u,6,v],.09,silver);
+      if(j%3) {
+        oval(u,y,v,1.16,.53,.45,tile);
+        oval(u,y+.46,v,.52,.29,.52,rose);
+        rod([u+.68,y,v],[u+1.03,y+.99,v],.32,bone);
+        oval(u+1.28,y+.99,v,.57,.31,.32,bone);
+        for(const d of [-1,1]) rod([u+.65*d,y,v],[u+1.15*d,y-.89,v],.12,bone);
+      }
+      const roof = new T.CylinderGeometry(.15,6.3,3,3,1,false,a,tau/12);
+      put(roof.translate(x,7.5,-z),j%2?rose:bone);
+      oval(x+5.92*dx,5.93,z+5.92*dz,.48,.74,.48,j%4?grape:pink);
+    }
+    oval(x-2,.94,z-4,3,1,2,frost);
+  }
+  // Sun-bleached sale pennants and a clock stopped just before closing.
+  if(atrium && index%2) {
+    for(const a of [-1,1]) {
+      const x=9*a;
+      rod([x,41,mid],[x,23,mid],.08,steel);
+      box(x,19,mid,5,9,.16,a>0?rose:pool);
+      for(let j=0;j<6;j++) box(x-2+j*.8,14,mid,.76,1+random()*4,.15,a>0?rose:pool);
+      butterfly(x,19,mid-.4,1.06);
+    }
+  }
+  if(index===13) {
+    const z=mid-10;
+    for(const a of [-1,1]) rod([3*a,17,z],[3*a,40,z],.11,silver);
+    put(new T.CylinderGeometry(5,5,.75,36).rotateX(Math.PI/2).translate(0,16,-z),ink);
+    for(let i=0;i<12;i++) {
+      const a=tau*i/12;
+      box(4.3*Math.sin(a),16+4.3*Math.cos(a),z-.46,.24,.8,.14,i===4?steel:peach,false,-a);
+    }
+    rod([0,16,z-.66],[-3,16.3,z-.66],.21,tile);
+    rod([0,16,z-.66],[-2,19.46,z-.66],.13,pink);
+  }
+  if(index===16) {
+    const x=9;
+    box(x,2.4,mid,5,5,6,rose,true);
+    box(x,3.5,mid,5.2,2.3,6.2,glass);
+    box(x,5,mid,6,.35,7,bone);
+    sign('PAY',x,5.9,mid-3,.29,peach,[1]);
+    box(6,1,mid-4,1,2,1,steel,true);
+    for(let j=0;j<8;j++) box(6-.27*j,2+.82*j,mid-4,.34,.91,.3,j%2?rose:bone,false,.32);
+    oval(x,.2,mid-2,4,1.55,4,frost);
+  }
+  // Faded aquarium mobiles trail loose streamers above the left aisle.
+  if(aquarium) for(let j=0;j<3;j++) {
+    const x=-6-3*j,z=start+6+j*9,y=9+2*Math.cos(j+index);
+    rod([x,y,z],[x,20,z],.05,steel);
+    put(new T.SphereGeometry(2.35,12,5,0,tau,0,tau/4).translate(x,y,-z),j===1?rose:pool);
+    ring(x,y,z,2.34,.12,j===1?pink:aqua);
+    for(let k=-2;k<=2;k++) {
+      const u=x+k*.7;
+      rod([u,y,z],[u+.65,y-2,z+1],.07,tile);
+      rod([u+.65,y-2,z+1],[u,y-4+random(),z+2],.06,j===1?rose:pool);
+    }
+  }
   // Mesh positions are relative to the beginning of the mall. Section
   // boundaries use identical samples, independent of the streaming order.
   const bend = parts => {

@@ -39,7 +39,7 @@ test('snow, both escalators and the fountain rail connect to the exit at speed',
   const P = await import('../dream-slope/path.js');
   const start = P.plazaStart(), solid = new Solid(), mall = new Plaza(new Scene(),solid);
   const off = {x:300,y:-1600,z:-6700};
-  for(const lane of [0,-10.5,-6,10.5,'auto']) {
+  for(const lane of [0,-10.5,-3,10.5,'auto']) {
     const auto=lane==='auto';
     const line=t=>{
       const q=t-start;
@@ -60,7 +60,7 @@ test('snow, both escalators and the fountain rail connect to the exit at speed',
       assert.ok(!s.dream && s.v>14 && Number.isFinite(s.y),String(lane));
     }
     assert.ok(s.t>=start+955 && s.t<start+956 && Math.abs(s.x-P.centre(s.t))<6,String(lane));
-    if(lane===-6) assert.ok(grind>180);
+    if(lane===-3) assert.ok(grind>180);
     else if(Math.abs(lane)>9) assert.ok(deck>350);
     else assert.equal(grind+deck,0);
   }
@@ -72,4 +72,35 @@ test('snow, both escalators and the fountain rail connect to the exit at speed',
   assert.equal(solid.all.length,0);
   assert.equal(solid.shapes.size,0);
   assert.equal(mall.group.children.length,0);
+});
+
+test('jump onto the inside edges of both ramps and clear the broken exit at speed', async () => {
+  const { Ride } = await import('../dream-slope/ride.js');
+  const { Solid } = await import('../dream-slope/solid.js');
+  const { Plaza } = await import('../dream-slope/plaza.js');
+  const { Scene } = await import('../dream-slope/three.module.min.js');
+  const P = await import('../dream-slope/path.js');
+  const start=P.plazaStart(), solid=new Solid(), mall=new Plaza(new Scene(), solid);
+  const off={x:300,y:-1600,z:-6700};
+  for(const [x,toe,end] of [[-5.6,160,250],[5.6,576,825],[12,576,825]]) {
+    const s=new Ride(start+toe-25);
+    s.x=P.centre(s.t)+P.MALL_X+x;
+    s.dir=s.th=P.heading(s.t);
+    s.v=36; s.solid=solid; s.y=P.height(s.x,s.t);
+    s.vy=s.v*Math.tan(P.grade(s.x,s.t,s.dir));
+    let jumped=false, landed=false, launched=false, crossed=false;
+    for(let i=0;i<1200 && s.t<start+end;i++) {
+      if(i%3===0) { mall.update(s,off); solid.update(1/30,s,off); }
+      const q=s.t-start, axis=Math.max(-1,Math.min(1,(Math.atan((P.centre(s.t+14)+P.MALL_X+x-s.x)/14)-s.th)*5));
+      const pop=(!jumped && q>=toe-10) || (!launched && q>=734);
+      if(pop && q<734) jumped=true;
+      if(pop && q>=734) { assert.ok(s.roof); launched=true; }
+      s.step(1/90,{...idle,axis,pop,jump:q<toe-10 || q>690 && q<734},{auto:false});
+      if(s.roof && q>toe+10 && q<toe+55) landed=true;
+      if(q>=768 && s.air) crossed=true;
+      assert.ok(!s.dream && s.v>18, 'lane '+x+' at '+q);
+    }
+    assert.ok(jumped && landed && s.t>=start+end, 'lane '+x);
+    if(x>0) assert.ok(launched && crossed);
+  }
 });

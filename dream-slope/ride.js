@@ -2,7 +2,7 @@
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and whatever you hit goes flying: it costs you speed and never your line.
 // Only what is part of the mountain, cliffs, streets, a cathedral, stands its ground, and you slide along that.
-import { plazaAt, plazaLine, APPROACH, plazaRail, ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
+import { MALL_X, plazaAt, plazaLine, APPROACH, plazaRail, ground as height, below, hill, tram, aside, siding, vault, WIDE, FORK, centre, heading, halfWidth, kicker, base, rail, railTop, flume, PIPE, powder, CELL, slides, nave, indoors, yarn, streetAt, FRONT, BACK, WALL, SPLAY, lump } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
@@ -232,7 +232,20 @@ export class Ride {
     S.slideExit = Math.max(0, (S.slideExit || 0) - dt); const p = this.lined();
     const target = p?.f || rail(S.t) || rail(S.t + 12);
     const spinningOverRail = target && !S.slideExit && Math.abs(S.x - centre(S.t) - target.off) < 2;
-    if (!auto && !spinningOverRail && Math.abs(s) > .1) { const out = S.x - centre(S.t), home = out * Math.sin(S.dir) > 0 && out * s < 0 && Math.abs(out) > 9; S.dir = S.th = clamp(S.dir + s * (S.slideExit > 0 ? (s * (S.dir - S.exitHeading) < 0 ? 1.65 : .65) : home ? 1.9 : .22) * dt, -1.45, 1.45); } // you can lean a little in the air, and a good deal if it is to get back to the mountain
+    if (!auto && !spinningOverRail && Math.abs(s) > .1) { const offset = S.x - centre(S.t), out = Math.abs(offset - MALL_X) < 22 && plazaAt(S.t) ? offset - MALL_X : offset, home = out * Math.sin(S.dir) > 0 && out * s < 0 && Math.abs(out) > 9; S.dir = S.th = clamp(S.dir + s * (S.slideExit > 0 ? (s * (S.dir - S.exitHeading) < 0 ? 1.65 : .65) : home ? 1.9 : .22) * dt, -1.45, 1.45); } // you can lean a little in the air, and a good deal if it is to get back to the mountain
+    // A jump lined up with an escalator can drift off as the mall bends.
+    // Ease the heading into the landing zone unless steering away.
+    const mall = S.assist && !auto && S.x > centre(S.t)+25 && plazaAt(S.t);
+    if (mall) {
+      const side = mall.q>=128 && mall.q<224 ? -1 : mall.q>=544 && mall.q<672 ? 1 : 0;
+      const across = side*(S.x-centre(S.t)-MALL_X);
+      if (across>3 && across<15.5) {
+        const correction = clamp(across,6.5,12)-across;
+        const aim = Math.atan((centre(S.t+16)-centre(S.t)+side*correction)/16);
+        if (s*(aim-S.dir)>=-.025 && Math.abs(aim-S.dir)<.4)
+          S.dir = damp(S.dir,aim,4,dt);
+      }
+    }
     if (!auto) this.tricks(dt, input, s, left);
     const side = S.x - centre(S.t) - (p?.f.off || 0); S.help = damp(S.help, !auto && Math.abs(s) > .3 && s * side > -.6 * Math.abs(s) ? 0 : 1, 9, dt); // steer away from where the help would take you and it lets go, bit by bit but at once. Leave off and it comes back the same way
     if (!auto) {
