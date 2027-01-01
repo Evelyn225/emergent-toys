@@ -46,12 +46,13 @@ export const section = (y, [f, b, s, x = 0], a, sq = .86, out = 0) => { const q 
 
 // ---- the sheet. Two pictures, painted side by side: c is the colour, h how high it stands (half is flat)
 export class Cloth {
-  constructor() { const mk = () => { const c = document.createElement('canvas'); [c.width, c.height] = SHEET; return c.getContext('2d', { willReadFrequently: true }); }; this.c = mk(); this.h = mk(); this.h.fillStyle = '#808080'; this.h.fillRect(0, 0, ...SHEET); this.c.fillStyle = '#ffffff'; this.c.fillRect(0, 0, ...SHEET); }
+  constructor() { const mk = () => { const c = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas'); [c.width, c.height] = SHEET; return c.getContext('2d', { willReadFrequently: true }); }; this.c = mk(); this.h = mk(); this.h.fillStyle = '#808080'; this.h.fillRect(0, 0, ...SHEET); this.c.fillStyle = '#ffffff'; this.c.fillRect(0, 0, ...SHEET); }
   // paint inside one piece, in units of its own width and height: f(c, h, W, H)
   on(name, f) { const [x, y, w, h] = AT[name]; for (const q of [this.c, this.h]) { q.save(); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.translate(x, y); } f(this.c, this.h, w, h); this.c.restore(); this.h.restore(); return this; }
-  texture() { const [w, h] = SHEET, a = this.c.getImageData(0, 0, w, h).data, b = this.h.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4; d[o] = a[i]; d[o + 1] = a[i + 1]; d[o + 2] = a[i + 2]; d[o + 3] = b[i]; }
-    const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t; }
+  texture() { const [w, h] = SHEET, a = this.c.getImageData(0, 0, w, h).data, b = this.h.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4; d[o] = a[i]; d[o + 1] = a[i + 1]; d[o + 2] = a[i + 2]; d[o + 3] = b[i]; } return picture(d); }
 }
+// both of them as one picture for the card, which is then the only one to keep it
+export function picture(d) { const t = new THREE.DataTexture(d, ...SHEET, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.onUpdate = () => { t.image.data = null; }; t.needsUpdate = true; return t; }
 const gray = v => { const q = Math.round(clamp(.5 + v * .5) * 255); return `rgb(${q},${q},${q})`; };
 export const SEW = {
   fill(c, col, x, y, w, h) { c.fillStyle = col; c.fillRect(x, y, w, h); },

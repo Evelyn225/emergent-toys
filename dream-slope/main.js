@@ -27,7 +27,7 @@ import { below, cloth, SIT } from './legs.js';
 import { Glide, glance, Beat, even, spring } from './glide.js';
 import { Rider, OUTFITS, stance, lie as lying } from './rider.js';
 import { Comfy, COMFY } from './comfy.js';
-import { Dress, RAILS } from './dress.js';
+import { Dress } from './dress.js';
 import { bakeTowns, loadTowns } from './bake.js';
 import { Ready } from './ready.js';
 import { Held, ITEMS, FINISHES, labelOf, starter, nextFind as pick } from './items.js';
@@ -314,9 +314,10 @@ async function start() {
     rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const over = R.y - height(R.x, R.t), pipe = R.up && !R.way && flume(R.t), high = R.up ? 0 : smooth(.7, 3, over), to = R.way ? Math.atan(R.q.g) : pipe ? Math.atan((railTop(R.t + .8, pipe) - railTop(R.t - .8, pipe)) / 1.6) : lying(R.x, R.t, R.th, high, R.vy, S.v); R.lie = damp(R.lie ?? to, clamp(to, -.6, .6), high ? 6 : 16, dt); stance(rider.quaternion, { dir: R.th, tilt: R.lie, turn: -R.lean * .25, edge: -R.lean * .62 }); other.pose(dt, { crouch: R.crouch, lean: R.lean, air: !R.up && over > .15 ? 1 : 0, way: 0, speed: S.v });
   }
 
-  // what you ride down in. The board and the charm that were made to go with it come along
-  { const put = $('outfit').lastElementChild, own = o => ({ outfit: o.name, board: o.goes?.board || 'classic', charm: o.goes?.charm || 'none' }), all = RAILS.outfit; put.textContent = dress.names.outfit; let busy = 0;
-    $('outfit').onclick = e => { if (busy) return; const o = all[(dress.on.outfit + (e?.detail < 0 ? -1 : 1) + all.length) % all.length]; put.textContent = 'changing'; busy = setTimeout(() => { busy = 0; dress.wear(own(o)); dress.remember(); put.textContent = o.name; fresh = true; settle = 20; }, 60); }; } // sewing takes a moment, so the word for it is up first
+  // what you ride down in. The board and the charm that were made to go with it come along. Most times it is ready and waiting (see closet.js), and when it isn't the word for that is up first
+  { const put = $('outfit').lastElementChild, show = () => { put.textContent = dress.names.outfit; }, on = (names, way) => { dress.wear(names); dress.remember(); show(); fresh = true; settle = 20; if (menu.open) dress.stock(way); }; show(); let busy = false;
+    $('outfit').onclick = async e => { if (busy) return; const way = e?.detail < 0 ? -1 : 1, to = dress.along(way); if (!dress.ready(to)) { busy = true; put.textContent = 'changing'; await dress.fetch(to); busy = false; } on(to, way); };
+    dress.closet.send = (part, o) => { if (!document.body.classList.contains('ready')) return; if (part === 'cloth') renderer.initTexture(o); else ready.send(new THREE.Mesh(o, { rider: self, legs: vm.legs, arm: dress.arm }[part].material), cam, post.scene); }; }
   const HELP = 'dream-slope-assist', setHelp = v => { S.assist = v; if (!v) S.keep = 0; $('assist').lastElementChild.textContent = v ? 'on' : 'off'; }; try { setHelp(localStorage.getItem(HELP) === '1'); } catch { setHelp(false); } /* off, unless you have asked for it */ $('assist').onclick = () => { setHelp(!S.assist); try { localStorage.setItem(HELP, S.assist ? '1' : '0'); } catch { /* until the page closes */ } };
   const LAND = 'dream-slope-landing', setLand = v => { S.landing = v; $('landing').lastElementChild.textContent = v ? 'on' : 'off'; }; try { setLand(localStorage.getItem(LAND) === '1'); } catch { setLand(false); } $('landing').onclick = () => { setLand(!S.landing); try { localStorage.setItem(LAND, S.landing ? '1' : '0'); } catch { /* until the page closes */ } };
   const COMFY_ = 'dream-slope-comfy', LEVEL_ = Object.keys(COMFY), setComfy = v => { comfy.level = LEVEL_.includes(v) ? v : 'light'; $('comfy').lastElementChild.textContent = comfy.level; }; try { setComfy(localStorage.getItem(COMFY_)); } catch { setComfy(); } $('comfy').onclick = e => { setComfy(LEVEL_[(LEVEL_.indexOf(comfy.level) + (e?.detail < 0 ? -1 : 1) + LEVEL_.length) % LEVEL_.length]); try { localStorage.setItem(COMFY_, comfy.level); } catch { /* until the page closes */ } };
@@ -392,8 +393,8 @@ async function start() {
   // ---- stopping the clock
   const move = d => { const l = [...menu.querySelectorAll('button, input')].filter(b => b.offsetParent), q = l.indexOf(document.activeElement); l[q < 0 ? 0 : (q + d + l.length) % l.length].focus({ focusVisible: true }); sound.tap(0); }, nudge = d => { const b = document.activeElement; if (b?.matches('input')) { const was = b.value; if (d > 0) b.stepUp(); else b.stepDown(); if (b.value !== was) for (const e of ['input', 'change']) b.dispatchEvent(new Event(e)); } else if (b?.matches('.set')) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: d })); sound.tap(1); } };
   const menu = $('pause'), clear = () => { input.l = input.r = input.u = input.d = input.jump = input.axis = input.pitch = input.boost = input.pop = 0; fingers.clear(); };
-  function pause() { if (menu.open) return; clear(); drag = false; if (locked) { locked = false; document.exitPointerLock(); } menu.showModal(); $('resume').focus({ focusVisible: true }); document.body.classList.add('paused'); sound.rest(true); }
-  menu.addEventListener('close', () => { document.body.classList.remove('paused'); clear(); sound.rest(false); if (started) input.at = clock; fresh = true; tilt.settle(); });
+  function pause() { if (menu.open) return; clear(); drag = false; if (locked) { locked = false; document.exitPointerLock(); } menu.showModal(); $('resume').focus({ focusVisible: true }); document.body.classList.add('paused'); sound.rest(true); if (document.body.classList.contains('ready')) dress.stock(); }
+  menu.addEventListener('close', () => { dress.closet.rest(); document.body.classList.remove('paused'); clear(); sound.rest(false); if (started) input.at = clock; fresh = true; tilt.settle(); });
   $('open-pause').onclick = pause; $('resume').onclick = () => { menu.close(); if (!P.on && matchMedia('(hover: hover)').matches) lock(); }; $('again').onclick = () => location.reload(); let pressed = null; menu.addEventListener('pointerdown', e => { pressed = e.target; }); menu.addEventListener('click', e => { if (e.target === menu && pressed === menu) menu.close(); }); // (letting go of a slider out here isn't a click out here)
   $('to-run').onclick = () => { S.wake(); menu.close(); }; document.addEventListener('visibilitychange', () => { if (document.hidden && started) pause(); }); addEventListener('blur', () => { if (started && clock - input.at < 9) pause(); });
   let muted = false; function mute() { muted = !muted; sound.start(); sound.mute(muted); $('sound').lastElementChild.textContent = muted ? 'off' : 'on'; }

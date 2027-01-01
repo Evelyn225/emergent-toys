@@ -430,6 +430,11 @@ test('every slide comes from a water park or a windmill, goes back through it wi
   } finally { P.reseed(0); }
 });
 
+test('the doors beside the run are kilometres apart', async () => {
+  const P = await load('path.js'), { Terrain } = await load('terrain.js'), T = Object.create(Terrain.prototype); let n = 0, km = 0;
+  try { for (const seed of [0, 1, 2]) { P.reseed(seed); for (let k = 2; k < 1000; k++) { km += .048; n += T.things(k).filter(o => o.kind === 'door' && Math.abs(o.x - P.centre(o.t)) < 15).length; } } } finally { P.reseed(0); }
+  assert.ok(km / n > 3.5 && km / n < 8, `one every ${(km / n).toFixed(1)} km`);
+});
 test('a door lets you out beside the path, looking down it, with nothing in the way and something to see coming up', async () => {
   const P = await load('path.js'), { chooseDoor, outOf } = await load('doors.js'), { Terrain } = await load('terrain.js'), { Ride } = await load('ride.js'), { ways } = await slides(), T = Object.create(Terrain.prototype), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; let x = 7; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647, last = {};
   try { for (const seed of [0, 1, 2]) { P.reseed(seed); for (let i = 0; i < 14; i++) { const t = 700 + i * 2100, sights = []; for (let k = Math.floor(t / 720) + 4; k < t / 720 + 20; k++) { const w = ways.look(k); if (w) sights.push(['slide', w.c, 120]); } for (let n = 1; n < 20; n++) { const q = P.nave(n * P.ZONE); if (q && q.from > t + 1500) sights.push(['cathedral', q.from, 230]); }
