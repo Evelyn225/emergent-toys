@@ -180,3 +180,57 @@ test('riders wandering about in the mall keep moving and are seldom thrown round
   }
   assert.ok(smashed>time*.5 && turns<time/5, smashed+' smashed, '+turns+' turns in '+time);
 });
+
+// from the run on to one of the ways in, hands off once you are on it. tick: called after every step
+const wayIn = async (m, name, v, assist, tick) => {
+  const { P, start, mall, solid, off } = m, { WAYS } = await import('../dream-slope/plaza-plan.js'), { Ride } = await import('../dream-slope/ride.js');
+  const w = WAYS[name], s = new Ride(start + w.from - 85), did = { light: 0, glazing: 0 }; mall.clear(); s.assist = assist; s.v = v; s.solid = solid; s.vy = v * Math.tan(P.grade(s.x, s.t, s.dir));
+  s.on = (what, e) => { if (what === 'smash') { if (e.o.type in did) did[e.o.type]++; mall.smash(e.o, s, e.v); } };
+  for (let i = 0; i < 60 * 50 && s.t < start + 700; i++) {
+    mall.update(s, off, 1 / 60); solid.update(1 / 60, s, off); const q = s.t - start, d = 12;
+    const to = q < w.from + 12 ? P.plazaTrack(s.t + d) || (q < w.from ? 0 : w.x(q + d) + 50) : q > w.to + (name === 'roof' ? 110 : 10) ? P.plazaLine(q + d) : null;
+    const axis = to === null ? 0 : Math.max(-1, Math.min(1, (Math.atan((P.centre(s.t + d) + to - s.x) / d) - s.th) * 4));
+    for (let k = 0; k < 2; k++) s.step(1 / 120, { ...idle, axis }, { auto: false, hits: mall.hits });
+    tick?.(s, s.t - start, s.x - P.centre(s.t) - P.MALL_X, s.y - P.plazaFloor(s.t)); if (s.dream) break;
+  }
+  return { s, did };
+};
+
+test('up the ramp and down through the skylight, or over the bridge and in through its windows, slow or fast, with help or without', async () => {
+  const m = await inMall(), { Plaza } = await import('../dream-slope/plaza.js');
+  try { for (const seed of [0, 1, 2]) { m.P.reseed(seed); m.start = m.P.plazaStart(); for (const name of ['roof', 'bridge']) for (const v of [9, 24, 44]) for (const assist of [false, true]) {
+    const what = [seed, name, v, assist].join(' '); let top = 0, in_ = null, low = 9, slow = 99; const { s, did } = await wayIn(m, name, v, assist, (s, q, x, y) => { if (q > 60) slow = Math.min(slow, s.v); top = Math.max(top, y); if (q > 30 && q < 660 && Math.abs(x) < 21 && y < 18) { in_ ??= q; low = Math.min(low, y); } });
+    assert.ok(!s.dream && s.t >= m.start + 700, what + ': never got through'); assert.ok(in_ !== null && in_ < (name === 'roof' ? 215 : 360), `${what}: in at ${in_}`); assert.ok(low > -.3, what + ': under the floor'); assert.ok(slow > 8, `${what}: down to ${slow}`);
+    if (name === 'roof') assert.ok(top > 20.9 && did.light >= 3, `${what}: ${top}, ${did.light} panes`); else assert.ok(Math.abs(top - 7) < 3 && did.glazing === 2, `${what}: ${did.glazing} windows`);
+  } } } finally { m.P.reseed(0); } assert.ok(Plaza);
+});
+
+test('the camera comes in with you, by the roof and by the bridge, and never jumps', async () => {
+  const m = await inMall(), { P } = m, { passage, behind } = await import('../dream-slope/follow.js');
+  for (const name of ['roof', 'bridge']) for (const v of [16, 36]) { let p = null, yaw = null, high = 0, was = null, y0 = 0, out = 0, kept = 0; const o = {};
+    await wayIn(m, name, v, false, (s, q, x, y) => { if (yaw === null) { yaw = s.dir; high = s.y; } yaw += (s.dir - yaw) * (1 - Math.exp(-4.5 / 60)); high = Math.max(s.y - 3, Math.min(s.y + 3, high + (s.y - high) * (1 - Math.exp(-(s.air ? 7 : 12) / 60)))); const back = 3.9 + s.v * .035, X = s.x - Math.sin(yaw) * back, T = s.t - Math.cos(yaw) * back; p = passage(s, p);
+      behind(s, p, X, T, high + 2.6, { near: [], hits: [], solid: s.roof?.it || s.air && s.bail != null || m.mall.inside ? m.solid : null }, o, 1 / 60); assert.ok([o.x, o.y, o.t].every(Number.isFinite)); const c = [o.x - s.x, o.y - s.y, o.t - s.t];
+      if (was && Math.abs(s.y - y0) < 1) assert.ok(Math.hypot(...c.map((n, i) => n - was[i])) < 1.3, `${name} ${v}: it jumps ${c.map((n, i) => (n - was[i]).toFixed(1))} at ${q | 0}, ${x.toFixed(1)}, ${y.toFixed(1)}`); was = c; y0 = s.y;
+      if (q > 370 && q < 640) { kept++; if (Math.abs(o.x - P.centre(o.t) - P.MALL_X) > 21) out++; } });
+    assert.ok(kept > 200 && !out, `${name} ${v}: ${out} of ${kept} from outside`); }
+});
+
+test('the edges of the upper floors can be ground, from the foot of one escalator to the foot of the other, and you can get off either side', async () => {
+  const m = await inMall(), { P, start, mall, go, at } = m, edge = -4;
+  const on = (q, x, y, v = 24) => { mall.clear(); const s = at(q, x, v); s.y = P.plazaFloor(s.t) + y; s.air = .01; s.vy = -6; s.assist = false; s.on = (what, e) => { if (what === 'smash') mall.smash(e.o, s, e.v); }; return s; };
+  const grind = (s, lean) => { let n = 0; for (let i = 0; i < 400 && !s.grind; i++, n++) go(s, () => s.air ? 0 : lean); assert.ok(s.grind, `never got on: ${s.t - start | 0}, ${(s.x - P.centre(s.t) - P.MALL_X).toFixed(1)}, ${(s.y - P.plazaFloor(s.t)).toFixed(1)}`); };
+  { const s = on(150, edge, 0); let last = 0; for (let i = 0; i < 60 * 20 && s.t < start + 520; i++) { go(s, () => s.grind ? 0 : Math.max(-1, Math.min(1, (Math.atan((P.centre(s.t + 12) + P.MALL_X + edge - s.x) / 12) - s.th) * 5))); if (s.grind) last = s.t - start; else assert.ok(s.t < start + 175 || last > 500, `off it at ${last}`); } assert.ok(last > 500, `${last}`); }
+  for (const [q, x, y, side] of [[240, -4, 7, 1], [240, 14.5, 7, -1], [40, -16, 7, 1], [40, 16, 14, -1], [590, 4, 1.05, -1]]) { const s = on(q, x - side * 1.6, y + .3); grind(s, side * .35); assert.ok(Math.abs(s.x - P.centre(s.t) - P.MALL_X - x) < .5); }
+  for (const way of [-1, 1]) { const s = on(240, edge - 1.5, 7.3); grind(s, .35); let t = 0; while (s.grind && t++ < 200) go(s, () => way); for (let i = 0; i < 260 && (s.air || i < 5); i++) go(s, () => 0); const y = s.y - P.plazaFloor(s.t); assert.ok(way < 0 ? Math.abs(y - 7) < .4 : Math.abs(y) < .4, `off to the ${way}, and down at ${y.toFixed(1)}`); }
+  { const s = on(240, edge, 9); grind(s, 0); } // from above
+  { const s = on(240, edge - 7, 7.3); s.dir = s.th = P.heading(s.t) + .9; for (let i = 0; i < 90; i++) { go(s, () => 0); assert.ok(!s.grind, 'straight at it, you go over'); } }
+});
+
+test('nothing of what holds them up is in your way on the ramps: up the middle, or a little to either side, you go straight', async () => {
+  const m = await inMall(), { P, start, mall, solid, off } = m, { WAYS } = await import('../dream-slope/plaza-plan.js'), { Ride } = await import('../dream-slope/ride.js');
+  for (const [name, from, to] of [['roof', -62, 54], ['bridge', 219, 272]]) for (const v of [12, 26, 40]) for (const dx of [-2.6, -1, 0, 1, 2.6]) {
+    mall.clear(); const s = new Ride(start + from), w = WAYS[name]; s.assist = false; s.solid = solid; s.v = v; s.x = P.centre(s.t) + P.MALL_X + w.x(from) + dx; s.y = P.plazaFloor(s.t) + w.y(from) + .3; s.air = .01; s.vy = -3; s.dir = s.th = P.heading(s.t); let hit = 0; const b = s.beside_; s.beside_ = (...a) => { const r = b.apply(s, a); if (r) hit++; return r; };
+    for (let i = 0; i < 60 * 20 && s.t < start + to; i++) { mall.update(s, off, 1 / 60); solid.update(1 / 60, s, off); const way = P.centre(s.t + 12) + P.MALL_X + w.x(s.t - start + 12) + dx; for (let k = 0; k < 2; k++) s.step(1 / 120, { ...idle, axis: Math.max(-1, Math.min(1, (Math.atan((way - s.x) / 12) - s.th) * 4)) }, { auto: false, hits: mall.hits }); }
+    assert.equal(hit, 0, `${name} ${v} ${dx}: into something`); assert.ok(s.t >= start + to && Math.abs(s.y - P.plazaFloor(s.t) - w.y(s.t - start)) < 1.5, `${name} ${v} ${dx}: ${s.t - start | 0}, ${(s.y - P.plazaFloor(s.t)).toFixed(1)}`);
+  }
+});

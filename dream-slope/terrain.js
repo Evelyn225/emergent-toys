@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { plazaAt, plazaLine, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { plazaAt, plazaLine, plazaSides, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -24,6 +24,7 @@ function inMall(x, t) {
   const p = plazaAt(t, APPROACH);
   if (!p) return false;
   const d = x - centre(t);
+  if (d > 7.5 && d < 30 && plazaSides(p.q)) return true; // the ramps up into it
   return d > 5 && Math.abs(d - plazaLine(p.q)) < (p.q < -45 || p.q > PLAZA + 45 ? 14 : 34);
 }
 

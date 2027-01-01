@@ -101,3 +101,22 @@ export function open(x, q) {
   const r = roofAt(clamp(q, 0, 767)); if (!r) return 1; if (Math.abs(x) > r.glass || q < 0) return q < 0 ? 1 : 0;
   return clear(pane(Math.floor(x / PANE[0]), Math.floor(q / PANE[1])));
 }
+
+// ---- the ways in that aren't the doors. Both start beside the run, climb more gently than the mountain falls, so that you never lose way on them, and come round to
+// the right by themselves. One goes up on to the roof, where the glass doesn't hold you; the other is a footbridge with a window across each end of it
+export const TOP = 21.1, OUTER = 25.5, EAVES = 224; // the roof of the arcade: how high, how far out, and where the tall part of the building begins
+const bend = (q, a, b, k) => q <= a ? 0 : q >= b ? k * (b - a) / 2 + k * (q - b) : k * (q - a) ** 2 / (2 * (b - a)); // straight on, then turning, then straight on again
+const climb = (q, a, b, y0, y1, soft = 14) => { const s = (y1 - y0) / (b - a - soft / 2), l = b - soft; return q >= b ? y1 : q <= l ? y0 + s * (q - a) : y1 - s * (b - q) ** 2 / (2 * soft); }; // evenly, and levelling out at the top
+export const WAYS = {
+  roof: { from: -70, to: 118, half: 4.5, clip: -OUTER, x: q => -35.5 + bend(q, 56, 86, .34), y: q => climb(q, -70, 74, -2.2, TOP), left: 117, right: 86.5 },
+  bridge: { from: 211, to: 348, half: 4.2, clip: -WALL, x: q => -36 + bend(q, 277, 301, .32), y: q => climb(q, 211, 276, -2.2, 7, 12), left: 348, right: 320, shut: 277, over: 11.6 }, // shut: where it gets a roof
+};
+export const edges = (w, q) => { const m = w.x(q), s = w.x(q + .5) - w.x(q - .5), h_ = w.half * Math.hypot(1, s); return [Math.min(m - h_, w.clip), Math.min(m + h_, w.clip)]; }; // its two sides there
+export const HOLE = { outer: [304, 340], inner: [320, 348], y0: 7, y1: 11.6 }; // what is knocked through for the bridge, in the two skins of the wall
+// the roof of the arcade at x: flat at the sides, and the glass
+export const glassY = x => TOP + (25 - TOP) * (1 - Math.min(11, Math.abs(x)) / 11);
+// what there is to stand on out there, under y, or null
+export function outAt(x, q, y) {
+  let best = null; for (const w of Object.values(WAYS)) if (q > w.from && q < w.to) { const [a, b] = edges(w, q), v = w.y(q); if (x > a && x < b && v < y && (best === null || v > best)) best = v; }
+  if (q > 0 && q < EAVES && Math.abs(x) < OUTER && Math.abs(x) > 11 && TOP < y) best = TOP; return best;
+}
