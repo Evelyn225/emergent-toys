@@ -349,7 +349,7 @@ async function start() {
   function pull_() { if (tilt.on || P.on) return; for (const f of fingers.values()) if (f.lead) { if (S.air || f.popped && f.now < f.rest) f.rest = f.now; const far = f.now - f.rest; input.d = !S.air && far > (input.d ? 35 : 60) ? 1 : 0; } } // measured from where the finger was when you last had the snow under you
   function tip_(dt) { pull_(); if (!tilt.on || !started || P.on) return; input.axis = tilt.read(dt); let l = 0, r = 0; for (const f of fingers.values()) if (clock - f.at > .16 && !f.popped) { if (f.x < innerWidth / 2) l = 1; else r = 1; } input.d = l && !S.air ? 1 : 0; input.boost = r; input.jump = r && S.air ? 1 : 0; }
   // ---- a controller. Left stick carves and spins, right stick looks, triggers brake and boost
-  let settle = 0; const P = { was: [], on: false, rest: 0, step: 0, hum: 0, x: 0 }, HOLD = { l: 14, r: 15, u: 12 };
+  let settle = 0; const P = { was: [], on: false, rest: 0, step: 0, hum: 0, x: 0 }; // the d-pad is the music player's, all of it
   const bend = (v, dead = .14) => { const a = Math.abs(v); return a < dead ? 0 : Math.sign(v) * Math.pow(Math.min(1, (a - dead) / (.96 - dead)), 1.35); }; // fine near the middle, all of it at the edge
   const find = () => { try { const all = [...(navigator.getGamepads?.() || [])].filter(p => p?.connected); return all.find(p => p.mapping === 'standard') || all[0]; } catch { return null; } }; // some pages aren't allowed to ask
   const rumble = (weak, strong, ms) => { if (!P.on || calm) return; try { find()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, weakMagnitude: clamp(weak), strongMagnitude: clamp(strong) })?.catch?.(() => {}); } catch { /* no motors */ } };
@@ -358,16 +358,15 @@ async function start() {
     const p = find(); if (!p) { if (P.was.length) { P.was = []; clear(); padded(false); if (started) pause(); } return; } // it came unplugged
     const now = Array.from({ length: 17 }, (_, i) => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > .3); }), hit = i => now[i] && !P.was[i], up = i => !now[i] && P.was[i], [ax = 0, ay = 0, bx = 0, by = 0] = p.axes, any = now.some(Boolean) || Math.hypot(ax, ay) > .3 || Math.hypot(bx, by) > .3; if (any) padded(true);
     if (menu.open) {
-      const dir = now[13] || ay > .5 ? 1 : now[12] || ay < -.5 ? -1 : 0, way = dir ? 0 : now[15] || ax > .5 ? 1 : now[14] || ax < -.5 ? -1 : 0; if (!dir && !way) P.step = 0; else if (!P.step || performance.now() > P.rest) { P.rest = performance.now() + (P.step ? 160 : 380); P.step = 1; if (dir) move(dir); else nudge(way); }
+      deck.padWas = [...now]; const dir = now[13] || ay > .5 ? 1 : now[12] || ay < -.5 ? -1 : 0, way = dir ? 0 : now[15] || ax > .5 ? 1 : now[14] || ax < -.5 ? -1 : 0; if (!dir && !way) P.step = 0; else if (!P.step || performance.now() > P.rest) { P.rest = performance.now() + (P.step ? 160 : 380); P.step = 1; if (dir) move(dir); else nudge(way); }
       const go = hit(0), back = hit(1) || hit(9); P.was = now; if (go) (menu.contains(document.activeElement) && document.activeElement.matches('button, input') ? document.activeElement : $('resume')).click(); else if (back) menu.close(); return;
     }
     if (hit(9)) { P.was = now; pause(); return; } deck.pad(now);
     { const g = glance(bx, by, now[11]); if (g.x || g.y || P.look) { head.tx = g.x; head.ty = g.y; head.at = clock; } P.look = g.x || g.y; } // press it in to look behind you
     const x = bend(ax); if (x || P.x) input.axis = x; P.x = x; input.pitch = S.air ? Math.abs(ay) > .45 ? clamp(-ay * 1.15, -1, 1) : 0 : 0;
-    for (const k in HOLD) if (now[HOLD[k]] !== !!P.was[HOLD[k]]) input[k] = +now[HOLD[k]];
-    const some = l => l.some(i => now[i]), did = l => l.some(i => P.was[i]); if (some([6, 1, 13]) !== did([6, 1, 13])) input.d = +some([6, 1, 13]); if (now[7] !== !!P.was[7]) input.boost = +now[7];
+    const some = l => l.some(i => now[i]), did = l => l.some(i => P.was[i]); if (some([6, 1]) !== did([6, 1])) input.d = +some([6, 1]); if (now[7] !== !!P.was[7]) input.boost = +now[7];
     if (hit(0)) { input.jump = 1; wake(); } else if (up(0)) letGo(); if (hit(2)) look_at(); if (hit(4) || hit(5)) swap(); if (hit(3)) look_();
-    if (any) { input.at = clock; if (!started && (x || now.some(Boolean))) wake(); }
+    if (now.some(Boolean) || Math.hypot(ax, ay) > .3 || Math.hypot(bx, by) > .3) { /* what the player took for itself isn't riding */ input.at = clock; if (!started && (x || now.some(Boolean))) wake(); }
     if (clock > P.hum) { P.hum = clock + .1; if (S.grind) rumble(.35, .12, 130); else if (S.skid > .3 && !S.air) rumble(.22 * S.skid, .16 * S.skid * Math.min(1, S.v / 20), 130); else if (S.boosting > .5 && !S.air) rumble(.12, .05, 130); } P.was = now;
   }
   const look_ = () => { chase = !chase; fresh = true; settle = 20; $('view-mode').lastElementChild.textContent = chase ? 'third person' : 'first person'; }; $('view-mode').onclick = look_; if (Q.get('view') !== 'first') look_(); // third person by default; ?view=first opts into first person
