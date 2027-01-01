@@ -5,13 +5,13 @@ on:
 permissions:
   contents: read
 jobs:
-  time:
-    runs-on: windows-latest
-    timeout-minutes: 35
+  pix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        x: ['seed=1', 'seed=2', 'seed=4']
+        x: ['SKIP=730 node tools/zz-pix.mjs . 3 tunnel 1.5 "" 45', 'SKIP=500 node tools/zz-pix.mjs . 2 tunnel 6 "" 90', 'HOLD=1 SKIP=560 node tools/zz-pix.mjs . 4 "" 9 "" 90']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -19,5 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node tools/zz-load.mjs . "${{ matrix.x }}"
-        env: { DIRS: '1', RIDE: '66', STEP: '1', TRY: 'game;.;game;.', QUICK: '1' }
+      - run: ${{ matrix.x }}
