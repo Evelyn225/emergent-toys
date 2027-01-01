@@ -125,101 +125,6 @@ function railRoof() {
   return finish();
 }
 
-// High Tide. Below the diving boards the whole pool is dry. Above them
-// the surface is still there, with the lane ropes pressed up against it.
-const tile = [.58,.88,.83,.65], ink = [.018,.10,.21,.65], blue = [.04,.39,.54,.65],
-  coral = [.94,.21,.1,.75], white = [.94,.97,.81,.65], light = [.83,1,.85,2.2],
-  water = [.055,.56,.61,.02];
-
-function basin() {
-  const { slab, rod, oval, finish } = kit();
-  for (const s of [-1,1]) {
-    slab(14*s,1.75,-8,8,7.5,16,tile);
-    slab(14*s,10,-8,8,9,16,ink);
-    slab(10*s,3.65,-8,.1,.45,16,blue);
-    slab(10*s,5.32,-8,.25,.27,16,white);
-    // Recessed changing cubicles, lit from inside their soffits.
-    for (let j=0;j<4;j++) {
-      const z = -2-4*j;
-      slab(10*s,7.12,z,.16,3.2,3.6,blue);
-      slab(9.98*s,7.08,z,.23,3.06,2.84,j===2 ? coral : tile);
-      for (const d of [-1,1]) {
-        slab(9.81*s,7.1,z+d*.07,.09,3.05,.08,ink);
-        slab(9.74*s,7,z+d*.21,.08,.67,.06,pearl);
-      }
-      slab(9.69*s,8.96,z,.48,.13,2.65,light);
-      oval(9.93*s,2.32,z,.15,.34,.34,mint);
-    }
-    slab(13.7*s,9.42,-8,8.7,.65,16,white);
-    for (const y of [10.2,10.72]) rod([9.6*s,y,0],[9.6*s,y,-16],.055,pearl);
-    for (const z of [-2,-6,-10,-14]) rod([9.6*s,9.7,z],[9.6*s,10.72,z],.06,pearl);
-    slab(10*s,12.4,-8,.11,.28,16,mint);
-    slab(14*s,14.5,-8,8,.8,16,blue);
-  }
-  return finish();
-}
-
-function ceiling() {
-  const { slab, rod, finish } = kit();
-  slab(0,14.61,-8,20,.32,16,water);
-  for (const s of [-1,1]) {
-    for (const x of [2.5,7.5]) {
-      for (let i=0;i<16;i++) rod([s*x,14.4,-i],[s*x,14.4,-i-1],.136,i%4===0 ? coral : white);
-    }
-    slab(s*9.52,14.06,-8,.94,.45,16,light);
-    slab(s*9.1,13.64,-8,.28,.63,16,blue);
-  }
-  return finish();
-}
-
-function diving() {
-  const { slab, rod, tube, add, finish } = kit();
-  for (const s of [-1,1]) {
-    const z = s===1 ? -4 : -12;
-    slab(11*s,20,z,2.5,14,3,white);
-    for (let i=0;i<3;i++) {
-      const y=13.45+i*5, x=5-i*1.35;
-      slab((x+12)*s/2,y,z,12-x,.68,2.8,tile);
-      slab(x*s,y+.41,z,4,.19,1.47,coral);
-      slab(6.9*s,y-.4,z,3.7,.15,.42,light);
-      for (const e of [-1,1]) {
-        tube([[s*(x+1),y+.3,z+e],[s*(x+1),y+1.35,z+e],[s*6.5,y+1.5,z+e],[s*10,y+1.5,z+e]],.064,pearl,12);
-      }
-    }
-    // The ladder comes down from a different level on each side.
-    const p = z+3*s;
-    for (const d of [-.52,.52]) {
-      tube([[9.62*s,1,p+d],[9.62*s,8.8,p+d],[9.62*s,10.38,p+d],[10.32*s,10.38,p+d],[10.32*s,9.6,p+d]],.067,pearl,20);
-    }
-    for (let j=0;j<21;j++) rod([9.61*s,1.5+j*.38,p-.52],[9.61*s,1.5+j*.38,p+.52],.064,pearl);
-    add(new T.TorusGeometry(.74,.21,6,24).rotateY(Math.PI/2).translate(s*9.46,5,z),coral);
-    for (const e of [-1,1]) slab(9.45*s,5+e*.75,z,.44,.44,.27,milk);
-  }
-  return finish();
-}
-
-// A recursive grid seen head on down the length of the pool.
-// Build the border out of four strips, then repeat in each corner opening.
-function gallery() {
-  const { slab, finish } = kit();
-  function frame(x,y,w,k) {
-    const r=w/3;
-    for (const s of [-1,1]) {
-      slab(x+s*r,y,-8,r*.22,w,k+1,tile);
-      slab(x,y+s*r,-8,w,r*.22,k+1,white);
-      slab(x,y+s*r-.13*r,-7.5+k*.5,w,.052*r,.25,mint);
-    }
-    if (k) for (const a of [-1,1]) for (const b of [-1,1]) frame(x+a*r,y+b*r,r,k-1);
-  }
-  frame(0,30,32,2);
-  for (const s of [-1,1]) {
-    slab(s*14,18,-8,6,8,4,blue);
-    slab(s*11,12,-8,3,7,4,white);
-    slab(s*14,19,-5.92,5.7,.52,.2,light);
-  }
-  return finish();
-}
-
 // Paired ticket machines under the station clock. The enamel lid wraps
 // the ends of the oval window bands that run down both platforms.
 function tickets() {
@@ -245,24 +150,6 @@ function tickets() {
   return finish();
 }
 
-function depthMarkers() {
-  const { slab, rod, add, finish } = kit();
-  for (const s of [-1,1]) {
-    const x = 14*s;
-    slab(x,6,.06,7.94,16,.22,blue);
-    slab(x,8,.21,5.64,12,.21,white);
-    slab(x,8,.36,1.23,12,.18,ink);
-    slab(x,3,.37,4,.96,.19,ink);
-    for (let j=0; j<12; j++) slab(x+s*3.35,j+1,.23,j%3 ? .51 : 1,.17,.19,light);
-    add(new T.TorusGeometry(1.52,.4,8,32).translate(x,10,.81),coral);
-    for (const e of [-1,1]) {
-      slab(x,10+e*1.5,.82,.48,.83,.83,milk);
-      rod([x+e*2.57,1,.47],[x+e*2.57,13.7,.47],.084,pearl);
-    }
-  }
-  return finish();
-}
-
 // Small fixed batches, shared by every appearance. Keep the sky open above
 // the jump and use the towers to mark the edges of the submerged stretches.
 export const concourses = {
@@ -272,12 +159,5 @@ export const concourses = {
     [dial, i => i===0 || i===15],
     [ribbon, i => [0,4,8,12,15].includes(i)],
     [railRoof, i => i>4 && i<12 && i!==8]
-  ],
-  tide: [
-    [basin, () => true],
-    [depthMarkers, i => i===0],
-    [ceiling, i => (i>=1 && i<=4) || (i>=10 && i<=14)],
-    [diving, i => [0,5,9,15].includes(i)],
-    [gallery, i => [1,3,6,8,11,13].includes(i)]
   ]
 };

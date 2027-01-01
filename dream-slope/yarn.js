@@ -141,7 +141,7 @@ export class Yarn {
   }
   async build(wait) { for (const _ of this.make()) await wait(); }
   update(S, off, eye) {
-    const n = streetAt((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300; if (!this.group.visible) return; for (const m of this.all) m.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
+    const n = streetAt((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300 && (n.kind === 'yarn' || !!this.routes[n.kind]); /* the others are in annex.js */ if (!this.group.visible) return; for (const m of this.all) m.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
     for (let i = 0; i < YARN / LEN; i++) { const a = n.from + i * LEN, b = a + LEN, x = centre(a), y = base(a), k = (i * 3 + n.n + (i >> 2)) % KINDS, d = Math.abs(a + LEN / 2 - et), mix = 1 - smooth(NEAR - 8, NEAR + 8, d), put = (m, lo, hi, lift, sway) => { e[0] = 1; e[1] = e[2] = 0; e[3] = lo; e[4] = sway; e[5] = 1 + lift; e[6] = 0; e[7] = hi; e[8] = -(centre(b) - x) / LEN; e[9] = -(base(b) - y) / LEN; e[10] = 1; e[11] = i; e[12] = x - off.x - 11 * sway; e[13] = y - off.y - 11 * lift; e[14] = -a - off.z; e[15] = 1; m.setMatrixAt(m.count++, this.m); };
       if (this.routes[n.kind]) {
         for (const batch of this.routes[n.kind]) if (batch.at(i)) put(batch.mesh, 0, 1480, 0, 0);

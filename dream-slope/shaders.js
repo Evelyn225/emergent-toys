@@ -541,7 +541,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { SUGAR: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef RUST
@@ -765,24 +765,6 @@ void main() {
     c += vec3(.9,.4,.67) * pow(max(0.,1.-abs(R.y+.18)),30.) * .46;
   }
   c += alb * vec3(.21,.045,.12) * (.55 + uNight);
-#endif
-#ifdef TIDE
-  // Keep grout small at a distance. The suspended pool is continuous
-  // across the seams, so sample ripples in world space along the run.
-  vec2 tileUV = vec2(abs(G.x) > .7 ? vO.z : vO.x, abs(G.y) > .7 ? vO.z : vO.y) * 4.;
-  vec2 px = fwidth(tileUV) + .001;
-  vec2 edge = smoothstep(vec2(0.),px+.027,abs(fract(tileUV+.5)-.5));
-  if (abs(vC.a-.65) < .01) {
-    c *= 1. - .42 * (1.-edge.x*edge.y) * (1.-smoothstep(.15,.8,max(px.x,px.y)));
-  }
-  if (vC.a < .05) {
-    vec2 p = vec2(vO.x,vP.z) * .066;
-    vec3 a = texture(uNoise,p+uTime*.016).rgb;
-    vec3 b = texture(uNoise,p.yx*1.7-uTime*.022).rgb;
-    float line = pow(max(0.,1.-abs(a.r+b.b-1.)),9.);
-    c = alb * (.48 + .58*a.g + .33*b.r) + vec3(.53,.98,.88) * line * .58;
-  }
-  c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
 #ifdef FAR

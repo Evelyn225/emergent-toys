@@ -29,7 +29,7 @@ function inMall(x, t) {
 
 export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
-const FINE = []; { const q = [0]; let a = 0; while (a < 470) { a += a > 14 && a < 48 ? .85 : a < 150 ? Math.min(.62 + a * .047, 2.6) : .62 + a * .06; q.push(a); } for (let i = q.length - 1; i > 0; i--) FINE.push(-q[i]); FINE.push(...q); } // what you are riding on, out to the sides too
+export const FINE = []; { const q = [0]; let a = 0; while (a < 470) { a += a > 14 && a < 48 ? .85 : a < 150 ? Math.min(.62 + a * .047, 2.6) : .62 + a * .06; q.push(a); } for (let i = q.length - 1; i > 0; i--) FINE.push(-q[i]); FINE.push(...q); } // what you are riding on, out to the sides too
 const M4 = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
 
 const INDEX = [];
@@ -142,6 +142,7 @@ function signTexture() { const c = document.createElement('canvas'); c.width = 1
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
   if (plazaAt(t) && Math.abs(x - centre(t) - MALL_X) < 24) return 0;
+  if (Math.abs(x - centre(t)) < 10 && streetAt(t)?.kind === 'tide') return 0;
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
   return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t))) * (indoors(t) && Math.abs(x - centre(t)) < 14 ? 0 : 1 - lane(x, t));
 }

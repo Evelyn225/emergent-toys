@@ -216,6 +216,8 @@ export function lane(x, t) {
     const u = Math.abs(x - centre(t) - plazaLine(p.q));
     if (u < 8) return 1 - smooth(5, 8, u);
   }
+  // the bottom of the pool: nothing grows up through the tiles
+  const pool = streetAt(t); if (pool?.kind === 'tide' && Math.abs(x - centre(t)) < 10) return .8 * smooth(0, 12, Math.min(t - pool.from, pool.to - t));
   const way = Math.max(onTrail(x, t), strip(x, t), forkLane(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
   const pool = streetAt(t);
