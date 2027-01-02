@@ -103,7 +103,7 @@ export function front(lod) {
 // eight metres of duct, with a lit edge so you can see where to put your board, or of rail between two posts. 0 is the top of it
 export function duct(high) {
   const k = new Heap(); if (high) { k.brick(-.40, .40, -.46, -.02, -8, 0, STEEL, K.duct); for (const e of [-1, 1]) k.brick(e * .39, e * .45, -.10, -.03, -8, 0, WHITE, K.edge); for (let i = 0; i < 3; i++) { const z = -(i + .5) * 8 / 3; k.brick(-.45, .45, -.51, .0, z - .05, z + .05, STEEL, K.metal); } for (const e of [-1, 1]) k.line([e * .44, -.3, -4], [e * 5.8, 8.8, -4], .018, 0, 1, STEEL, K.wire); }
-  else { k.brick(-.07, .07, -.10, 0, -8, 0, STEEL, K.duct); k.brick(-.05, .05, -.16, -.10, -8, 0, WHITE, K.edge); for (const s of [1, 5]) k.brick(-.04, .04, -1.6, -.1, -s - .04, -s + .04, STEEL, K.metal); } return k.geometry();
+  else { k.brick(-.07, .07, -.10, 0, -4, 0, STEEL, K.duct); k.brick(-.05, .05, -.16, -.10, -4, 0, WHITE, K.edge); for (const s of [1]) k.brick(-.04, .04, -1.6, -.1, -s - .04, -s + .04, STEEL, K.metal); } return k.geometry();
 }
 // the way in: posts and three green roofs over the snow, with the name of the place on it. Nobody can read it
 export function gate() {
@@ -119,7 +119,7 @@ export class Alley {
   async build(wait) {
     const T = U.uSigns.value = new THREE.DataTexture(this.lit, 64, 4, THREE.RGBAFormat, THREE.FloatType); T.minFilter = T.magFilter = THREE.NearestFilter; T.needsUpdate = true;
     const mat = alleyMaterial(), inst = (g, n, m = mat) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; }; this.bays = [];
-    for (let i = 0; i < KINDS; i++) { this.bays.push([0, 1, 2].map(l => inst(bay(i, l), 60))); await wait(); } this.ducts = [inst(duct(false), 20), inst(duct(true), 20)]; this.gates = inst(gate(), 2); this.fronts = [0, 1].map(l => inst(front(l), 2)); this.aura = inst(new THREE.PlaneGeometry(2, 2), 120, auraMaterial()); this.aura.renderOrder = 3; for (const m of [...this.bays.flat(), ...this.ducts, ...this.fronts, this.gates]) m.renderOrder = -4; this.all = [...this.bays.flat(), ...this.ducts, ...this.fronts, this.gates, this.aura]; this.m = new THREE.Matrix4();
+    for (let i = 0; i < KINDS; i++) { this.bays.push([0, 1, 2].map(l => inst(bay(i, l), 60))); await wait(); } this.ducts = [inst(duct(false), 40), inst(duct(true), 20)]; this.gates = inst(gate(), 2); this.fronts = [0, 1].map(l => inst(front(l), 2)); this.aura = inst(new THREE.PlaneGeometry(2, 2), 120, auraMaterial()); this.aura.renderOrder = 3; for (const m of [...this.bays.flat(), ...this.ducts, ...this.fronts, this.gates]) m.renderOrder = -4; this.all = [...this.bays.flat(), ...this.ducts, ...this.fronts, this.gates, this.aura]; this.m = new THREE.Matrix4();
   }
   kind(i) { const n = this.now.n * 7 + 3; let k = hash2(i, n) * KINDS | 0; if (k === (hash2(i - 1, n) * KINDS | 0)) k = (k + 3) % KINDS; return k; }
   // what colour everything is, and which of them can't hold it
@@ -138,7 +138,7 @@ export class Alley {
       const a = f + i * BAY, b = a + BAY, x = centre(a), y = base(a), cx = (centre(b) - x) / BAY, cy = (base(b) - y) / BAY, d = Math.hypot(a + 4 - et, Math.abs(ex) < 12 ? 0 : ex); ball.center.set(x - off.x, y + 14 - off.y, -a - 4 - off.z); ball.radius = 32; if (!F.intersectsSphere(ball)) continue; const k = this.bays[this.kind(i)];
       if (d < near + 4) put(k[0], x, y, a, cx, cy, i, 0, near); if (d > near * .8 - 4 && d < mid + 4) put(k[1], x, y, a, cx, cy, i, near, mid); if (d > mid * .8 - 4) put(k[2], x, y, a, cx, cy, i, mid, 0);
       for (const s of [0, 1]) put(this.aura, x + cx * 4 + (s ? 1 : -1) * 6.6, y + cy * 4 + this.lit[(s * 64 + i) * 4 + 3], a + 4, 0, 0, i * 2 + s, 0, 0);
-      const e = i * BAY; for (const q of DUCTS) if (e >= q.from && e < q.to) { const r = rail(a + .01), r1 = rail(b - .01), Y = railTop(a + .01, r); put(this.ducts[q.high ? 1 : 0], x + q.off, Y, a, cx, (railTop(b - .01, r1) - Y) / BAY, i, 0, 0); } }
+      const e = i * BAY; for (const q of DUCTS) if (e >= q.from && e < q.to) { const r = rail(a + .01), L = q.high ? BAY : BAY / 2; for (let t = a; t < b; t += L) { const Y = railTop(t + 1e-4, r); put(this.ducts[q.high ? 1 : 0], centre(t) + q.off, Y, t, (centre(t + L) - centre(t)) / L, (railTop(t + L - 1e-4, r) - Y) / L, i + (t - a) / BAY, 0, 0); } } }
     for (const [t, i] of [[f - 4.6, 0], [n.to + 4.6, 59]]) put(this.gates, centre(t), base(Math.min(t, n.to)), t, 0, 0, i, 0, 0);
     for (const [t, i, back] of [[f, 0, 0], [n.to, 59, 1]]) { const h = (centre(t + 2) - centre(t - 2)) / 4, d = Math.abs(t - et); for (const l of [0, 1]) if (l ? d > 60 : d < 90) { put(this.fronts[l], centre(t), base(t), t, h, 0, i, l ? 80 : 0, l ? 0 : 80); if (back) { const o = this.fronts[l], j = (o.count - 1) * 16, A = o.instanceMatrix.array; A[j] = -1; A[j + 10] = -1; A[j + 8] = h; } } }
     for (const m of this.all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
