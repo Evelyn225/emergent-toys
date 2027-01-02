@@ -5,9 +5,9 @@ const load = async () => {
   const P = await import('../dream-slope/path.js');
   const A = await import('../dream-slope/annex.js');
   const { Ride } = await import('../dream-slope/ride.js');
-  const { Scene, MeshBasicMaterial } = await import('../dream-slope/three.module.min.js');
+  const { Scene } = await import('../dream-slope/three.module.min.js');
   const places = { tide: await import('../dream-slope/tide.js') };
-  return { P, A, Ride, places, build: () => new A.Annex(new Scene(), new MeshBasicMaterial(), places) };
+  return { P, A, Ride, places, build: () => new A.Annex(new Scene(), places) };
 };
 const streets = (P, kinds) => [5,10].map(n => P.streetAt(n*P.ZONE+2100)).filter(s => kinds[s.kind]);
 const run = g => { let r; do r = g.next(); while (!r.done); return r.value; };
@@ -78,7 +78,7 @@ test('a street comes and goes: built before you get there, let go of after, and 
   assert.equal(annex.bays.size,A.BAYS);
   assert.equal(annex.inside,0);
   at(street.from+100); assert.equal(annex.inside,1); assert.equal(annex.bays.size,A.BAYS); // it is still there if you look round
-  at(street.to+200); assert.equal(annex.now,null); assert.equal(annex.bays.size,0); assert.equal(annex.group.children.length,2);
+  at(street.to+200); assert.equal(annex.now,null); assert.equal(annex.bays.size,0); assert.equal(annex.group.children.length,3); // the glow, the wreck, and the one that only asks for the shader
 });
 
 test('the tide breaks in front of you, comes under you, carries you to the door and lets you go', async () => {

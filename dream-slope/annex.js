@@ -7,6 +7,7 @@ import { centre, base, height, streetAt, FRONT, YARN, ZONE } from './path.js';
 import { U } from './shaders.js';
 import { Glow, ROUND, LOW } from './haze.js';
 import { Kit } from './plaza-kit.js';
+import { mallMaterial } from './plaza-light.js';
 import { Wreck, fling } from './plaza.js';
 import { Wave } from './wave.js';
 
@@ -18,8 +19,8 @@ export const lift = (from, x, q) => height(centre(from + q) + x, from + q) - bas
 
 export class Annex {
   // places: what to put up in each kind of street. Each has bay(from, n), a bit at a time; lights, for the glow round them; and mood, for what it does to the light
-  constructor(scene, material, places) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = material; this.places = places; this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = null; this.hear = () => {}; this.spray = () => {};
+  constructor(scene, places) {
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = null; this.hear = () => {}; this.spray = () => {};
   }
   get kind() { return this.now?.kind; }
   drop_(i) { const b = this.bays.get(i); if (!b) return; for (const k of ['shell', 'over', 'detail']) if (b[k]) { this.group.remove(b[k]); b[k].geometry.dispose(); } this.bays.delete(i); }
@@ -44,7 +45,7 @@ export class Annex {
     if (!this.wreck) { this.wreck = new Wreck(this.material, true); this.group.add(this.wreck.mesh); }
     const here = this.here = Math.floor(e / BAY); 
     for (const end = performance.now() + 2; ;) { let i = Math.max(0, here - 1); while (i < BAYS && this.bays.has(i)) i++; if (i >= BAYS) break; const late = i <= here + 2; if (this.making?.i !== i) this.making = { i, go: place.bay(from, i) }; let r; do r = this.making.go.next(); while (!r.done && (late || performance.now() < end)); if (!r.done) break; this.add(i, r.value); this.making = null; if (!late && performance.now() > end) break; }
-    this.hits = []; for (const [i, b] of this.bays) { const d = i - here; if (b.detail) b.detail.visible = d <= CLOSE && d >= -BACK_ || i === 0 || i === BAYS - 1; if (Math.abs(d) < 2) for (const o of b.things) if (!o.gone && Math.abs(o.t - S.t) < 12) this.hits.push(o); }
+    this.hits = []; for (const [i, b] of this.bays) { const d = i - here; for (const k of ['detail', 'shell', 'over']) if (b[k]) b[k].renderOrder = -1.5 + .02 * Math.min(20, Math.abs(d + .3)); /* the nearest first, so that what is behind it isn't coloured in for nothing */ if (b.detail) b.detail.visible = d <= CLOSE && d >= -BACK_ || i === 0 || i === BAYS - 1; if (Math.abs(d) < 2) for (const o of b.things) if (!o.gone && Math.abs(o.t - S.t) < 12) this.hits.push(o); }
     if (this.wreck.lots.length) { const c0 = centre(from), y0 = base(from); this.wreck.update(dt, (x, y, z) => height(x + c0, from - z) - y0 + .04, o => { const s = centre(from - o.p[2]) - c0, m = o.p[0] - s; if (o.p[2] < 0 && o.p[2] > -YARN && Math.abs(m) > FRONT - .5) { o.p[0] = s + Math.sign(m) * (FRONT - .5); o.u[0] *= -.3; } }, S.dream ? null : { x: S.x - c0, y: S.y - y0, z: -e, ux: Math.sin(S.dir), uz: -Math.cos(S.dir), v: S.v }); }
     const g = this.glow, c0 = centre(from), fall = drop(from), night = U.uNight.value; g.mesh.count = 0; for (const l of place.glows) { if (l.q < e - 6 || l.q > e + 150 && l.q > 20) continue; g.add(l.low ? LOW : ROUND, centre(from + l.q) - c0 + l.x, fall(l.q) + l.y, -l.q, l.w, l.h, 260, l.c, l.k * (l.day + (1 - l.day) * night)); } g.done();
     place.beams?.(this.beams, n, S, this.inside, night); this.flood_(S, dt);
