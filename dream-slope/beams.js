@@ -4,6 +4,7 @@ import * as THREE from './three.module.min.js';
 import { U, PICTURE } from './shaders.js';
 import { hash2, smooth } from './util.js';
 import { byway, within } from './byways.js';
+import { wide } from './forms.js';
 import { centre, height, zoneOf, becoming, nave, streetAt, tram, aside, crossing, seed, ZONE } from './path.js';
 
 const S = 256, TAU = Math.PI * 2, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -40,10 +41,9 @@ const h = (n, q) => hash2(n * 3 + seed * 101, 911 + q);
 // the nth beam of a place, or none: not where there is a roof over you, and not through the hill where the railway goes into it
 export function beam(zone, z, n) {
   const s = STYLE[zone], key = n + z * 977;
-  // Keep 42% of the already-spaced candidates.
-  if (h(key, 17) > .42) return null;
-  const t = z * ZONE + (n + .5 + .6 * (h(key, 0) - .5)) * s.gap, w = nave(t), y = streetAt(t); if (w && t > w.from - 60 && t < w.to + 60 || y && t > y.from - 40 && t < y.to + 40) return null;
-  const u = h(key, 1) * 2 - 1, x = centre(t) + Math.sign(u) * Math.abs(u) ** 1.2 * s.out, r = s.r[0] + (s.r[1] - s.r[0]) * h(key, 2) ** 1.5, line = tram(t), c = crossing(t, 78);
+  const t = z * ZONE + (n + .5 + .6 * (h(key, 0) - .5)) * s.gap, out = wide(t); if (h(key, 17) > .42 + .3 * out) return null; // more of them out in a field, and further apart from side to side
+  const w = nave(t), y = streetAt(t); if (w && t > w.from - 60 && t < w.to + 60 || y && t > y.from - 40 && t < y.to + 40) return null;
+  const u = h(key, 1) * 2 - 1, x = centre(t) + Math.sign(u) * Math.abs(u) ** 1.2 * (s.out + 52 * out), r = s.r[0] + (s.r[1] - s.r[0]) * h(key, 2) ** 1.5, line = tram(t), c = crossing(t, 78);
   if (c && Math.abs(t - c.t) < 44 && Math.abs(x - centre(c.t)) < 55 || line && t > line.from - 80 && t < line.to + 80 && Math.abs(x - centre(t) + aside(line, t)) < r + 12) return null;
   return { t, x, y: height(x, t), r, spin: h(key, 3) * 6.28, k: .38 + .38 * h(key, 4), n: key };
 }
