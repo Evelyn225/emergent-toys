@@ -108,7 +108,7 @@ export class Rider {
     this.depth = jointDepthMaterial(this.material.uniforms.uB); this.still(); }
   // standing as you do before you have moved at all
   still() {
-    this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0; this.tail2 = this.bow = this.square = this.led = undefined; for (const q of this.swing) { q.from.set(1e9, 0, 0); q.v.set(0, 0, 0); }
+    this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0, stoop: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0; this.tail2 = this.bow = this.square = this.led = undefined; for (const q of this.swing) { q.from.set(1e9, 0, 0); q.v.set(0, 0, 0); }
   }
   // change what you have on. The clothes, the board and the charm, any of which can stay as they are. shape: all of it, if it has been sewn already
   wear({ outfit = this.outfit, board = this.board, charm = this.charm, shape }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry, g = shape || riderGeometry(outfit, { board, charm }); this.mesh.geometry = g; if (!was.shared && was !== g) was.dispose(); }
@@ -117,7 +117,7 @@ export class Rider {
     for (const c of L) { c.a.set(...c.p).applyMatrix4(B[c.k]); c.b.set(...c.q).applyMatrix4(B[c.k]); } return L; }
   // o: crouch, lean (+ is onto the toes), skid (across the hill on the brakes: 1 on the heels, facing down it, -1 on the toes, facing up it), air 0 or 1, grab, turn (how fast it is spinning), way (where it is going, 0 is along the nose), speed, hit
   pose(dt, o, again = false) {
-    const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air && !o.grind ? 1 : 0, o.air && !o.grind ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - Math.abs(o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
+    const s = this.s, D = Math.min(dt, .05); this.t += D; s.crouch = damp(s.crouch, o.crouch, 16, D); s.lean = damp(s.lean, o.lean, 12, D); s.skid = damp(s.skid, o.skid || 0, 14, D); s.air = damp(s.air, o.air && !o.grind ? 1 : 0, o.air && !o.grind ? 7 : 14, D); s.grab = damp(s.grab, o.grab || 0, 11, D); s.stoop = damp(s.stoop, o.stoop || 0, 30, D); s.tuck = damp(s.tuck, o.tuck || 0, 7, D); s.fast = damp(s.fast, smooth(12, 40, o.speed || 0) * (o.air ? .35 : 1) * (1 - Math.abs(o.skid || 0)), 4, D); s.turn = damp(s.turn, clamp((o.turn || 0) / 6, -1, 1), 8, D);
     weight(s, o, D);
     const { land, load, rail, flip, pop, press, transfer } = s;
     // Compact for the middle of a rotation, open up as it slows. The grip
@@ -141,6 +141,15 @@ export class Rider {
     a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]); const fwd = .18 + .64 * cr - toe * .46 + heel * .26 + skid * .26 + grab * .30 - air * .06 + .16 * land + .19 * carve - .11 * balance; Q.setFromEuler(E.set(-(.05 * busy + .13 * fast + .16 * tuck) * Math.sin(yaw) + s.turn * .10 + grab * bow + .16 * flip * (1 - grab) + .16 * transfer - .18 * balance, yaw * .46 * (1 - square * grab) - s.turn * .35 + .22 * carve + .18 * transfer - .12 * load * side, -fwd, 'YXZ')); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
     // head: level, eyes on the way ahead
     b.set(.006, .432 - (this.outfit.frame?.neck || 0), 0).applyMatrix4(B[CHEST]); Q.setFromEuler(E.set(lean * .10 + .18 * flip, yaw * .94 + .24 * transfer + .14 * carve, -.10 - .10 * cr - grab * .25 + air * .02 + .22 * carve - .14 * land, 'YXZ')); B[HEAD].compose(b, Q, ONE);
+    // under a rail (stoop.js) there is no room to sit up: down on your heels, and back away from where you are going until you are nearly lying on the wind
+    const low = s.stoop; if (low > .001) {
+      const w = o.way || 0, u = smooth(0, .3, low), k = low; k_.set(Math.cos(w), 0, Math.sin(w)); // over backwards is round this
+      H.set(lerp(H.x, -.16, u), lerp(H.y, lerp(.52, .31, k), u), lerp(H.z, -.02, u)); H.x -= Math.sin(w) * .10 * k; H.z += Math.cos(w) * .10 * k;
+      const back = (bone, by, turn, fold) => Q.setFromAxisAngle(k_, by).multiply(Q0.setFromEuler(E.set(0, turn, -fold, 'YXZ'))).slerp(Q0.setFromRotationMatrix(B[bone]), 1 - u); // as far as u from how it was
+      back(PELVIS, .35 * k, turnIn, .30); B[PELVIS].compose(H, Q, ONE); a.set(-.004, .150, 0).applyMatrix4(B[PELVIS]);
+      back(CHEST, .35 + 1.02 * k, yaw * .62, lerp(.60, .06, k)); B[CHEST].compose(a, Q, ONE).multiply(TM.makeTranslation(.004, -.150, 0));
+      b.set(.006, .432 - (this.outfit.frame?.neck || 0), 0).applyMatrix4(B[CHEST]); back(HEAD, .30 + 1.05 * k, yaw * .94, .12); B[HEAD].compose(b, Q, ONE);
+    }
     // legs: strapped down at one end
     for (const i of [0, 1]) { const f = FOOT[i], sd_ = i ? 1 : -1; a.set(HIP[0], HIP[1], HIP[2] * sd_).applyMatrix4(B[PELVIS]); b.set(f[0], f[1] - .035, f[2]); k_.set(1, .10, sd_ * (.30 + .10 * cr) - .14 * carve + .09 * transfer); fold(b, a, SH, TH, k_, V2); limb(B, i, a, V2, b, k_); }
     // hands: they want to be somewhere, and get there late
@@ -168,6 +177,7 @@ export class Rider {
         const end = Math.abs(hold.at[2]) > .4, behind = hold.at[0] < 0;
         d.lerp(k_.set(behind ? .35 : -.16, up + (end ? .42 : .69), q * (end ? .78 : .54)), grab);
       }
+      if (low > .001) d.y = Math.min(d.y, H.y + lerp(.5, .2, low));
       if (o.hit) d.y -= o.hit * .08 * (1 - grab); /* any further and a hand goes into your thigh */
       h.v.x -= clamp(kick, -6, 6) * .9 * D;
       reach(h, d, 14 + 18 * grab + 6 * pop, D);
@@ -177,7 +187,7 @@ export class Rider {
     // the scarf: the first knot is at the back of the neck, and the wind and its own weight have the rest
     const long = this.outfit.tail, silk = !!long?.cloth, /* knitted, and not the flat strip of whoever rides ahead */ root = B[long && !long.cloth ? HEAD : CHEST], two = long?.two, solid = this.outfit.sew ? this.body() : null; // what hair and charms can't go through
     for (const side of two ? [-1, 1] : [0]) { const N = side > 0 ? this.tail2 ??= strand() : this.tail, K0 = side > 0 ? TAIL2 : SCARF, w = o.way || 0, wind = Math.min(o.speed || 0, 46) * (o.air ? .8 : 1), n = Math.max(1, Math.ceil(D / .012)), h = D / n, flap = long ? .45 : 1; if (long) b.set(long.at[0], long.at[1], long.at[2] * (side || 1)).applyMatrix4(root); else b.set(-.088, .485, .035).applyMatrix4(B[CHEST]); if (two && !silk) H.set(0, 0, 1).transformDirection(B[HEAD]); /* two bunches keep to their own sides of the head, whichever way they are blown */ if (N[0].p.distanceTo(b) > 1) N.forEach((q, i) => { q.p.copy(b); q.p.y -= i * LINK; q.v.set(0, 0, 0); });
-      for (let e = 0; e < n; e++) for (let i = 0; i < N.length; i++) { const q = N[i]; if (!i) { q.p.copy(b); continue; } const u = i / KNOTS, t = this.t - D + e * h + side * .3; d.set(-Math.sin(w), long && !silk ? .02 : .10, Math.cos(w)).multiplyScalar(wind * (silk ? 1 : long ? .85 : 1.15)); if (silk) { d.x += Math.sin(t * 6.7 - i * 1.5 + side * 2) * wind * .50 * u; d.y += Math.sin(t * 5.3 - i * 1.7 + side) * wind * .48 * u - 9.8; } /* cloth goes in long slow waves, that grow on the way to the end */ else { d.x += Math.sin(t * 17 - i * 1.25) * wind * .30 * u * flap; d.y += Math.cos(t * 13 - i * 1.05) * wind * .26 * u * flap - 9.8; } q.v.addScaledVector(d, h).multiplyScalar(Math.exp(-3.4 * h)); X.copy(q.p); q.p.addScaledVector(q.v, h); if (long && !silk && i > 1) q.p.lerp(Y.subVectors(N[i - 1].p, N[i - 2].p).add(N[i - 1].p), .05); /* hair has a will of its own: it bends, it doesn't fold */
+      for (let e = 0; e < n; e++) for (let i = 0; i < N.length; i++) { const q = N[i]; if (!i) { q.p.copy(b); continue; } const u = i / KNOTS, t = this.t - D + e * h + side * .3; d.set(-Math.sin(w), long && !silk ? .02 : .10, Math.cos(w)).multiplyScalar(wind * (silk ? 1 : long ? .85 : 1.15)); if (silk) { d.x += Math.sin(t * 6.7 - i * 1.5 + side * 2) * wind * .50 * u; d.y += Math.sin(t * 5.3 - i * 1.7 + side) * wind * .48 * u - 9.8; } /* cloth goes in long slow waves, that grow on the way to the end */ else { d.x += Math.sin(t * 17 - i * 1.25) * wind * .30 * u * flap; d.y += Math.cos(t * 13 - i * 1.05) * wind * .26 * u * flap - 9.8; } q.v.addScaledVector(d, h).multiplyScalar(Math.exp(-3.4 * h)); X.copy(q.p); q.p.addScaledVector(q.v, h); if (low > .001) q.p.y = Math.min(q.p.y, 1.24 - .62 * low); /* nor does the wind blow it up into the rail */ if (long && !silk && i > 1) q.p.lerp(Y.subVectors(N[i - 1].p, N[i - 2].p).add(N[i - 1].p), .05); /* hair has a will of its own: it bends, it doesn't fold */
         if (solid) clear(q.p, solid, (i < 2 ? lerp(.016, .030, grab) : lerp(.054, .078, grab)) + (long?.low ? .030 * grab : 0), i < 2); d.subVectors(q.p, N[i - 1].p); q.p.copy(N[i - 1].p).addScaledVector(d, LINK / (d.length() || 1)); if (h > 0) q.v.subVectors(q.p, X).divideScalar(h).clampLength(0, 14); }
       for (let i = 0; i < KNOTS; i++) { if (!silk) { if (two) X2.subVectors(N[i].p, N[i + 1].p).cross(H); else X2.set(1, 0, 0).applyQuaternion(Q.setFromAxisAngle(ONEY, yaw * .5 + .35 * Math.sin(this.t * 9 - i))); } else X2.set(-.6, 1, 0).applyQuaternion(Q.setFromAxisAngle(X.subVectors(N[i + 1].p, N[i].p).normalize(), .55 * Math.sin(this.t * 2.9 - i * .8 + side * 2) + side * .25)); /* it lies on the wind, and rolls over on it */ along(B[K0 + i], N[i].p, N[i + 1].p, X2, i * LINK); } }
     // and the charms, one on the zip in front and one on the bag, where you can see it from behind
@@ -186,7 +196,7 @@ export class Rider {
     if (!again && !B.every(m => Number.isFinite(m.elements.reduce((n, v) => n + v, 0)))) { this.still(); this.pose(dt, o, true); }
   }
 }
-const ONE = new THREE.Vector3(1, 1, 1), ONEY = new THREE.Vector3(0, 1, 0), ONEZ = new THREE.Vector3(0, 0, 1), V2 = V(), X2 = V(), EY = new THREE.Euler(0, 0, 0, 'YXZ');
+const Q0 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), ONEY = new THREE.Vector3(0, 1, 0), ONEZ = new THREE.Vector3(0, 0, 1), V2 = V(), X2 = V(), EY = new THREE.Euler(0, 0, 0, 'YXZ');
 
 // ---- how the whole of somebody lies on the hill. The hill tilts them the way they are going, and only then is the board turned round on it:
 // backwards or side on it still lies flat. Tilt it by its own nose instead and riding backwards stands you up on the tail, twice the slope out
