@@ -5,6 +5,8 @@ import { clamp, smooth } from './util.js';
 import { tram, centre, hill, height, trail, siding, aside, WIDE, SPRING, BORE, FORK, HOOD, seed } from './path.js';
 import { Tramway, SET } from './tramway.js';
 import { Glow, SLICE, ROUND } from './haze.js';
+import { PARTS, parts, GLOWS, LEFT, leftovers } from './underground.js';
+import { Loose } from './loose.js';
 import { U, boreMaterial, solidMaterial } from './shaders.js';
 import { depths, lamps2, post_, board, arrow } from './coaches.js';
 
@@ -34,8 +36,9 @@ export class Tunnels {
   constructor(scene) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.m = new THREE.Matrix4(); this.e = new THREE.Euler(); this.way = new Tramway(); this.now = null; this.within = 0;
     const own = boreMaterial(), solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; };
-    this.bays = inst(bay(), own, N + 16); this.glass = inst(fan(), own, 2); this.lamps = inst(lamps2(), bare, 20); this.dark = inst(depths(), bare, 4); this.posts = inst(post_(), solid, 40); this.boards = inst(board(), solid, 2); this.arrows = inst(arrow(), bare, 14); this.glow = new Glow(this.group, 90);
-    this.all = [this.bays, this.glass, this.lamps, this.dark, this.posts, this.boards, this.arrows, this.glow.mesh]; this.data = new Float32Array(80 * 4); const x = U.uBoreMap.value = this.map = new THREE.DataTexture(this.data, 80, 1, THREE.RGBAFormat, THREE.FloatType); x.minFilter = x.magFilter = THREE.NearestFilter; x.needsUpdate = true;
+    this.bays = inst(bay(), own, N + 16); this.glass = inst(fan(), own, 2); this.lamps = inst(lamps2(), bare, 20); this.dark = inst(depths(), bare, 4); this.posts = inst(post_(), solid, 40); this.boards = inst(board(), solid, 2); this.arrows = inst(arrow(), bare, 14); this.glow = new Glow(this.group, 150);
+    this.parts = {}; for (const [k, f] of Object.entries(PARTS)) this.parts[k] = inst(f(), bare, k === 'services' ? N * 2 : k === 'mouth' ? 1 : 24); this.loose = new Loose(scene, bare, LEFT, 24);
+    this.all = [this.bays, this.glass, this.lamps, this.dark, this.posts, this.boards, this.arrows, this.glow.mesh, ...Object.values(this.parts)]; this.data = new Float32Array(80 * 4); const x = U.uBoreMap.value = this.map = new THREE.DataTexture(this.data, 80, 1, THREE.RGBAFormat, THREE.FloatType); x.minFilter = x.magFilter = THREE.NearestFilter; x.needsUpdate = true;
   }
   put(o, x, y, z, turn = 0, lo = 0, hi = 0) { if (o.count >= o.instanceMatrix.count) return; this.m.makeRotationY(turn).setPosition(x, y, z); this.m.elements[3] = lo; this.m.elements[7] = hi; o.setMatrixAt(o.count++, this.m); }
   // how much light and how many slices the picture can afford: level is the Detail setting
@@ -49,12 +52,17 @@ export class Tunnels {
     B.set(-a0 - off.z, BORE, 1, low ? 1 : -1); const d = this.data, k = a => (a + OUT) / 4 * 4, e = this.m.elements;
     const length = (a, way) => { const o = this.bays, i = k(a) + way * 2, j = k(a + BAY) + way * 2; if (o.count >= o.instanceMatrix.count) return; e.fill(0); e[0] = e[5] = e[10] = e[15] = 1; e[8] = -(d[j] - d[i]) / BAY; e[9] = -(d[j + 1] - d[i + 1]) / BAY; e[11] = way; e[12] = d[i]; e[13] = d[i + 1]; e[14] = B.x - a; o.setMatrixAt(o.count++, this.m); };
     const seen = a => a0 + a > S.t - BORE; for (let a = 0; a < BORE; a += BAY) { if (!seen(a + BAY)) continue; length(a, 0); const f = low ? a + BAY : BORE - a; if (f > FORK + 2) length(a, 1); }
+    // what has been put up in there, and what has grown. On the left only where there is a wall on the left
+    const fit = (o, a, left) => { if (o.count >= o.instanceMatrix.count) return; const i = k(a), j = k(a + BAY), h = -(d[j] - d[i]) / BAY, g = -(d[j + 1] - d[i + 1]) / BAY, q = left ? -1 : 1, z = left ? -BAY : 0; e.fill(0); e[0] = e[10] = q; e[5] = e[15] = 1; e[7] = 210; e[8] = h * q; e[9] = g * q; e[12] = d[i] + h * z; e[13] = d[i + 1] + g * z; e[14] = B.x - a + z; o.setMatrixAt(o.count++, this.m); }, P = this.parts, gap = a => { const i = k(a), q = d[i] - d[i + 2]; return q > .25 && q < WIDE * 2 + .8; };
+    for (let a = 0; a < BORE; a += BAY) if (seen(a + BAY)) { if (!a) fit(P.mouth, a); for (const left of gap(a) || gap(a + BAY) ? [false] : [false, true]) { fit(P.services, a, left); const what = parts(a, left); if (!what) continue; fit(P[what], a, left); const c = GLOWS[what], i = k(a) + 4; if (c) this.glow.add(ROUND, d[i] + (left ? -3.2 : 3.2), d[i + 1] + (what[0] === 'g' ? 1.1 : 2.4), B.x - a - 4, 2.1, 1.8, 130, c, what[0] === 'g' ? .19 : .09); } }
     for (let a = 8; a < BORE; a += 16) if (seen(a)) { const i = k(a), f = low ? a : BORE - a, apart = d[i] - d[i + 2]; if (apart < .5 || apart > WIDE + 4.6) this.put(this.lamps, d[i], d[i + 1], B.x - a, 0); if (apart > WIDE + 4.6 && f < 190) this.put(this.lamps, d[i + 2], d[i + 3], B.x - a, 0); if (apart < .5 || apart > 9) for (const s of [-1, 1]) this.glow.add(ROUND, d[i] + s * 3.9, d[i + 1] + 3.8, B.x - a, 1.7, 1.5, 150, [1, .52, .20], .20); }
     // what comes in: more slices nearer the end, where there is more of it to see
     const many = [6, 8, 11, 14][level], sum = 7.2 / many; for (const far of [0, 1]) if (!far && !seen(26)) continue; else for (let i = 0; i < many; i++) { const q = 1 + 25 * ((i + .5) / many) ** 1.5, a = far ? BORE - q : q, j = Math.floor((a + OUT) / 4), u = (a + OUT) / 4 - j, x = d[j * 4] + (d[j * 4 + 4] - d[j * 4]) * u, y = d[j * 4 + 1] + (d[j * 4 + 5] - d[j * 4 + 1]) * u; this.glow.add(SLICE, x, y + 5.4, B.x - a, 4.7, 5.6, 0, [1, .95, .86], .34 * sum * (1 + q * .05)); }
     if (night > .02) for (const a of [0, BORE]) if (seen(a)) this.glow.add(ROUND, d[k(a)], d[k(a) + 1] + 4.5, B.x - a - (a ? 1.5 : -1.5), 8.5, 7, 420, [1, .50, .18], .16 * night); // and at night it is the other way about: it is lighter in there
     { const a = S.t - a0, in_ = S.under ? clamp(Math.min(a, BORE - a) / 26) : 0; this.within = in_ * in_ * (3 - 2 * in_); } for (const o of this.all) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; }
   }
-  shade(on) { if (on) { this.was = this.group.visible; this.group.visible = false; } else this.group.visible = this.was; } // they hang in the air, or are under the ground: no shadows
-  warm(on) { this.group.visible = on; for (const o of this.all) { o.count = on ? 1 : 0; o.visible = on; } }
+  // what is standing about in there. Called as you move, not as it is drawn
+  move(dt, S, off) { const n = tram(S.t) || tram(S.t + 260), low = n && S.t > n.from + 60, a0 = n && (low ? n.to : n.up), on = n && S.t > a0 - 150 && S.t < a0 + BORE + 30, key = on && `${seed} ${a0}`; if (on && this.site?.key !== key) { const own = t => centre(t) - aside(n, t), open = t => { const q = siding(n, t) - aside(n, t); return q > .1 && q < WIDE * 2 + 1; }; this.site = { key, list: leftovers(n, low, seed, own, hill, open), floor: hill, walls: (c, v, r) => { const q = c[0] - own(c[2]), lim = WIDE - r; if (Math.abs(q) > lim && c[2] > a0 && c[2] < a0 + BORE) { c[0] -= q - Math.sign(q) * lim; if (v[0] * q > 0) v[0] *= -.4; } } }; } this.loose.set(on ? this.site : null); this.loose.update(dt, S, off); }
+  shade(on) { this.loose.group.visible = !on && !!this.loose.site; if (on) { this.was = this.group.visible; this.group.visible = false; } else this.group.visible = this.was; } // they hang in the air, or are under the ground: no shadows
+  warm(on) { this.loose.warm(on); this.group.visible = on; for (const o of this.all) { o.count = on ? 1 : 0; o.visible = on; } }
 }
