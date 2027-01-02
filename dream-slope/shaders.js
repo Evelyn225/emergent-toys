@@ -585,6 +585,9 @@ void main() {
 #ifdef RUST
   vWear = wear;
 #endif
+#if defined(CLIFFS) && defined(USE_INSTANCING)
+  if (vC.a > .03 && vC.a < .9) vC.b = instanceMatrix[2][3]; // what sets this one apart from the next
+#endif
 #ifdef JOINTS
   { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w;
 #ifdef HANDS
@@ -695,13 +698,38 @@ void main() {
     float cover = mix(hair, clamp(1.25 - k * 1.15, 0., 1.), smoothstep(.5, 1.6, px)) * step(k, long_ + .12); if (cover < .20 + .6 * smoothstep(.5, 1.6, px) * ${DITHER}) discard; alb *= .86 + .28 * a.a; }
 #endif
 #ifdef CRAG
-  float bedN;
+  float bedN; int kind = 1;
   { // pale limestone: stained down its length, split by thin black joints
     float ds = 1. - smoothstep(60., 260., dist / CRAG), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g; vec3 vP = vP / CRAG; u /= CRAG;
+#ifdef CLIFFS
+    u = vO.x + vO.z * .7 + vC.b * 61.; // a rounded rock turns this way and that, and the stone doesn't turn with it
+#endif
     vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y / CRAG + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
     float joint = smoothstep(.60, .88, a.b) * .8 + smoothstep(.62, .9, b.b) * .35 * ds, hg = bed * .7 + fine * .28 * ds + b.g * .22 - joint * .5;
     alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
+#ifdef CLIFFS
+    // the other kinds of rock (ROCKS in cliffs.js). lo and hi: in its hollows and on its edges; w: how much beds, thin beds, blotches and stains show
+    kind = int(vC.a * 17. + .5);
+    if (kind == 0 || kind > 9) { alb = vC.rgb; N = G; ao = .9; bedN = .5; }
+    else {
+      float run = texture(uNoise, vec2(u / 1.9, vP.y / 27.)).g, q = vC.b * 2., shade = vC.r / max(vC.g, .01), r1 = b.r - .5, grow = 0.; vec3 lo = vec3(.36, .335, .315), hi = vec3(.80, .745, .655), rub = vec3(.60, .44, .30); vec4 w = vec4(.75, .35, .45, .0); float split = joint;
+      if (kind == 1) { lo *= mix(vec3(.92, .97, 1.06), vec3(1.10, 1., .86), q); hi *= mix(vec3(.94, .98, 1.05), vec3(1.05, 1., .90), q); }
+      else if (kind == 2) { lo = vec3(.070, .078, .098); hi = mix(vec3(.20, .225, .27), vec3(.27, .255, .25), q); rub = vec3(.20, .16, .13); w = vec4(.05, .35, .80, .10); split = max(smoothstep(.66, .9, b.b) * .5, smoothstep(.62, .80, texture(uNoise, vec2(vC.r * 3.1, vO.y / 5.)).r) * .8) * ds; bedN = .5; }
+      else if (kind == 3) { lo = vec3(.10, .34, .52); hi = vec3(.50, .78, .92); w = vec4(0., .05, .55, .45); split = 0.; grow = -.6 * smoothstep(.56, .78, a.g * .75 + b.g * .32); bedN = .46; }
+      else if (kind == 4) { bool sea = vC.b > .48; float band = vO.y * .8 + vO.z * .55 + (a.r - .5) * 2.1 + (b.g - .5) * .35 + q * 3., s1 = texture(uNoise, vec2(.31, band / 11.)).g, s2 = texture(uNoise, vec2(.77, band / 3.1)).r; lo = sea ? vec3(.045, .17, .21) : vec3(.34, .115, .075); hi = sea ? vec3(.66, .80, .72) : vec3(.88, .66, .44); rub = sea ? vec3(.16, .42, .44) : vec3(.68, .30, .15); bed = smoothstep(.34, .64, s1 * .62 + s2 * .42); fine = s2; w = vec4(.95, .15, .22, .10); split *= .35; e.r = s1 * .9 + .1; bedN = .5; }
+      else if (kind == 5) { lo = vec3(.36, .20, .18); hi = mix(vec3(.88, .60, .46), vec3(.90, .72, .60), q); rub = vec3(.52, .24, .20); w = vec4(.62, .22, .42, .25); split *= .6; }
+      else if (kind == 6) { lo = vec3(.13, .135, .12); hi = vec3(.42, .42, .37); w = vec4(.12, .10, .85, .30); split *= .5; bedN = .5; grow = smoothstep(.40, .62, a.g * .45 + b.g * .30 + e.g * .30 + G.y * .30 + (q - .5) * .10); }
+      else if (kind == 7) { lo = vec3(.52, .48, .42); hi = vec3(.88, .85, .78); rub = vec3(.50, .47, .40); w = vec4(0., .12, .55, .55); float row = vO.y / .62; vec2 st = vec2(vO.x / 1.25 + .5 * floor(row), row), g = abs(fract(st) - .5), pw = fwidth(st) + .001; float keep = clamp(1.3 - pw.y * 3., 0., 1.); split = max(smoothstep(.5 - .035 - pw.y, .5, g.y), smoothstep(.5 - .018 - pw.x, .5, g.x)) * keep * .9 * step(.5, abs(G.z)); bedN = .5; }
+      else if (kind == 8) { lo = vec3(.25, .26, .26); hi = vec3(.60, .61, .58); rub = vec3(.34, .25, .17); w = vec4(0., 0., .40, .85); split *= .25; bedN = .42; }
+      else { lo = vec3(.20, .21, .23); hi = mix(vec3(.58, .59, .60), vec3(.62, .58, .52), q); rub = vec3(.50, .44, .20); w = vec4(.16, .18, .80, .15); split *= .8; bedN = .5; }
+      alb = mix(lo, hi, clamp(bed * w.x + fine * w.y + (r1 + .5) * w.z + (run - .15) * w.w - .08, 0., 1.)); alb = mix(alb, rub, smoothstep(.52, .80, e.r) * (kind == 3 ? 0. : .55)); alb *= shade * (1. - .5 * split) * (.90 + .2 * q * (kind == 4 ? .5 : 1.));
+      if (grow > 0.) { vec3 m = mix(vec3(.035, .060, .016), vec3(.165, .225, .058), b.b * b.b + .25 * b.r); alb = mix(alb, m * (.7 + .6 * a.b), grow * .92); }
+      if (grow < 0.) { alb = mix(alb, vec3(.80, .90, .95), -grow * .7); grow = 0.; } // where it has gone white
+      hg = bed * w.x * .8 + fine * .22 * ds * w.y + b.g * .30 * w.z + run * .5 * w.w - split * .45 + grow * (.25 + .4 * b.r * ds); gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * (kind == 3 ? .22 : .7) * ds, G); ao = vC.g * (1. - .4 * split);
+      if (kind == 3) gl = .72; else if (kind == 2) gl = .16;
+    }
+#endif
   }
 #elif defined(BOARD) && !defined(MAP) && !defined(JOINTS)
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
@@ -806,6 +834,10 @@ void main() {
   c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
+#ifdef CLIFFS
+  if (kind > 9) c = alb * mix(.95, 3.4, uNight); // a light behind it
+  else if (kind == 3) { vec3 R = reflect(-V, N); float f = .05 + .55 * pow(1. - facing(N, V), 4.), deep = .35 + .65 * texture(uNoise, vec2(vO.x / 7. + vC.b, vO.y / 19.)).b; c += skyTex(R) * f * ao * .8 + vec3(.03, .26, .40) * deep * (uSkyCol * .55 + uSunCol * .07 * (.4 + .6 * sh) + .05 * uNight) * ao; } // light that has been in the ice and come out again
+#endif
 #ifdef FAR
   if (vC.a < 1.) c += alb * vec3(1., .86, .56) * (.05 + .10 * pow(1. - facing(N, V), 2.)) * uNight; // there is a light on inside
 #endif
@@ -821,6 +853,9 @@ void main() {
      float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
 #ifdef CRAG
     s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * (CRAG > 1. ? .28 : .5) + (CRAG > 1. ? .06 : 0.)); // it lies on every shelf, and clings to the rough beds
+#ifdef CLIFFS
+    if (kind > 9) s = 0.;
+#endif
 #endif
     c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS
