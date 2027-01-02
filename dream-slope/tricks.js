@@ -81,7 +81,7 @@ export class Log {
       if (S.fifty && (this.surface === 'rail' || this.surface === 'edge')) this.surface = this.slide.kind = 'fifty';
       this.on = true; return;
     }
-    if (S.surf && !S.air) { if (!this.on || this.surface === 'snow') this.catch_(S.surf, 'tide', S.face); this.slide.kind = this.surface = S.surf; this.on = true; return; }
+    if (S.surf && !S.air) { if (!this.on || !this.slide || this.surface === 'snow') this.catch_(S.surf, 'tide', S.face); this.slide.kind = this.surface = S.surf; this.on = true; return; }
     this.on = false;
     if (S.roof && !S.roof.it) this.surface = 'train'; else if (S.way) { if (!S.air) this.surface = S.way.kind; } else if (!S.air && !S.grind) this.clear();
   }

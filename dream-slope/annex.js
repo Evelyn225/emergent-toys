@@ -10,6 +10,7 @@ import { Kit } from './plaza-kit.js';
 import { K, mallMaterial } from './plaza-light.js';
 import { Wreck, fling } from './plaza.js';
 import { Wave } from './wave.js';
+import { Veil } from './veil.js';
 import { Gum } from './gum.js';
 
 const OUT = 17.8, SNOW = [.9, .9, .95]; // how far out the building goes
@@ -25,6 +26,8 @@ export class Annex {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; for (const k in places) if (places[k].drift) floors[k] = places[k].drift; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = this.gum = null; this.roll = () => {}; this.hear = () => {}; this.spray = () => {};
   }
   get kind() { return this.now?.kind; }
+  // what there is to see from in there, for whatever is a long way off
+  veil(vp, inv, eye, off) { const V = this.veil_ ??= new Veil(), o = this.now && this.group.visible && this.group.parent && this.inside > 0 && this.place.beyond; if (!o) { V.on = false; return V; } V.look(this.now.from, YARN, o, q => this.bays.has(Math.min(BAYS - 1, Math.floor(q / BAY))), vp, inv, eye, off); return V; }
   drop_(i) { const b = this.bays.get(i); if (!b) return; for (const k of ['shell', 'over', 'detail']) if (b[k]) { this.group.remove(b[k]); b[k].geometry.dispose(); } this.bays.delete(i); }
   clear() { for (const i of [...this.bays.keys()]) this.drop_(i); this.wreck?.clear(); this.wave?.reset(); this.gum?.reset(); U.uTide.value.set(0, 0, -1, 0); this.gone.clear(); this.hits = []; this.making = null; this.now = null; }
   add(i, parts) {

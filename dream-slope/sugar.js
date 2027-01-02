@@ -50,6 +50,8 @@ export const drift = (x, q) => -.03 + .5 * Math.max(1 - smoothish(2, 15, q), smo
 function smoothish(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 function bump(q, a, b) { return smoothish(a - 8, a, q) * (1 - smoothish(b, b + 8, q)); }
 
+// and the vault, for veil.js: nothing to see out of but the slot along the top
+export const beyond = (x, y, slack) => y < -2 || Math.hypot(x, Math.max(0, y - SPRING) * WALL / RISE) > WALL ? y > 9 && Math.abs(x) < 2 + slack ? 2 : 1 : 0;
 export function* bay(from, n) {
   const s = new Street(from, n, LAMPS), { shell: S, detail: D, over: O, q0, q1 } = s, r = rng(7411 + n);
   const box = (k, a, x0, x1, y0, y1, a0, b0, col, kind, no = '') => k.box(a < 0 ? -x1 : x0, a < 0 ? -x0 : x1, y0, y1, a0, b0, col, kind, a < 0 ? no.replace(/[lr]/g, c => c === 'l' ? 'r' : 'l') : no); // l is always the side towards the middle

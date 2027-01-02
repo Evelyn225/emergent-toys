@@ -3,7 +3,7 @@
 // q is metres into the building, x across it, s how far ahead of the crest. In the middle there is a long back to come up, a crest and a slope down the front of it;
 // at the sides the water runs on ahead, climbs the walls and folds back in over itself, so that there is a pipe down each side that you can ride inside
 import * as THREE from './three.module.min.js';
-import { base, centre, height, tide } from './path.js';
+import { base, centre, heading, height, tide } from './path.js';
 import { clamp, damp, rng, smooth } from './util.js';
 import { Kit } from './plaza-kit.js';
 import { K } from './plaza-light.js';
@@ -41,12 +41,16 @@ export class Wave {
     if (this.state === 0) {
       this.at_ = damp(this.at_, clamp(e + 20 + S.v * 1.1, this.at - 8, this.pool[1] - 6), 3, dt); const was = this.sag; this.sag = within ? Math.max(was, .85 * ease(-45, 24, e)) : was; if (was < .12 && this.sag >= .12) hear('creak'); if (was < .5 && this.sag >= .5) hear('groan');
       if (within && e > 24 && e < this.pool[1] - 10) { this.state = 1; this.age = 0; hear('break'); }
-    } else if (this.state === 1) { this.age += dt; this.sag = .85 + .5 * ease(0, .5, this.age); this.hole = 26 * Math.max(0, this.age - .25) ** 1.3; if (this.age > FALL) { this.state = 2; this.w = this.at_ - 3; this.v = 10; this.run = 0; hear('crash'); } }
+    } else if (this.state === 1) { this.age += dt; this.sag = .85 + .5 * ease(0, .5, this.age); this.hole = 26 * Math.max(0, this.age - .25) ** 1.3; if (this.age > FALL) { this.state = 2; this.w = this.at_ - 3; this.v = Math.max(10, S.v * .8); this.run = 0; hear('crash'); } }
     else if (this.state === 2) {
       this.age += dt; this.run += dt; this.hole = 26 * Math.max(0, this.age - .25) ** 1.3; this.big = ease(-.15, 1.25, this.run) * (1 - ease(this.long - 2, this.long + 34, this.w));
       const vt = S.v * Math.cos(S.dir), off = e - ON - this.w, near = within && e < this.long + 4; // it waits for you, and then it goes as fast as you do. Brake hard and it goes on without you
-      const want = near && off > -60 ? clamp(vt + clamp(off * 1.5, -11, 16), 12.5, 52) : 19; this.v = damp(this.v, want, this.run < .5 ? 2 : 5, dt); this.w += this.v * dt;
+      const want = near && off > -60 ? clamp(vt + clamp(off * 1.5, -11, 16), 12.5, 66) : 19; this.v = damp(this.v, want, this.run < .5 ? 2 : 5, dt); this.w += this.v * dt;
       const wet = !S.air && !S.grind && !S.way && !S.roof && near && this.level(S.x, S.t) > height(S.x, S.t) + .3; this.wet = wet; if (wet && Math.abs(off) < 3.5 && !this.carried) { this.carried = true; hear('caught'); }
+      // the side of it brings you round before it throws you: you carve up it and come down off it along the way you were going. And if you do come off it, it isn't by much
+      const x = S.x - centre(S.t), sg = Math.sign(x) || 1, h = heading(S.t), turn = h - sg * .10; if (wet && !S.air && Math.abs(x) > 5.5 && (S.th - turn) * sg > 0) { const k = 1 - Math.exp(-dt * 13 * smooth(5.5, 8.4, Math.abs(x))); S.th += (turn - S.th) * k; S.dir += (S.th - S.dir) * k; }
+      if (wet && !S.air && Math.abs(x) > 8) S.vy = Math.min(S.vy, (base(S.t + 1) - base(S.t)) * S.v); // right up against the side it holds on to you, and you don't hop along it
+      if (S.air && this.was && S.early > .05 && S.v > 7) { const along = (height(S.x + Math.sin(S.dir), S.t + Math.cos(S.dir)) - height(S.x, S.t)) * S.v; S.vy = Math.min(S.vy, Math.min(along, (base(S.t + 1) - base(S.t)) * S.v) + (S.early < .3 ? 7.5 : 2.2)); } this.was = wet;
       if (wet && this.carried) { this.rode += dt; if (S.v < 25) S.v += (25 - S.v) * 1.6 * dt * (1 - S.skid); else if (S.boosting < .1) S.v += (25 - S.v) * 1.1 * dt; } // and it takes you with it
       if (S.grind && this.level(S.x, S.t) > S.y + .1) { S.grind = 0; S.loose = 1.5; S.y = this.level(S.x, S.t); S.vy = 0; } // off the rail, which is under water by now
       if (wet) S.loose = Math.max(S.loose, .3);
@@ -54,7 +58,9 @@ export class Wave {
       if (this.carried && e > this.long + 2 && !this.thrown) { this.thrown = true; if (wet || this.level(S.x, S.t) > S.y - .3 && !S.air) { S.leave(4.2); S.excused = 1; hear('out'); } } // out through the door, and it throws you clear
       if (this.w > this.long + 34) { this.state = 3; this.big = 0; hear('gone'); }
     }
-    if (this.state !== 2) this.wet = false; if (this.wet && this.carried) { S.pending += (this.tube > .5 ? 520 : 200) * dt; S.boost = Math.min(1, S.boost + .10 * dt); S.surf = this.tube > .5 || S.surf === 'pipe' ? 'pipe' : 'wave'; } else if (!S.air) S.surf = null; tide(this.state === 2 ? this.level_ ||= (x, t) => this.level(x, t) : null);
+    if (this.state !== 2) this.wet = false; if (this.wet && this.carried && !S.spill) { S.pending += (this.tube > .5 ? 520 : 200) * dt; S.boost = Math.min(1, S.boost + .10 * dt); S.surf = this.tube > .5 || S.surf === 'pipe' ? 'pipe' : 'wave'; } else if (!S.air || S.spill) S.surf = null;
+    if (S.air && within && e > 0 && e < this.long && S.y > base(S.t) + this.top - 2.1) { S.y = base(S.t) + this.top - 2.1; S.vy = Math.min(S.vy, (base(S.t + 1) - base(S.t)) * S.v - 1); } // mind your head: that is water up there
+    tide(this.state === 2 ? this.level_ ||= (x, t) => this.level(x, t) : null);
   }
   // the sheet, for this picture
   draw(time, dt) {
@@ -63,7 +69,7 @@ export class Wave {
     if (state === 2) { const o = {}, w = this.w, B = this.big, spent = ease(this.long + 1, this.long + 26, w); // ---- the wave. spent: outside there is nothing to hold it up, and it goes to foam and sinks into the snow
       for (let j = 0; j < ROWS.length; j++) { const s = ROWS[j], q = w + s; shape(s, B, o); const flat = SIDE - o.r, end = -Math.PI / 2 + (Math.PI / 2 + 2.5 * ease(.12, 1, o.c)) /* how far round */, wob = Math.sin(q * .7 + time * 2.1) * .07 + Math.sin(q * 1.9 - time * 3) * .035, out = 3 * ease(this.long - 1, this.long + 7, q) * B, toe = ease(3.5, 7.6, s) * (1 - ease(8.6, 10.5, s)), crest = Math.exp(-(((s + .6) / 2.2) ** 2)), tail = ease(-3, -14, s) * .42, v = q - w * .45;
         for (let i = 0; i < HALF; i++) { let x, y, thin, foam, u;
-          if (i < MID) { x = flat * i / (MID - 1); const k = ease(2.6, flat + .4, x); y = o.h + (o.b - o.h) * k + wob * (1 + Math.sin(x * 1.1 + q * .5)); thin = .25 + .75 * crest; foam = Math.max(toe * (1 - k * .5), tail, .55 * crest * (.5 + .5 * Math.sin(x * .9 + time * 1.3))); u = x; y -= out * ease(5.5, 9.5, x); }
+          if (i < MID) { x = flat * i / (MID - 1); const k = ease(2.6, flat + .4, x); y = o.h + (o.b - o.h) * k + wob * (1 + Math.sin(x * 1.1 + q * .5)) - .12 * (1 - k) /* never over the top of your board */; thin = .25 + .75 * crest; foam = Math.max(toe * (1 - k * .5), tail, .55 * crest * (.5 + .5 * Math.sin(x * .9 + time * 1.3))); u = x; y -= out * ease(5.5, 9.5, x); }
           else if (i < MID + ARC) { const k = (i - MID + 1) / ARC, a = -Math.PI / 2 + (end + Math.PI / 2) * k, R = o.r * (1 + .05 * Math.sin(q * 1.3 + time * 4) * k); x = flat + Math.cos(a) * R; y = o.b + R + Math.sin(a) * R * (1 + .1 * o.c); thin = .2 + .8 * k * o.c; foam = ease(.80, 1, k) * (.55 + .45 * o.c) + .12 + .3 * ease(14, 20, s); u = flat + R * (a + Math.PI / 2); y -= out; }
           else { const k = (i - MID - ARC + 1) / LIP, a = end - (end - .2) * k, R = o.r + .30 * k ** .5; x = Math.min(SIDE + 1.6, flat + Math.cos(a) * R + .5 * k * k); y = o.b + o.r + Math.sin(a) * R * (1 + .1 * o.c) - .3 * k * k; thin = .8 - .5 * k; foam = .9 - .5 * k; u = flat + R * 5 - R * (end - a); y -= out; } // over the top of it, back to the wall
           if (spent > 0) { const d = Math.min(1, spent * 1.3 + .25 * ease(this.long + 1, this.long + 9, q) * (i > MID ? 1 : .4)); foam = Math.max(foam, .35 + .65 * d); thin = -(.12 + .62 * d); }
