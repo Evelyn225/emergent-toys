@@ -6,6 +6,7 @@ import { GRABS } from './tricks.js';
 import { solidMaterial, jointDepthMaterial } from './shaders.js';
 import { bootParts } from './people.js';
 import { grade } from './path.js';
+import { lay } from './glide.js';
 import { ARMS, armRest } from './coat.js';
 import { DUSK, AHEAD, OUTFITS as WARDROBE, Swing, clear, charmParts } from './wardrobe.js';
 import { Piece } from './clothes.js';
@@ -204,4 +205,4 @@ const Q0 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), ONEY = new 
 // backwards or side on it still lies flat. Tilt it by its own nose instead and riding backwards stands you up on the tail, twice the slope out
 export function stance(out, { dir, tilt, turn = 0, edge = 0 }) { return out.setFromEuler(EY.set(tilt, -dir, 0)).multiply(Q.setFromAxisAngle(ONEY, turn)).multiply(Q.setFromAxisAngle(ONEZ, edge)); }
 // the angle to lie at: the snow's, and the higher you are over it (high, 0 to 1) the more the way you are flying
-export const lie = (x, t, dir, high = 0, vy = 0, v = 1) => high ? lerp(grade(x, t, dir, 2.5), clamp(Math.atan2(vy, v) * .5, -.4, .16), high) : grade(x, t, dir);
+export const lie = (x, t, dir, high = 0, vy = 0, v = 1) => high ? lerp(grade(x, t, dir, 2.5), clamp(Math.atan2(vy, v) * .5, -.4, .16), high) : lay(x, t, dir);
