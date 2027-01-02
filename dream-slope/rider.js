@@ -46,6 +46,7 @@ function stuck(g, kind, bone) { const n = g.attributes.position.count, C = new F
 const bare = () => { const B = piece(p => bootParts(p).map((d, i) => [d, 'boot' + i]), [-.17, -.022, -.10], [.20, .29, .10], .0096, () => [BOARD, BOARD, 0]);
   return merge([plank(), ...[0, 1].map(i => { const b = B.clone(); b.rotateY(-FOOT[i][3]); b.translate(FOOT[i][0] + .018, .042, FOOT[i][2]); return b; })]); };
 const kept = {}, only = (name, make) => kept[name] ??= make(); // nothing is cut out until somebody puts it on, and then only the once
+export const blank = g => only('board', () => g || bare()); // g: one from somewhere else, which saves making it again
 const hex = h => new THREE.Color(h).toArray();
 // c: an outfit. o: a board of your own (a picture, see wardrobe.js) and a charm
 export function riderGeometry(c, { board, charm } = {}) {
@@ -106,8 +107,8 @@ export class Rider {
     this.outfit = outfit; this.swing = [new Swing(.15), new Swing(.15)]; this.material = solidMaterial({ joints: true, keep: true, sheet: true, wear: true }); this.mesh = new THREE.Mesh(riderGeometry(outfit), this.material); this.mesh.frustumCulled = false; this.bones = this.material.uniforms.uB.value;
     this.depth = jointDepthMaterial(this.material.uniforms.uB); this.t = 0; this.s = { crouch: .3, lean: 0, skid: 0, air: 0, grab: 0, turn: 0, yaw: 1.2, tuck: 0, fast: 0, flight: 0, impact: 0, land: 0, load: 0, rail: 0, flip: 0, pop: 0, press: 0, transfer: 0 }; this.tail = strand(); this.h = [0, 1].map(i => ({ p: new THREE.Vector3(.12, 1.05, i ? .5 : -.5), v: V() })); this.last = 0;
   }
-  // change what you have on. The clothes, the board and the charm, any of which can stay as they are
-  wear({ outfit = this.outfit, board = this.board, charm = this.charm }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry, g = riderGeometry(outfit, { board, charm }); this.mesh.geometry = g; if (!was.shared) was.dispose(); }
+  // change what you have on. The clothes, the board and the charm, any of which can stay as they are. shape: all of it, if it has been sewn already
+  wear({ outfit = this.outfit, board = this.board, charm = this.charm, shape }) { Object.assign(this, { outfit, board, charm }); const was = this.mesh.geometry, g = shape || riderGeometry(outfit, { board, charm }); this.mesh.geometry = g; if (!was.shared && was !== g) was.dispose(); }
   // you, as a few rounded sticks: chest, hood, head, arms, hips and thighs
   body() { const B = this.bones, L = this.sticks ??= [[CHEST, [-.004, .12, -.055], [-.004, .36, -.075], .150], [CHEST, [-.004, .12, .055], [-.004, .36, .075], .150], [CHEST, [-.095, .405, -.050], [-.095, .405, .050], .100], [HEAD, [.0, .16, 0], [.0, .20, 0], .118], ...[0, 1].flatMap(i => { const R = armRest(i).invert(), at = y => new THREE.Vector3(0, y, 0).applyMatrix4(R).toArray(); return [[ARM + i * 2, at(0), at(-UA), .080], [ARM + i * 2 + 1, at(-UA), at(-UA - FA), .070]]; }), [PELVIS, [-.02, -.09, -.06], [-.02, -.09, .06], .125], ...[0, 1].flatMap(i => { const z = HIP[2] * (i ? 1 : -1); return [[LEG + i * 2, [HIP[0], -.06, z], [HIP[0], HIP[1] - TH, z], .100], [LEG + i * 2 + 1, [HIP[0], HIP[1] - TH, z], [HIP[0], HIP[1] - TH - SH, z], .105]]; }), ...(this.outfit.bag ? [[CHEST, ...this.outfit.bag]] : [])].map(([k, p, q, r]) => ({ k, p, q, r, a: V(), b: V(), soft: k === HEAD || k === CHEST && !this.outfit.tail?.low }));
     for (const c of L) { c.a.set(...c.p).applyMatrix4(B[c.k]); c.b.set(...c.q).applyMatrix4(B[c.k]); } return L; }
