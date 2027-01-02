@@ -46,6 +46,7 @@ import { gobos, Beams } from './beams.js';
 import { Sound } from './audio.js';
 import { Dream } from './dream.js';
 import { Deck } from './player.js';
+import { footing, KINDS } from './footing.js';
 
 const CRASH = { glass: 'glass', pot: 'rock', wood: 'plank', metal: 'lamp', plastic: 'chair', car: 'vending' }; // what the things in the mall sound like when they go
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), canvas = $('view');
@@ -120,6 +121,9 @@ async function start() {
   // how much the ground there gives: snow does, and nothing else. And under you, who may be up on the rails, or in a tunnel, where it has only blown in at the ends
   const gives = (x, t) => 1 - smooth(.15, .6, bareness(x, t));
   const soft = () => { const n = S.under, e = n && (S.t > n.to ? S.t - n.to : n.from - S.t), up = support(S); return n ? 1 - smooth(4, 14, Math.min(e, HILL.BORE - e)) : up && up(S.x, S.t) > S.y + .04 ? 0 : gives(S.x, S.t); };
+  // and what it is, for the sound of it. ?on=wood, and so on, and it is that wherever you go. down: you have just landed, and caught: you have just got on to something to grind. What that is is only known once the step is over
+  const under = { of: 'snow', bare: 0, wet: 0, down: null, caught: false }, only = KINDS.includes(Q.get('on')) && Q.get('on'), hear = () => { footing(S, soft(), under); if (only && !S.grind) { under.of = only; under.bare = only === 'snow' ? 0 : 1; under.wet = 0; } const o = under.down; under.down = null; if (o) sound.land(o.hit, o.bad, under); if (under.caught) { under.caught = false; if (under.of !== 'steel' && sound.grounds?.has(under.of)) sound.land(5, false, under); else sound.clank(); }
+    sound.tick({ on: under, grind: S.grind, chute: S.way && S.way.kind !== 'fair' ? S.air || S.grind ? .4 : 1 : 0, boost: S.boosting, speed: S.v, powder: S.roof || S.way ? 0 : S.soft, lean: S.lean, slip: Math.abs(S.th - S.dir), skid: Math.max(S.skid, (S.spill?.down || 0) * .8), air: S.air, zone: S.zone, hall: Math.max(hall.inside, bores.within * .8, plaza.inside || 0, annex.inside * .7), plaza: plaza.inside || 0, mill: dream.mills, fair: dream.fairs }); };
   // ---- the cut a board leaves: one for you, one for whoever is in front
   const tracks = (() => {
     const N = 420, g = new THREE.BufferGeometry(), P = new Float32Array(N * 2 * 2 * 3), I3 = new Float32Array(N * 2 * 2 * 3), idx = [], lines = [0, 1].map(k => ({ k, head: 0, n: 0, last: null, len: 0 }));
@@ -161,7 +165,7 @@ async function start() {
   const hall = new Halls(new Nave(scene), new Alley(scene)); await hall.build(snowing); const places = INDOORS.all ? [] : [hall.nave.group, hall.alley.group]; scene.remove(...places); /* they come in once they are ready: see Ready.indoors */ for (const k of ['uPane', 'uSigns']) renderer.initTexture(U[k].value); ready.ask(scene);
   const dream = new Dream(scene, (what, p) => { if (what === 'met') { S.white = calm ? .3 : .8; S.shake = .5; } else if (what === 'shift') { sound.shift(true); rumble(.5, .3, 400); } else if (what === 'train') sound.whistle(-p); else if (what === 'stomp') { const far = Math.hypot(p.x - S.x, p.y - S.y, p.t - S.t), k = clamp(1.15 - far / 190); sound.stomp(k * k); if (k > .55 && !calm) S.shake = Math.max(S.shake || 0, (k - .5) * .35); if (k > .6) rumble(k * .4, .1, 160); if (far < 260) for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, q = 3 + Math.random() * 8; puff(p.x - off.x + Math.cos(a), p.y - off.y + .3, -p.t - off.z + Math.sin(a), Math.cos(a) * q, 2 + Math.random() * 6, Math.sin(a) * q, .5 + Math.random() * 1.1, .8 + Math.random() * 1.1, .7); } } else { sound.shift(false); } }, lattice, true); for (const _ of dream.make(scene, lattice)) await snowing(); ready.ask(scene); ready.soon(dream.chutes.mat); ready.soon(dream.chutes.water); /* there may be no slide yet for a long way */
 
-  for (const k of ['library', 'store', 'room']) { dream.solid.add(terrain.sets[k]); for (const i of [0, 1]) dream.solid.add(terrain.sets[`cog${i}${k}`], { spin: () => U.uTime.value * TURN[i] }); }
+  for (const k of ['library', 'store', 'room']) { dream.solid.add(terrain.sets[k], { made: k === 'room' ? 'tile' : 'wood' }); for (const i of [0, 1]) dream.solid.add(terrain.sets[`cog${i}${k}`], { made: 'metal', spin: () => U.uTime.value * TURN[i] }); }
   // ---- riding. x is across, t along, th the angle off straight down
   const plaza = new Plaza(scene, dream.solid), annex = new Annex(scene, { tide: TIDE, sugar: SUGAR }); if (!INDOORS.all) { places.push(annex.group, plaza.group); scene.remove(annex.group, plaza.group); }
   const t0 = Math.max(60, +Q.get('t') || 96), S = new Ride(t0); Object.assign(S, { roll: 0, pitch: -.1, yaw: heading(t0), zone: -1 }); await snowing(); const tram = new Tram(scene, () => sound.toot()); S.tram = tram.way; await snowing(); const bores = new Tunnels(scene), haze = new Haze(scene); await snowing(); const gorge = new Gorge(scene); await snowing(); const ledge = new Ledge(scene); await snowing(); const beams = new Beams(scene), lamps_ = new Floods(scene), lifts = new Lifts(scene, dream, k => terrain.chunks.get(k)?.things || terrain.things(k)); dream.lifts = lifts.lines; await snowing(); const wool = new Yarn(scene); await wool.build(snowing); const cross = S.gate = tram.over = new Crossing((what, v) => { if (what === 'ding') sound.ding(v, cross.beat & 1); else sound.toot(); }), barrier = new Barrier(scene, cross, tram, haze.group); ready.ask(scene);
@@ -193,17 +197,17 @@ async function start() {
     else if (what === 'chute') sound.note(6, .05); else if (what === 'ledge') { burst(26, 3.4); sound.swish(); }
     else if (what === 'roof') { sound.clank(); sound.note(5, .05); rumble(.3, .3, 120); } else if (what === 'alight') { sound.note(2, .06); sound.toot(); }
     else if (what === 'fifty') { words.trick([['50-50']], 0, 0); rumble(.2, .12, 70); }
-    else if (what === 'grind') { sound.clank(); sound.note(4, .05); if (S.rim && S.grind < .01) { words.trick([['edge'], ['grind']], 0, 0); sound.note(6, .05, .07); rumble(.45, .3, 160); } }
+    else if (what === 'grind') { under.caught = true; sound.note(4, .05); if (S.rim && S.grind < .01) { words.trick([['edge'], ['grind']], 0, 0); sound.note(6, .05, .07); rumble(.45, .3, 160); } }
     else if (what === 'grab') self.hold = o;
     else if (what === 'under' || what === 'near') { sound.note(3, .06); if (!S.air) words.trick([[what === 'under' ? 'limbo' : 'close'], ...(what === 'near' ? [['call']] : [])], what === 'near' ? o.pts : 150, 0); }
     else if (what === 'clip') { sound.smash('stake', .3); rumble(.3, .3, 140); }
     else if (what === 'arch') sound.note([0, 1, 2, 3, 4, 5, 4, 2][arch++ % 8], .07);
     else if (what === 'yarn') { sound.note(4, .05); sound.note(7, .035, .09); }
-    else if (what === 'wipe') { rumble(.8, 1, 320); sound.land(11, true); sound.thump(.8); sound.sour(); burst(36, 5.5); words.trick([['いたっ'], ['wipeout']], 0, '', true); if (!chase) S.white = Math.max(S.white, calm ? .15 : .4); /* a face full of snow */ }
+    else if (what === 'wipe') { rumble(.8, 1, 320); under.down = { hit: 11, bad: true }; sound.thump(.8); sound.sour(); burst(36, 5.5); words.trick([['いたっ'], ['wipeout']], 0, '', true); if (!chase) S.white = Math.max(S.white, calm ? .15 : .4); /* a face full of snow */ }
     else if (what === 'knock') { rumble(.3 * o, .7 * o, 130); sound.thump(.2 + .6 * o); burst(5 + 14 * o, 4.5); }
     else if (what === 'up') sound.swish();
     else if (what === 'land') { rumble(.3, o.bad ? .9 : Math.min(.7, .15 + o.air * .3), o.bad ? 280 : 140);
-      if (o.hit > 1.5) { sound.land(o.hit, o.bad); burst(24 + o.hit * 7, 3.4); }
+      if (o.hit > 1.5) { under.down = o; burst(24 + o.hit * 7, 3.4); }
       if (o.bad) { words.trick([['あぶない'], ['sketchy']], 0, '', true); sound.sour(); } else if (o.trick) { const n = o.words;
         const q = o.pts * (o.hit < 6 ? 1 : .6), mark = q >= 2200 ? 2 : q >= 900 ? 1 : 0; words.trick(n.map(w => [w]), o.pts, mark); sound.trick(S.combo, mark, n.length * .09 + .34); found(); }
     }
@@ -456,7 +460,7 @@ async function start() {
   const meter = document.createElement('output'); meter.id = 'meter'; let worst = 0, seen = 0, seenN = 0;
   let last = 0, acc = 0, cnt = 0, bad = 0, good = 0, manual = false;
   function frame(now) {
-    if (manual) return; requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 1 / 60, dt = beat.next(raw); last = now; if (menu.open) { pad(); if (settle > 0 || fresh) { settle--; draw(); } return; } draw.shutter = clamp(.5 / 60 / dt * .9, .1, .55); pad(); renderer.info.reset(); step(dt); gpu.start(); draw(); gpu.end(); hud(dt); sound.tick({ grind: S.grind || S.way && !S.air, chute: S.way && S.way.kind !== 'fair' ? S.air || S.grind ? .4 : 1 : 0, tube: S.tube, boost: S.boosting, speed: S.v, powder: S.roof || S.way ? 0 : S.soft, lean: S.lean, slip: Math.abs(S.th - S.dir), skid: Math.max(S.skid, (S.spill?.down || 0) * .8), air: S.air, zone: S.zone, hall: Math.max(hall.inside, bores.within * .8, plaza.inside || 0, annex.inside * .7), plaza: plaza.inside || 0, mill: dream.mills, fair: dream.fairs });
+    if (manual) return; requestAnimationFrame(frame); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000 || 1 / 60, dt = beat.next(raw); last = now; if (menu.open) { pad(); if (settle > 0 || fresh) { settle--; draw(); } return; } draw.shutter = clamp(.5 / 60 / dt * .9, .1, .55); pad(); renderer.info.reset(); step(dt); gpu.start(); draw(); gpu.end(); hud(dt); hear();
     worst = Math.max(worst, raw); seen += raw; if (++seenN && seen > 1) { if (meter.isConnected) meter.textContent = `${Math.round(seenN / seen)} fps, longest frame ${Math.round(worst * 1000)} ms, graphics ${gpu.ms === null ? 'unknown' : gpu.ms.toFixed(1) + ' ms'}, ${['low', 'medium', 'high', 'highest'][level]}`; worst = seen = seenN = 0; }
     // detail drops when it can't keep up, and only rises when the graphics card is measured to have plenty to spare
     if (auto && raw < .5) { acc += raw; if (++cnt === 50) { const f = cnt / acc; cnt = acc = 0; bad = f < 50 ? bad + 1 : 0; good = f > 57 && gpu.ms !== null && gpu.ms < 5 ? good + 1 : 0; const top = frame.cap ?? 3, go = d => { level += d; bad = good = 0; gpu.ms = null; setShadows(); resize(); label(); }; if (bad >= 2 && level > 0) { frame.cap = level - 1; go(-1); } else if (good >= 5 && level < top && (level < 2 || devicePixelRatio > 1)) go(1); } }
@@ -471,7 +475,7 @@ async function start() {
   scene.overrideMaterial = null; dream.spider.group.visible = false; for (const o of giants) o.visible = false; held.warm(false); terrain.debris.warm(false); lattice.warm(false); hall.warm(false); lattice.shadow.group.visible = false; terrain.lay(S.t, off); await ready.caught();
   step(1 / 60); draw(); await ready.caught(); document.body.classList.add('ready'); const indoors = INDOORS.all ? null : ready.indoors(scene, places, cam, () => post.scene, () => S.t); // while you ride
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { plaza, annex, indoors, dress, self, off, tram, near, lifts, beams, floods: lamps_, hall, dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, cam, vm, look, step, draw_: draw, info: renderer.info, terrain, lattice, hold() { manual = true; }, at(h) { hour0 = ((h - clock * 24 / DAYLONG) % 24 + 24) % 24; now.t = -1e9; }, tip(y) { head.ty = head.y = y; head.at = clock; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { plaza, annex, indoors, dress, self, off, tram, near, lifts, beams, floods: lamps_, hall, dream, post, held, hud, words, sound, under, hear, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, cam, vm, look, step, draw_: draw, info: renderer.info, terrain, lattice, hold() { manual = true; }, at(h) { hour0 = ((h - clock * 24 / DAYLONG) % 24 + 24) % 24; now.t = -1e9; }, tip(y) { head.ty = head.y = y; head.at = clock; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
   window.dreamSlope.deck = deck;
 }

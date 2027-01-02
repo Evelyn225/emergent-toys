@@ -1,5 +1,6 @@
-// Wind, the board and everything you hit, all synthesised, and the way out for the songs.
+// Wind, the board and everything you hit, all synthesised, and the way out for the songs. Snow and steel are here; whatever else you ride on is in grounds.js.
 // The ride goes through one gentle compressor, into .out. The songs go round it, by .tape. Those, and what the ride sends to the echo, are where the volume sliders act.
+import { Grounds } from './grounds.js';
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 // each place has five notes of its own, for whatever rings when you do something, and a low one that its steel is tuned to
 const PLACES = [{ low: 45, ring: [73, 76, 80, 83, 85] }, { low: 46, ring: [74, 77, 81, 84, 86] }, { low: 48, ring: [76, 79, 83, 86, 88] }, { low: 42, ring: [73, 76, 78, 81, 85] }, { low: 43, ring: [70, 74, 77, 81, 86] }, { low: 44, ring: [75, 79, 82, 84, 87] }];
@@ -30,7 +31,7 @@ export class Sound {
     const src = (rate, to, at) => { const s = ac.createBufferSource(); s.buffer = this.grit; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, at); return s; }; { const n_ = ac.sampleRate * 3, b = this.grit = ac.createBuffer(1, n_, ac.sampleRate), g = b.getChannelData(0); let e = 0, slow = 0; for (let i = 0; i < n_; i++) { if (Math.random() < 900 / ac.sampleRate) e = Math.max(e, Math.pow(Math.random(), 3) * 1.6); e *= .9965; slow += (Math.random() - .5 - slow) * .002; g[i] = (Math.random() * 2 - 1) * (.16 + e) * (1 + slow * 9); } for (let i = 0; i < 2000; i++) { const u = i / 2000; g[n_ - 2000 + i] = g[n_ - 2000 + i] * (1 - u) + g[i] * u; } }
     this.scr = [src(1, this.bite, .3), src(.73, this.bite, 1.4)]; this.hum = [1, 1.58, 2.24, 2.92, 4.16, 5.43].map((m, i) => { const k = filter('bandpass', 520 * m, [16, 22, 26, 30, 30, 28][i], gain([1.5, 1.7, 1.5, 1.2, .8, .5][i], this.rail)); drive.connect(k); return { k, m }; });
     this.hiss_ = filter('highpass', 3200, .5, gain(.13, this.rail)); drive.connect(this.hiss_); { const k = filter('lowpass', 240, .9, gain(1.5, this.rail)); src(.31, k, .9); }
-    this.tuneRail();
+    this.tuneRail(); this.grounds = new Grounds(ac, this.out); if (!given) this.grounds.send();
   }
   tuneRail(up = 1, k = .2) { let f = hz(PLACES[this.zone].low + 24); while (f < 420) f *= 2; for (const { k: q, m } of this.hum) q.frequency.setTargetAtTime(f * m * up, this.ac.currentTime, k); }
   // stopped: the ride falls silent, and the song goes on, quieter and from behind a door. If you are looking at something else, that stops too, until you are back
@@ -57,7 +58,8 @@ export class Sound {
     return true; }
   tick(o) {
     if (this.live) { const m = o.mill, k = Math.max(m?.near || 0, (o.chute || 0) * .62), t = this.ac.currentTime; this.fall.g.gain.setTargetAtTime(k * k * .34, t, .4); if (k > .02) { this.fall.p.pan.setTargetAtTime((o.chute ? 0 : m.side) * .75, t, .15); this.fall.k.frequency.setTargetAtTime(500 + 1500 * k, t, .4); if (m.near > .02 && m.knock !== this.knock) { this.knock = m.knock; const q = m.knock % 3; this.block(t + .02, [210, 176, 236][q], .10 * k * k); if (!q) this.hit(t + .06, 74, 61, .12 * k * k, .7, 'triangle'); } } } // the windmill: water, a board at a time coming round, and now and then a groan
-    if (!this.ac || !this.live || this.resting) return; const t = this.ac.currentTime, set = (p, v, k = .09) => p.setTargetAtTime(v, t, k), v = clamp(o.speed / 34, 0, 1.45), air = o.air ? 1 : 0, rail = o.grind ? 1 : 0, snow = air || rail ? 0 : 1, edge = Math.pow(clamp(Math.abs(o.lean) * .8 + (o.slip || 0) * 1.6), 1.4), skid = clamp(o.skid || 0), boost = o.boost || 0;
+    if (!this.ac || !this.live || this.resting) return; const t = this.ac.currentTime, set = (p, v, k = .09) => p.setTargetAtTime(v, t, k), v = clamp(o.speed / 34, 0, 1.45), air = o.air ? 1 : 0, on = o.on, rail = o.grind && (!on || on.of === 'steel') ? 1 : 0, edge = Math.pow(clamp(Math.abs(o.lean) * .8 + (o.slip || 0) * 1.6), 1.4), skid = clamp(o.skid || 0), boost = o.boost || 0;
+    this.grounds.work(.8, on?.of); const hard = this.grounds.tick(t, { on: rail ? null : on, v, edge, skid, touch: air || rail ? 0 : 1, lean: o.lean, grind: o.grind ? 1 : 0 }); const snow = air || rail ? 0 : Math.sqrt(1 - hard); // as much of the snow as there is snow
     { const h = o.hall || 0; set(this.nave.gain, h * .55, .4); this.hall_ = h; }
     // A distant ventilation fan in the otherwise empty plaza.
     set(this.vents.g.gain, (o.plaza || 0) * (.12 + .025 * Math.sin(t * .82)), .5);
@@ -74,8 +76,8 @@ export class Sound {
     if (o.zone !== this.zone && o.zone >= 0) { this.zone = o.zone; this.tuneRail(); }
   }
   slide(t, on, v, o) { // faster is higher, brighter and rougher; it wanders as your weight does; and it rings on for a moment when you leave
-    const set = (p, q, k) => p.setTargetAtTime(q, t, k); if (on) { const w = Math.sin(t * 5.3) * .5 + Math.sin(t * 8.9 + 1) * .3 + Math.sin(t * 2.1) * .4; set(this.rail.gain, .30 + .20 * v + .04 * w, .025); set(this.bite.gain, .7 + 1.1 * v + .25 * w, .04); const low = o.tube ? .42 : 1; /* a big hollow plastic pipe, not a steel bar */ this.tuneRail(low * (.92 + .16 * v + .012 * w + .03 * (o.lean || 0)), .06); this.scr.forEach((s, i) => set(s.playbackRate, [.75, .52][i] + v * .55, .08)); set(this.hiss_.frequency, (2600 + 1900 * v) * (o.tube ? .6 : 1), .1);
-      if (!this.on_) this.join = t + .12; while (this.join < t + .05) { const T = Math.max(t, this.join); if (o.tube) { this.hit(T, 190, 120, .10, .13, 'triangle'); this.puff(T, 700, 380, 2, .12, .06, .002); } else { this.hit(T, 1240, 1180, .035, .05, 'triangle'); this.puff(T, 2600, 1500, 2, .13, .03, .002); } this.join += 4 / Math.max(4, o.speed); } }
+    const set = (p, q, k) => p.setTargetAtTime(q, t, k); if (on) { const w = Math.sin(t * 5.3) * .5 + Math.sin(t * 8.9 + 1) * .3 + Math.sin(t * 2.1) * .4; set(this.rail.gain, .30 + .20 * v + .04 * w, .025); set(this.bite.gain, .7 + 1.1 * v + .25 * w, .04); this.tuneRail(.92 + .16 * v + .012 * w + .03 * (o.lean || 0), .06); this.scr.forEach((s, i) => set(s.playbackRate, [.75, .52][i] + v * .55, .08)); set(this.hiss_.frequency, 2600 + 1900 * v, .1);
+      if (!this.on_) this.join = t + .12; while (this.join < t + .05) { const T = Math.max(t, this.join); this.hit(T, 1240, 1180, .035, .05, 'triangle'); this.puff(T, 2600, 1500, 2, .13, .03, .002); this.join += 4 / Math.max(4, o.speed); } }
     else { set(this.rail.gain, 0, this.on_ ? .09 : .05); set(this.bite.gain, 0, .02); } this.on_ = on; }
   toot() { // the little one beside the run: two short, much nearer
     if (!this.live || !this.ac) return; const ac = this.ac, t = ac.currentTime, g = ac.createGain(), k = ac.createBiquadFilter(); k.type = 'lowpass'; k.frequency.value = 2600; g.gain.value = 0; g.connect(k); k.connect(this.out); k.connect(this.rev); for (const [a, len] of [[.05, .16], [.36, .5]]) { g.gain.setTargetAtTime(.055, t + a, .02); g.gain.setTargetAtTime(0, t + a + len, .07); }
@@ -106,7 +108,7 @@ export class Sound {
     if (/lamp|neon|vending|phone/.test(kind)) { for (const [i, m] of [1, 1.47, 2.09, 2.83].entries()) this.hit(t + i * .004, 410 * m, 402 * m, v * (.10 - i * .02), .30 - i * .05); for (let i = 0; i < 9; i++) this.hit(t + .05 + r() * .4, 2600 + r() * 3200, 2500, v * .035, .06); this.puff(t, 5200, 3400, .9, v * .25, .20, .002); }
   }
   thump(v) { if (!this.live) return; const t = this.ac.currentTime; this.hit(t, 105, 44, v * .7, .26); this.puff(t, 500, 180, .6, v * .7, .16, .004, 'lowpass'); }
-  land(hit, bad) { if (!this.live) return; const t = this.ac.currentTime, k = clamp(hit / 12, .12, 1); this.hit(t, 88, 40, .22 + .38 * k, .20 + .14 * k); this.puff(t, 700 + 500 * k, 240, .5, .30 + .5 * k, .16 + .20 * k, .006, 'lowpass'); this.puff(t + .02, 2600, 1300, .7, .12 + .22 * k, .22 + .25 * k, .02); if (bad) this.puff(t + .04, 900, 420, 1.1, .5, .4, .02); } // the weight of it, and the snow thrown out
+  land(hit, bad, on) { if (!this.live) return; const t = this.ac.currentTime, k = clamp(hit / 12, .12, 1), G = this.grounds, hard = on && G.has(on.of) ? on.bare : 0, snow = 1 - hard; if (hard) G.land(on.of, (.35 + .65 * k) * hard); if (on?.wet) G.land('water', (.3 + .7 * k) * on.wet); this.hit(t, 88, 40, .22 + .38 * k, .20 + .14 * k); if (snow > .05) { this.puff(t, 700 + 500 * k, 240, .5, (.30 + .5 * k) * snow, .16 + .20 * k, .006, 'lowpass'); this.puff(t + .02, 2600, 1300, .7, (.12 + .22 * k) * snow, .22 + .25 * k, .02); } if (bad) this.puff(t + .04, 900, 420, 1.1, .5, .4, .02); } // the weight of it, and the snow thrown out, or whatever else you came down on
   stomp(k) { if (!this.live || k < .02) return; const t = this.ac.currentTime + (1 - k) * .25; this.hit(t, 62, 27, .62 * k, .55); this.puff(t, 260, 70, .5, .7 * k, .5, .012, 'lowpass'); this.puff(t + .05, 1500, 500, .6, .16 * k * k, .7, .08); } // a foot the size of a car, coming down in snow
   gum(v, n) { // hard sweets on a tiled floor
     if (!this.live || v < .03) return; const t = this.ac.currentTime, r = Math.random; if (t - (this.gum_ || 0) < .035) return; this.gum_ = t; for (let i = 0; i < n; i++) { const f = 700 + 1500 * r() ** 2, at = t + r() * .09; this.hit(at, f, f * .96, v * .09, .035); this.hit(at, f * 2.7, f * 2.6, v * .035, .02); } }
