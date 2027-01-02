@@ -154,3 +154,48 @@ test('the gumball machine goes as you come up to it, and what was in it keeps yo
   }
   P.reseed(0);
 });
+
+test('fall anywhere on the tide and it still carries you out, and its sides turn you back instead of throwing you', async () => {
+  const { P, places, Ride, build } = await load();
+  P.reseed(1);
+  const { from, to } = streets(P,places).find(s => s.kind==='tide');
+  const go = (name, lean, fall) => {
+    const annex = build(), s = new Ride(from-260); s.y = P.height(s.x,s.t); s.v = 26; let high = 0, wiped = false, rode = false, side = 0;
+    for (let i=0;i<5400 && s.t<to+40;i++) {
+      const e = s.t-from; if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+      annex.tick(1/90,s);
+      if (fall && !wiped && e>fall && !s.air) { wiped = true; s.wipe(6); }
+      const aim = P.centre(s.t+14)-s.x, axis = s.air ? 0 : lean && e>90 && e<250 ? lean(e) : Math.max(-1,Math.min(1,(Math.atan(aim/14)-s.th)*3.5));
+      s.step(1/90,{...idle,axis},{hits:annex.hits});
+      if (s.surf) { rode = true; if (e<250) { high = Math.max(high,s.y-P.base(s.t)); side = Math.max(side,Math.abs(s.x-P.centre(s.t))); } }
+    }
+    const tag = `${name}: ${JSON.stringify({high,side,rode,e:s.t-from})}`;
+    assert.ok(s.t>=to+40 && rode && [s.x,s.y,s.t,s.v].every(Number.isFinite), tag);
+    assert.ok(high<9 && side<10.5, tag);
+  };
+  for (const fall of [95,110,125,150,180,220]) go(`fall ${fall}`,null,fall);
+  go('left',() => -1); go('right',() => 1); go('weave',e => Math.sin(e/9));
+  P.reseed(0);
+});
+
+test('from inside, what the walls are in the way of is left out, and nothing else is', async () => {
+  const { P, places } = await load(), { Veil } = await import('../dream-slope/veil.js'), THREE = await import('../dream-slope/three.module.min.js');
+  P.reseed(0);
+  for (const kind of ['tide','sugar']) {
+    const { from } = streets(P,places).find(s => s.kind===kind), o = places[kind].beyond, off = { x: 0, y: 0, z: 0 }, V = new Veil();
+    const out = o.length && ((x,y,q) => q<0 || q>256 ? 2 : o(x-P.centre(from+q),y-P.base(from+q),0));
+    let hid = 0, seen = 0;
+    for (const e of [12,70,140,230]) for (const turn of [0,.9,-.9]) {
+      const cam = new THREE.PerspectiveCamera(80,16/9,.3,17000), t = from+e; cam.position.set(P.centre(t)+2,P.base(t)+3,-t); cam.rotation.set(-.1,turn,0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      const vp = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse); assert.ok(V.look(from,256,o,() => true,vp,vp.clone().invert(),cam.position,off));
+      // look every way there is, and wherever that gets you outside, whatever is out there has to be drawn
+      for (let y=-.95;y<1;y+=.1) for (let x=-.95;x<1;x+=.05) {
+        const d = new THREE.Vector3(x,y,.5).unproject(cam).sub(cam.position).normalize(); let r = 0;
+        for (let s=.5;!r && s<400;s+=.5) r = out(cam.position.x+d.x*s,cam.position.y+d.y*s,e-d.z*s);
+        const ball = new THREE.Sphere(cam.position.clone().addScaledVector(d,500),12), shows = V.shows(ball);
+        if (r===2) { seen++; assert.ok(shows,`${kind} ${e} ${turn} ${x.toFixed(2)},${y.toFixed(2)}`); } else if (!shows) hid++;
+      }
+    }
+    assert.ok(seen>100 && hid>(kind==='tide' ? 2500 : 5000),`${kind}: ${seen} seen, ${hid} left out`);
+  }
+});
