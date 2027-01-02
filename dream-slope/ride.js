@@ -327,7 +327,7 @@ export class Ride {
   // still in the air when the pipe ends, over the middle of it and going its way: you go on over the open part, and round the bends with it
   follow(ox, ot) {
     const S = this, f = S.assist && S.keep && flume(ot), w = f?.way; if (!w || S.t <= f.to || S.help < .5) return false; const q = w.at(0, {}), l = S.x - centre(S.t), up = S.y - q.y - CUP + Math.sqrt(CUP * CUP - Math.min(4, l * l)); if (Math.abs(l) > 1.8 || up < .1) return false;
-    this.settle(); S.way = w; S.q ||= {}; S.along = Math.max(0, S.t - q.t); S.across = Math.asin(l / CUP); S.acrossV = S.reach = S.off = S.grind = 0; S.over = up; S.vy -= q.g * S.v; S.early = 9; S.on('chute', w); return true;
+    this.settle(); S.way = w; S.along = Math.max(0, S.t - q.t); S.q = w.at(S.along, S.q || {}); /* all of it, now: the camera and your body look at it before the next step does */ S.across = Math.asin(l / CUP); S.acrossV = S.reach = S.off = S.grind = 0; S.over = up; S.vy -= q.g * S.v; S.early = 9; S.on('chute', w); return true;
   }
   // The rest of a slide, out over the drop. The open chute is something to land in, from however high; get to it from below or from
   // the side and it is in your way. The covered pipe that feeds it is round, and you glance off that
@@ -345,7 +345,7 @@ export class Ride {
     } return false;
   }
   board(w, n, auto, rim = 0) { // down into a chute part of the way along it, or on to one of its edges
-    const S = this, boardHeading = S.th, turn = S.dir - n.q.a, side = S.v * Math.sin(turn); S.v = Math.max(9, S.v * Math.cos(turn)); S.vy -= n.q.g * S.v; if (!rim) { S.pending += 200; this.land(n.y, 0, auto); } this.settle(); S.way = w; S.q ||= {}; S.along = n.s; S.over = S.vy = S.air = S.grind = S.off = S.loose = 0; S.gone = null; S.across = Math.asin(clamp(n.l / CUP, ...(rim ? [-.8, .8] : [-.62, .62]))); S.acrossV = rim ? 0 : clamp(side / CUP, -1.6, 1.6); S.dir = S.th = n.q.a; S.keep = 0; S.armed = 0; S.early = 9; S.bail = null; S.tube = 1; S.on('chute', w); if (rim) this.perch(rim, n.q, undefined, boardHeading);
+    const S = this, boardHeading = S.th, turn = S.dir - n.q.a, side = S.v * Math.sin(turn); S.v = Math.max(9, S.v * Math.cos(turn)); S.vy -= n.q.g * S.v; if (!rim) { S.pending += 200; this.land(n.y, 0, auto); } this.settle(); S.way = w; S.along = n.s; S.q = w.at(n.s, S.q || {}); S.over = S.vy = S.air = S.grind = S.off = S.loose = 0; S.gone = null; S.across = Math.asin(clamp(n.l / CUP, ...(rim ? [-.8, .8] : [-.62, .62]))); S.acrossV = rim ? 0 : clamp(side / CUP, -1.6, 1.6); S.dir = S.th = n.q.a; S.keep = 0; S.armed = 0; S.early = 9; S.bail = null; S.tube = 1; S.on('chute', w); if (rim) this.perch(rim, n.q, undefined, boardHeading);
   }
   onRail(dt, input, auto) {
     const S = this, s = clamp(input.r - input.l + input.axis, -1, 1); S.grind += dt; const r = sideRail(S.t, S.x) || rail(S.t), turn = r?.ice ? wayTurn : heading, th = turn(S.t); S.dir = damp(S.dir, th, 14, dt); S.th = S.dir; S.v += ((S.v < 26 ? 5 : .6) + S.boosting * Math.max(0, TOP - S.v)) * dt; S.t += Math.cos(S.dir) * S.v * dt; S.x += Math.sin(S.dir) * S.v * dt; if (auto) S.pending = 0; else S.pending += (S.tube ? 260 : S.fifty ? 550 : 500) * dt; S.boost = Math.min(1, S.boost + .12 * dt); S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
