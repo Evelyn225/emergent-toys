@@ -74,7 +74,7 @@ export class Log {
     if (S.dream > 1) return this.clear(); if (S.way !== this.way) { if (S.way && S.air) this.from = this.surface; this.way = S.way; } // carried on out of a pipe into a chute, without a jump
     if (S.rim || r) {
       if (!this.on) {
-        if (S.rim) this.catch_('edge', `${S.way.k} ${S.rim}`, S.face);
+        if (S.rim) this.catch_('edge', `${S.way?.k ?? 'train'} ${S.rim}`, S.face);
         else this.catch_(r.tube ? 'tube' : r.wide ? 'duct' : 'rail', r.from, S.face);
       }
       if (S.fifty && (this.surface === 'rail' || this.surface === 'edge')) this.surface = this.slide.kind = 'fifty';

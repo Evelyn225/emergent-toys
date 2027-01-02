@@ -5,7 +5,7 @@ import { plazaAt, MALL_X, hill, height, ground, built, base, centre, tram, aside
 import { clamp, smooth } from './util.js';
 import { inside, touching, GRAVITY } from './ride.js';
 import { spring } from './glide.js';
-import { HALF, LONG_, top } from './tramway.js';
+import { HALF, LONG_, half, top } from './tramway.js';
 
 const EASE = 9, WIDER = .85; // metres in front of an end, and beyond it, where the walls open out to nothing, so that nothing jumps on the way in or out
 // the passage you are in, or about to be in, or have only just left: from, to: its ends; mid: where the middle of it is; wide: how far from there the
@@ -31,7 +31,7 @@ export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {
   for (const b of near) if (inside(b, S.x, S.t, S.y + 1, REACH) && !inside(b, S.x, S.t, S.y + HEAD, 0)) l.push((x, t, y, r) => inside(b, x, t, y, r));
   for (const o of hits) if (SOLID.test(o.kind) && !(o.of || o).gone && Math.hypot(o.x - S.x, o.t - S.t) < REACH + 6 * o.s) { const q = { ...o, s: o.s }; l.push((x, t, y, r) => { const h = touching(q, x, t, y - .8); return !!h && h.depth > .32 - r; }); }
   if (solid?.around(S.x, S.y + HEAD, -S.t, REACH)) l.push((x, t, y, r) => solid.hit(x, y, -t, r)); // what hangs over the drop, when you have left the slide for it
-  if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < HALF + r && y < q.y + top(u) + r && y > q.y - .4; }); }
+  if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < half(u) + r && y < q.y + top(u) + r && y > q.y - .4; }); }
   if (!p) { const d = Math.abs(S.x - centre(S.t)), n = nave(S.t), y = streetAt(S.t, 12); if (n && S.t > n.from - 20 && S.t < n.to + 10 && d > 20) l.push((x, t, h, r) => t > n.from - r && t < n.to + r && Math.abs(x - centre(t)) < 24 + r && h < base(t) + 34); if (y && d > BACK - 1) l.push((x, t, h, r) => t > y.from - r && t < y.to + r && Math.abs(x - centre(t)) < BACK + r && h < base(t) + 14); }
   return l;
 }
