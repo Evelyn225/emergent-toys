@@ -320,7 +320,7 @@ const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float kno
 // Only snow gives under a board. Here is what doesn't: rock, bare earth and the floor of the mall. a, b and big are the coarse noises, G which way the hill faces, and T is vT.
 // bareness in terrain.js does the same sums, for the spray and for how deep you sit
 const HARD = /* glsl */`float rocky(vec3 G, vec4 a, vec4 b) { return smoothstep(.34, .47, 1. - G.y + (a.g - .5) * .22 + (b.r - .5) * .2); }
-float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .6, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
+float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .29, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
 float gives(float rock, float bare, float tile) { return 1. - smoothstep(.15, .6, max(max(rock, bare), tile)); }
 `;
 export const terrainMaterial = (patch = false) => later(new THREE.ShaderMaterial({
