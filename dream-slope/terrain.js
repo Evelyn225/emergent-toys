@@ -81,12 +81,12 @@ function boulder(seed) {
 // A crag of bedded rock: a few buttresses leaning together, each a pile of beds that step back as they go up, so there are
 // ledges for the snow. The corners run up through the beds, the way joints do. It faces +z, stands about 20 m tall and 11
 // wide. The colour is how open each corner is to the sky.
-function crag(seed, far) {
+export function crag(seed, far) {
   const r = rng(seed * 31 + 2), P = [], N = [], C = [], masses = [], S = far ? 11 : 26;
   const spots = [[r.range(-.8, .8), -2.2, 4.3, 1], [-3.3 + r.range(-.5, .4), -1.0, 3.1, r.range(.66, .86)], [3.2 + r.range(-.4, .5), -1.2, 3.2, r.range(.58, .82)], [r.range(-1.8, 1.8), .5, 2.8, r.range(.28, .46)]];
   for (const [x, z, w, tall] of spots) masses.push({ x, z, w, h: 18.5 * tall, turn: r() * 6, lean: r.range(-.05, .05), key: r() * 90, shade: r.range(.88, 1.06) });
   const open = (x, y, z, me) => { let o = 1; for (const b of masses) if (b !== me) { const d = Math.hypot(x - b.x, z - b.z) - b.w; if (y < b.h && d < 1.6) o -= (1.6 - Math.max(d, -.3)) * (b.z > z - .3 ? .20 : .10); } return clamp(o * (.70 + .30 * clamp(y / 5)), .30, 1); };
-  const tri = (a, b, c, me, dim = 1) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; for (const p of [a, b, c]) { P.push(...p); N.push(m[0] / l, m[1] / l, m[2] / l); const o = open(p[0] + m[0] / l * .3, p[1], p[2] + m[2] / l * .3, me) * dim; C.push(o * me.shade, o, o, .95); } };
+  const tri = (a, b, c, me, dim = 1) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; for (const p of [a, b, c]) { P.push(...p); N.push(m[0] / l, m[1] / l, m[2] / l); const o = open(p[0] + m[0] / l * .3, p[1], p[2] + m[2] / l * .3, me) * dim; C.push(o * me.shade, o, o, 1); } };
   for (const b of masses) {
     // the outline seen from above: blocks that stand forward and notches between them, the same all the way up
     const plan = Array.from({ length: S }, (_, i) => { const a = i / S * 6.28318 + b.turn, q = Math.floor(i / (far ? 1.6 : 3.2)); return { a: a + r.range(-.06, .06), k: .89 + .13 * noise(q * 1.7 + b.key, seed) + .08 * noise(i * .9 + b.key, 4) }; });

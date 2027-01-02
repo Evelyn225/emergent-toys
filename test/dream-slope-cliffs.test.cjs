@@ -30,3 +30,10 @@ test('what a cliff looks like stands where you run into it', async () => {
   try { for (const seed of [0, 1]) { P.reseed(seed); for (let k = 4; k < 160; k++) { const l = T.things(k).filter(o => o.kind === 'crag'); for (const o of l) { const q = o.look; if (!q) continue; n++; assert.ok([q.x, q.y, q.t, q.s, q.sy, q.ry, q.tint].every(Number.isFinite)); assert.ok(q.tint >= 0 && q.tint < 1); assert.ok(Math.hypot(q.x - o.x, q.t - o.t) < 11, `${q.kind} ${Math.hypot(q.x - o.x, q.t - o.t).toFixed(1)} m from what it is`); } } } } finally { P.reseed(0); }
   assert.ok(n > 400);
 });
+
+test('the first kind of crag is rock, and not one of the things in the cliffs that glow at night', async () => {
+  const { crag } = await load('terrain.js'), { piece } = await load('cliffs.js'), what = g => { const c = g.attributes.color, s = new Set(); for (let i = 0; i < c.count; i++) s.add(Math.floor(c.getW(i) * 17 + .5)); return s; }; // the sum in the shader
+  for (const v of [1, 2, 3]) for (const far of [false, true]) assert.deepEqual([...what(crag(v, far))], [17]);
+  assert.ok(what(piece('carved', 0)).has(16) && !what(piece('carved', 0)).has(17), 'the windows are the ones that do');
+  assert.match(require('node:fs').readFileSync(path.join(__dirname, '..', 'dream-slope', 'shaders.js'), 'utf8'), /if \(kind > 16\) kind = 1;/);
+});
