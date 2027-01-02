@@ -17,10 +17,18 @@ export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x 
 // of the picture is left out. uRayS: it is water, so there are two of them, going different ways, and light only where they both have some
 export const PICTURE = /* glsl */`uniform sampler2DArray uGobo; uniform vec4 uRayK; uniform float uRayS;
 vec3 picture(vec2 u, float lod) { vec2 p = u * .5 + .5; vec3 g; if (uRayS > 0.) { p += uTime * vec2(.013, .006); vec2 w = (texture(uNoise, u * .21 + uTime * .006).rg - .5) * .22; float k = min(textureLod(uGobo, vec3(p + w, uRayK.y), lod).g, textureLod(uGobo, vec3(p.yx * 1.31 - uTime * vec2(.021, -.009) - w, uRayK.y), lod).g); return vec3(.72, 1.02, 1.0) * smoothstep(.45, .78 - lod * .06, k) * 2.6; } else g = textureLod(uGobo, vec3(p, uRayK.y), lod).rgb; g *= g * 4.; return g * max(1. - uRayK.w / max(dot(g, vec3(.3, .6, .1)), .001), 0.); }`;
-// OUT: this is only ever out of doors, or in the mall, which has a light of its own, so it is not made ready for the cathedral, the alley or the tunnels. Somebody's driver has to
-// work all of that out again for every shader that has it, and that was most of the wait the first time the page is opened
+// Light for the cathedral, the alley, the tunnels and the mall is a great deal for somebody's driver to work out, and it does so again for
+// every shader that has it: it was nearly all of the wait the first time the page is opened. So what is only ever out of doors, or has a
+// light of its own, is OUT and never has any of it. And whatever can go in there with you starts without the cathedral, the alley and the mall
+// (NOHALL, and no MALL), which are a long way off yet, and gets them while you ride: see Ready.indoors. Out of doors the two draw the same
+export const INDOORS = { all: false, list: [] }; // all: everything from the start
+const later = m => { if (!INDOORS.all) { INDOORS.list.push({ m, mall: 'MALL' in m.defines }); indoors(INDOORS.list.at(-1), false); } return m; };
+export function indoors({ m, mall }, on) { const d = m.defines; if (on) delete d.NOHALL; else d.NOHALL = 1; if (mall && on) d.MALL = 1; else delete d.MALL; m.needsUpdate = true; }
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
+#ifdef OUT
+#define NOHALL
+#endif
 uniform float uTime, uFogD, uNight, uSkyMix; uniform vec3 uSun, uSunCol, uSkyCol, uBounce, uFogA, uFogB, uSnowCol, uOff;
 uniform sampler2DShadow uShadow0, uShadow1, uShadow2; uniform mat4 uSM0, uSM1, uSM2; uniform sampler2D uNoise, uSkyA, uSkyB;
 #define TAU 6.2831853
@@ -136,7 +144,7 @@ vec3 air(vec3 c, vec3 P) {
   if (uBore.z > 0.) { vec4 q; if (bored(P, .7, q) > 0.) c *= beyond(q); }
 #endif
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
-#ifndef OUT
+#ifndef NOHALL
   if (uIn > 0.) { vec3 q = inHall(P); float w = within(q) * uIn; if (uKow > 0.) { if (w > 0.) { vec3 m = kowMist(q.z) * .15 * exp(-max(q.y - 6., 0.) / 11.) + uSkyCol * mix(.045, .40, smoothstep(5., 28., q.y)); vec3 k = mix(c, m, 1. - exp(-pow(d / 260., 1.25))); if (w > .99) return sane(k); c = mix(c, k, w); } } else if (w > .99) return sane(mix(c, uSkyCol * .10 + uSunCol * .02 + vec3(.05, .024, .010) * (1. + uNight), 1. - exp(-d / 560.))); } // old smoke
 #endif
  
@@ -162,14 +170,18 @@ vec3 litIn(vec3 q, vec3 alb, vec3 N, vec3 V, float ao, float gloss) {
   vec3 c = alb * hallLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float fr = .04 + .96 * pow(1. - facing(N, V), 5.), s = mix(4., 60., gloss); c += (vec3(1., .5, .17) * (pow(max(dot(r, normalize(vec3(sign(q.x) * 8.3 - q.x, 2.95 - q.y, q.z - floor(q.z / 8. + .5) * 8.))), 0.), s) * .5) + uSkyCol * (pow(max(-r.z, 0.), s) * .7 + smoothstep(.1, .5, r.y) * smoothstep(.95, .4, r.y) * .10)) * gloss * (fr * 2. + .12) * ao; } return c;
 }
 vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
+  float w = 0.; vec3 c = vec3(0.);
 #ifdef MALL
-  if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallLit(P, q, alb, N, V, ao, gloss, sh); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
+  if (uMallAt.w > 0.) { vec3 q = inMall(P); w = mallIn(q); if (w > 0.) c = mallLit(P, q, alb, N, V, ao, gloss, sh); }
 #endif
 #ifndef OUT
-  if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float s = mix(5., 50., gloss), fr = .05 + .95 * pow(1. - facing(N, V), 5.); c += (boreSun() * (pow(max(r.z, 0.), s) * exp(-q.z / 34.) + pow(max(-r.z, 0.), s) * exp((q.z - uBore.y) / 34.)) + vec3(1., .5, .17) * .10 * pow(max(dot(r, normalize(vec3(sign(q.x) * 3.95 - q.x, 3.7 - q.y, q.z - floor(q.z / 16.) * 16. - 8.))), 0.), s)) * gloss * (fr * 2. + .1) * ao * beyond(q); } return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
-  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 c = litIn(q, alb, N, V, ao, gloss); return w < .999 ? mix(litOut(alb, N, V, P, ao, gloss, sh), c, w) : c; } }
+  if (w <= 0. && uBore.z > 0.) { vec4 q; w = bored(P, .7, q); if (w > 0.) { c = alb * boreLight(q, N, 0.) * ao; if (gloss > .02) { vec3 r = reflect(-V, N); float s = mix(5., 50., gloss), fr = .05 + .95 * pow(1. - facing(N, V), 5.); c += (boreSun() * (pow(max(r.z, 0.), s) * exp(-q.z / 34.) + pow(max(-r.z, 0.), s) * exp((q.z - uBore.y) / 34.)) + vec3(1., .5, .17) * .10 * pow(max(dot(r, normalize(vec3(sign(q.x) * 3.95 - q.x, 3.7 - q.y, q.z - floor(q.z / 16.) * 16. - 8.))), 0.), s)) * gloss * (fr * 2. + .1) * ao * beyond(q); } } }
 #endif
-  return litOut(alb, N, V, P, ao, gloss, sh);
+#ifndef NOHALL
+  if (w <= 0. && uHall.w > 0.) { vec3 q = inHall(P); w = within(q); if (w > 0.) c = litIn(q, alb, N, V, ao, gloss); }
+#endif
+  if (w >= .999) return c;
+  vec3 o = litOut(alb, N, V, P, ao, gloss, sh); return w > 0. ? mix(o, c, w) : o;
 }
 vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
   float nl = dot(N, uSun), w = max((nl + .35) / 1.35, 0.);
@@ -184,14 +196,18 @@ vec3 snowOut(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light go
   return c;
 }
 vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) {
+  float w = 0.; vec3 c = vec3(0.);
 #ifdef MALL
-  if (uMallAt.w > 0.) { vec3 q = inMall(P); float w = mallIn(q); if (w > 0.) { vec3 c = mallSnow(P, q, N, V, alb, ao, sh); return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+  if (uMallAt.w > 0.) { vec3 q = inMall(P); w = mallIn(q); if (w > 0.) c = mallSnow(P, q, N, V, alb, ao, sh); }
 #endif
 #ifndef OUT
-  if (uBore.z > 0.) { vec4 q; float w = bored(P, .7, q); if (w > 0.) { vec3 c = alb * boreLight(q, N, .3) * ao * 1.05; return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
-  if (uHall.w > 0.) { vec3 q = inHall(P); float w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35), c = alb * mix(vec3(dot(E, vec3(.3, .5, .2))), E, uKow > 0. ? .68 : 1.) * ao * 1.05; if (uKow > 0.) { float ice = smoothstep(.36, .74, texture(uNoise, vec2(P.x / 4.3, P.z / 21.)).g + .16 * texture(uNoise, P.xz / 1.1).r - .06) * smoothstep(7.8, 5., abs(q.x)); c = mix(c, c * .70, ice); c += kowGloss(q, reflect(-V, normalize(N + vec3(0., 1.6, 0.))), 4.) * ice * (.05 + .85 * pow(1. - facing(N, V), 3.)) * .9; } float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } return w < .999 ? mix(snowOut(N, V, P, ao, sh, alb), c, w) : c; } }
+  if (w <= 0. && uBore.z > 0.) { vec4 q; w = bored(P, .7, q); if (w > 0.) c = alb * boreLight(q, N, .3) * ao * 1.05; }
 #endif
-  return snowOut(N, V, P, ao, sh, alb);
+#ifndef NOHALL
+  if (w <= 0. && uHall.w > 0.) { vec3 q = inHall(P); w = within(q); if (w > 0.) { vec3 E = hallLight(q, N, .35); c = alb * mix(vec3(dot(E, vec3(.3, .5, .2))), E, uKow > 0. ? .68 : 1.) * ao * 1.05; if (uKow > 0.) { float ice = smoothstep(.36, .74, texture(uNoise, vec2(P.x / 4.3, P.z / 21.)).g + .16 * texture(uNoise, P.xz / 1.1).r - .06) * smoothstep(7.8, 5., abs(q.x)); c = mix(c, c * .70, ice); c += kowGloss(q, reflect(-V, normalize(N + vec3(0., 1.6, 0.))), 4.) * ice * (.05 + .85 * pow(1. - facing(N, V), 3.)) * .9; } float far = length(P - cameraPosition); if (far < 40.) { float g = fract(texture(uNoise, (P.xz + P.y * .37) * .45).a * 7.3 + dot(V, vec3(23., 11., 19.))); c += E * smoothstep(.965, 1., g) * 1.6 * smoothstep(40., 8., far); } } }
+#endif
+  if (w >= .999) return c;
+  vec3 o = snowOut(N, V, P, ao, sh, alb); return w > 0. ? mix(o, c, w) : o;
 }`;
 
 const VIN = /* glsl */`
@@ -302,7 +318,7 @@ void main() {
 // How far the snow has been pressed down (below 0) or heaped up (above) round the player, and how much to believe it here
 const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
 `;
-export const terrainMaterial = (patch = false) => new THREE.ShaderMaterial({
+export const terrainMaterial = (patch = false) => later(new THREE.ShaderMaterial({
   uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1, MALL: 1 } : { MALL: 1 },
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
@@ -354,7 +370,9 @@ void main() {
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
   float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
+#ifdef MALL
   if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
+#endif
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -377,8 +395,11 @@ void main() {
   }
   if (uStreet.z > 0.) { float t = uStreet.x - vP.z, u = 9.4 - abs(vT.x), o = u * .5; if (t > 0. && t < uStreet.y && u > 0.) { vec4 w = texelFetch(uStreetMap, ivec2(int(t / 8.), vT.x > 0. ? 1 : 0), 0); float x = abs(fract(t / 8.) - w.a) * 8.; c += alb * w.rgb * uStreet.z * smoothstep(.7, 1.25, o) * smoothstep(3.3, 2.6, o) * smoothstep(1.25 + .05 * u, .65, x) * exp(-u * .20) * (.7 + .6 * b.r) * 6.; } } // out of the windows
   if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 9. * uGlowR[i] / (3.6 * uGlowR[i] + q); } // neon and lamps on the snow. uGlowR: how wide
-${FLOOR}  gl_FragColor = vec4(air(c, vP), 1.);
-}` });
+#ifdef MALL
+${FLOOR}
+#endif
+  gl_FragColor = vec4(air(c, vP), 1.);
+}` }));
 
 // The cathedral. What each part is made of is a number on its corners (K in nave.js)
 export const naveMaterial = () => new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
@@ -539,7 +560,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
-export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
+export const solidMaterial = (o = {}) => (o.out ? m => m : later)(new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
@@ -563,6 +584,9 @@ void main() {
   vec3 p = position, n = normal; vC = color; vO = position; vUv = uv;
 #ifdef RUST
   vWear = wear;
+#endif
+#if defined(CLIFFS) && defined(USE_INSTANCING)
+  if (vC.a > .03 && vC.a < .9) vC.b = instanceMatrix[2][3]; // what sets this one apart from the next
 #endif
 #ifdef JOINTS
   { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w;
@@ -674,13 +698,38 @@ void main() {
     float cover = mix(hair, clamp(1.25 - k * 1.15, 0., 1.), smoothstep(.5, 1.6, px)) * step(k, long_ + .12); if (cover < .20 + .6 * smoothstep(.5, 1.6, px) * ${DITHER}) discard; alb *= .86 + .28 * a.a; }
 #endif
 #ifdef CRAG
-  float bedN;
+  float bedN; int kind = 1;
   { // pale limestone: stained down its length, split by thin black joints
     float ds = 1. - smoothstep(60., 260., dist / CRAG), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g; vec3 vP = vP / CRAG; u /= CRAG;
+#ifdef CLIFFS
+    u = vO.x + vO.z * .7 + vC.b * 61.; // a rounded rock turns this way and that, and the stone doesn't turn with it
+#endif
     vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y / CRAG + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
     float joint = smoothstep(.60, .88, a.b) * .8 + smoothstep(.62, .9, b.b) * .35 * ds, hg = bed * .7 + fine * .28 * ds + b.g * .22 - joint * .5;
     alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
+#ifdef CLIFFS
+    // the other kinds of rock (ROCKS in cliffs.js). lo and hi: in its hollows and on its edges; w: how much beds, thin beds, blotches and stains show
+    kind = int(vC.a * 17. + .5);
+    if (kind == 0 || kind > 9) { alb = vC.rgb; N = G; ao = .9; bedN = .5; }
+    else {
+      float run = texture(uNoise, vec2(u / 1.9, vP.y / 27.)).g, q = vC.b * 2., shade = vC.r / max(vC.g, .01), r1 = b.r - .5, grow = 0.; vec3 lo = vec3(.36, .335, .315), hi = vec3(.80, .745, .655), rub = vec3(.60, .44, .30); vec4 w = vec4(.75, .35, .45, .0); float split = joint;
+      if (kind == 1) { lo *= mix(vec3(.92, .97, 1.06), vec3(1.10, 1., .86), q); hi *= mix(vec3(.94, .98, 1.05), vec3(1.05, 1., .90), q); }
+      else if (kind == 2) { lo = vec3(.070, .078, .098); hi = mix(vec3(.20, .225, .27), vec3(.27, .255, .25), q); rub = vec3(.20, .16, .13); w = vec4(.05, .35, .80, .10); split = max(smoothstep(.66, .9, b.b) * .5, smoothstep(.62, .80, texture(uNoise, vec2(vC.r * 3.1, vO.y / 5.)).r) * .8) * ds; bedN = .5; }
+      else if (kind == 3) { lo = vec3(.10, .34, .52); hi = vec3(.50, .78, .92); w = vec4(0., .05, .55, .45); split = 0.; grow = -.6 * smoothstep(.56, .78, a.g * .75 + b.g * .32); bedN = .46; }
+      else if (kind == 4) { bool sea = vC.b > .48; float band = vO.y * .8 + vO.z * .55 + (a.r - .5) * 2.1 + (b.g - .5) * .35 + q * 3., s1 = texture(uNoise, vec2(.31, band / 11.)).g, s2 = texture(uNoise, vec2(.77, band / 3.1)).r; lo = sea ? vec3(.045, .17, .21) : vec3(.34, .115, .075); hi = sea ? vec3(.66, .80, .72) : vec3(.88, .66, .44); rub = sea ? vec3(.16, .42, .44) : vec3(.68, .30, .15); bed = smoothstep(.34, .64, s1 * .62 + s2 * .42); fine = s2; w = vec4(.95, .15, .22, .10); split *= .35; e.r = s1 * .9 + .1; bedN = .5; }
+      else if (kind == 5) { lo = vec3(.36, .20, .18); hi = mix(vec3(.88, .60, .46), vec3(.90, .72, .60), q); rub = vec3(.52, .24, .20); w = vec4(.62, .22, .42, .25); split *= .6; }
+      else if (kind == 6) { lo = vec3(.13, .135, .12); hi = vec3(.42, .42, .37); w = vec4(.12, .10, .85, .30); split *= .5; bedN = .5; grow = smoothstep(.40, .62, a.g * .45 + b.g * .30 + e.g * .30 + G.y * .30 + (q - .5) * .10); }
+      else if (kind == 7) { lo = vec3(.52, .48, .42); hi = vec3(.88, .85, .78); rub = vec3(.50, .47, .40); w = vec4(0., .12, .55, .55); float row = vO.y / .62; vec2 st = vec2(vO.x / 1.25 + .5 * floor(row), row), g = abs(fract(st) - .5), pw = fwidth(st) + .001; float keep = clamp(1.3 - pw.y * 3., 0., 1.); split = max(smoothstep(.5 - .035 - pw.y, .5, g.y), smoothstep(.5 - .018 - pw.x, .5, g.x)) * keep * .9 * step(.5, abs(G.z)); bedN = .5; }
+      else if (kind == 8) { lo = vec3(.25, .26, .26); hi = vec3(.60, .61, .58); rub = vec3(.34, .25, .17); w = vec4(0., 0., .40, .85); split *= .25; bedN = .42; }
+      else { lo = vec3(.20, .21, .23); hi = mix(vec3(.58, .59, .60), vec3(.62, .58, .52), q); rub = vec3(.50, .44, .20); w = vec4(.16, .18, .80, .15); split *= .8; bedN = .5; }
+      alb = mix(lo, hi, clamp(bed * w.x + fine * w.y + (r1 + .5) * w.z + (run - .15) * w.w - .08, 0., 1.)); alb = mix(alb, rub, smoothstep(.52, .80, e.r) * (kind == 3 ? 0. : .55)); alb *= shade * (1. - .5 * split) * (.90 + .2 * q * (kind == 4 ? .5 : 1.));
+      if (grow > 0.) { vec3 m = mix(vec3(.035, .060, .016), vec3(.165, .225, .058), b.b * b.b + .25 * b.r); alb = mix(alb, m * (.7 + .6 * a.b), grow * .92); }
+      if (grow < 0.) { alb = mix(alb, vec3(.80, .90, .95), -grow * .7); grow = 0.; } // where it has gone white
+      hg = bed * w.x * .8 + fine * .22 * ds * w.y + b.g * .30 * w.z + run * .5 * w.w - split * .45 + grow * (.25 + .4 * b.r * ds); gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * (kind == 3 ? .22 : .7) * ds, G); ao = vC.g * (1. - .4 * split);
+      if (kind == 3) gl = .72; else if (kind == 2) gl = .16;
+    }
+#endif
   }
 #elif defined(BOARD) && !defined(MAP) && !defined(JOINTS)
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
@@ -785,6 +834,10 @@ void main() {
   c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
+#ifdef CLIFFS
+  if (kind > 9) c = alb * mix(.95, 3.4, uNight); // a light behind it
+  else if (kind == 3) { vec3 R = reflect(-V, N); float f = .05 + .55 * pow(1. - facing(N, V), 4.), deep = .35 + .65 * texture(uNoise, vec2(vO.x / 7. + vC.b, vO.y / 19.)).b; c += skyTex(R) * f * ao * .8 + vec3(.03, .26, .40) * deep * (uSkyCol * .55 + uSunCol * .07 * (.4 + .6 * sh) + .05 * uNight) * ao; } // light that has been in the ice and come out again
+#endif
 #ifdef FAR
   if (vC.a < 1.) c += alb * vec3(1., .86, .56) * (.05 + .10 * pow(1. - facing(N, V), 2.)) * uNight; // there is a light on inside
 #endif
@@ -800,6 +853,9 @@ void main() {
      float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
 #ifdef CRAG
     s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * (CRAG > 1. ? .28 : .5) + (CRAG > 1. ? .06 : 0.)); // it lies on every shelf, and clings to the rough beds
+#ifdef CLIFFS
+    if (kind > 9) s = 0.;
+#endif
 #endif
     c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS
@@ -810,7 +866,7 @@ void main() {
 #ifdef KEEP
   gl_FragColor.a = 0.; // moves along with the camera, so motion blur leaves it alone
 #endif
-}` });
+}` }));
 
 // The water park (see park.js): its water, the steam lying on it, and what comes over the edge. color: for the water, how far in from the side
 // and how stirred up; for steam the same and which layer; for a fall, across it, metres down it, how much of the way down, and how far that is
