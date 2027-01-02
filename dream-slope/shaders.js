@@ -1,6 +1,6 @@
 // One lighting model for everything: a sun with three shadow cascades, sky light, and air that thickens with distance.
 import * as THREE from './three.module.min.js';
-import { MALL, FLOOR } from './plaza-glsl.js';
+import { MALL, DRIFT, FLOOR } from './plaza-glsl.js';
 import { INSIDE, PAINT } from './carriage.js';
 
 export const U = { // shared by every material
@@ -317,22 +317,33 @@ void main() {
 }` });
 
 // How far the snow has been pressed down (below 0) or heaped up (above) round the player, and how much to believe it here
-const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
+const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }`;
+// Only snow gives under a board. Here is what doesn't: rock, bare earth and the floor of the mall. a, b and big are the coarse noises, G which way the hill faces, and T is vT.
+// bareness in terrain.js does the same sums, for the spray and for how deep you sit
+const HARD = /* glsl */`float rocky(vec3 G, vec4 a, vec4 b) { return smoothstep(.34, .47, 1. - G.y + (a.g - .5) * .22 + (b.r - .5) * .2); }
+float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .6, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
+float gives(float rock, float bare, float tile) { return 1. - smoothstep(.15, .6, max(max(rock, bare), tile)); }
 `;
 export const terrainMaterial = (patch = false) => later(new THREE.ShaderMaterial({
   uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1, MALL: 1 } : { MALL: 1 },
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
-${DEEP} uniform sampler2D uBase;
+${DEEP}${HARD}uniform sampler2D uNoise, uBase;
+#ifdef MALL
+${DRIFT}
+#else
+float mallTiled(vec3 P) { return 0.; }
+#endif
 vec4 hill(vec2 p) { vec2 q = p / .6, f = fract(q); ivec2 i = ivec2(floor(q)); vec4 a = texelFetch(uBase, i & 63, 0), b = texelFetch(uBase, (i + ivec2(1, 0)) & 63, 0), c = texelFetch(uBase, (i + ivec2(0, 1)) & 63, 0), d = texelFetch(uBase, (i + 1) & 63, 0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec4 h = hill(w.xz); vec2 e = vec2(.6, 0.); vN = normalize(vec3(hill(w.xz - e).x - hill(w.xz + e).x, 1.2, hill(w.xz - e.yx).x - hill(w.xz + e.yx).x));
-  vec2 q = uPatch.zw - abs(position.xz); vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y)); w.y += h.x + vD; vP = w.xyz; vT = vec4(h.y, -w.z, h.z, h.w); gl_Position = projectionMatrix * viewMatrix * w; }
+  vec2 q = uPatch.zw - abs(position.xz); vT = vec4(h.y, -w.z, h.z, h.w); w.y += h.x; vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y));
+  if (abs(vD) > .0005) { vec4 a = texture(uNoise, w.xz / 40.), b = texture(uNoise, w.xz / 6.); vD *= gives(rocky(vN, a, b), barren(vN, vT, a, b, texture(uNoise, w.xz / 180.), abs(h.y)), mallTiled(w.xyz)); } w.y += vD; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
 #else
 attribute vec4 trail;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
 #endif`,
   fragmentShader: /* glsl */`${LIGHT}
-${DEEP}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform float uGlowR[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
+${DEEP}${HARD}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform float uGlowR[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 uniform vec2 uShow;
 void main() {
@@ -342,7 +353,11 @@ void main() {
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
   float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = max(1. - smoothstep(vT.z - .5, vT.z + .25, edge), smoothstep(.45, .60, vT.w + (b.r - .5) * .3));
-  float kn = known(vP.xz), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
+  float rk = rocky(G, a, b), tile = 0., bare = barren(G, vT, a, b, big, edge) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.);
+#ifdef MALL
+  tile = mallTiled(vP - vec3(0., vD, 0.)); if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
+#endif
+  float kn = known(vP.xz) * gives(rk, bare, tile), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
   // powder at the sides: soft hollows, wind ripples lying across the wind, and a fine grain up close
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
   vec2 g1 = vec2(nz((vP.xz + e.xy * 5.) / 6.).r - b.r, nz((vP.xz + e.yx * 5.) / 6.).r - b.r) * 2.6, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 1.9;
@@ -370,10 +385,6 @@ void main() {
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
-  float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
-#ifdef MALL
-  if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
-#endif
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -382,7 +393,6 @@ void main() {
     c = mix(c * (1. - .5 * show * (1. - show)), lit(gr, Ng, V, vP, ao * (.42 + .62 * blade), .02, sh), show);
   }
   // rock, wherever snow can't hold on
-  float steep = 1. - G.y, rk = smoothstep(.34, .47, steep + (a.g - .5) * .22 + (b.r - .5) * .2);
   if (rk > .01) {
     vec3 w = pow(abs(G), vec3(4.)); w /= w.x + w.y + w.z; vec2 px = vec2(vP.z, vP.y), pz = vec2(vP.x, vP.y);
     vec4 r1 = nz(px / 18.) * w.x + nz(pz / 18.) * w.z + a * w.y, r2 = nz(px / 3.6) * w.x + nz(pz / 3.6) * w.z + b * w.y;
