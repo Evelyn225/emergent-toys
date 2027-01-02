@@ -199,3 +199,33 @@ test('from inside, what the walls are in the way of is left out, and nothing els
     assert.ok(seen>100 && hid>(kind==='tide' ? 2500 : 5000),`${kind}: ${seen} seen, ${hid} left out`);
   }
 });
+
+test('behind the crest the tide reaches all the way to the walls, and braking or turning round on it is never rough', async () => {
+  const { P, places, Ride, build } = await load();
+  P.reseed(1);
+  const { from, to } = streets(P,places).find(s => s.kind==='tide');
+  const go = (name, lane, input) => {
+    const annex = build(), s = new Ride(from-260); s.y = P.height(s.x,s.t); s.v = 26; let high = 0, looked = 0, next = 62;
+    for (let i=0;i<3600 && s.t<to+20;i++) {
+      const e = s.t-from, w = annex.wave; if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+      annex.tick(1/90,s);
+      const aim = P.centre(s.t+14)+(e>40 ? lane(e) : 0)-s.x, inp = {...idle,axis:s.air ? 0 : Math.max(-1,Math.min(1,(Math.atan(aim/14)-s.th)*3.5))};
+      input?.(inp,e,s); s.step(1/90,inp,{hits:annex.hits});
+      if (w?.state===2 && e<245) high = Math.max(high,s.y-P.base(s.t));
+      if (w?.state!==2 || w.run<.5 || e<next || e>245) continue;
+      // the drawn sheet, a corner of it at a time: nowhere near you may the floor stand out of it
+      next = e+20; w.draw(i/90,1/60); const p = w.p, I = w.g.index.array, c0 = P.centre(from), y0 = P.base(from), top = new Map();
+      for (let k=0;k<w.wave;k+=3) for (const [a,b,c] of [[1/3,1/3,1/3],[.5,.5,0],[0,.5,.5],[.5,0,.5]]) {
+        const at = n => p[I[k]*3+n]*a+p[I[k+1]*3+n]*b+p[I[k+2]*3+n]*c, q = -at(2), t = from+q, x = at(0)+c0-P.centre(t), ahead = q-w.w;
+        if (Math.abs(x)>9.4 || ahead>-.5 || ahead<-16) continue;
+        const key = `${Math.round(x*2)} ${Math.round(ahead)}`; top.set(key,Math.max(top.get(key) ?? -9,at(1)+y0-P.height(P.centre(t)+x,t)));
+      }
+      assert.ok(top.size>400,'sheet'); looked++;
+      for (const [key,over] of top) assert.ok(over>-.03,`${name}: floor ${(-over).toFixed(2)} over the water at ${key}, ${e.toFixed(0)} m in`);
+    }
+    assert.ok(high<9 && [s.x,s.y,s.t,s.v].every(Number.isFinite),`${name}: thrown ${high} up`); return looked;
+  };
+  let n = go('middle',() => 0)+go('from side to side',e => 8*Math.sin(e/14));
+  for (const lane of [-7.5,0,7.5]) { n += go(`stop ${lane}`,() => lane,(i,e) => { i.d = e>150 ? 1 : 0; }); let t = 0; n += go(`turn round ${lane}`,() => lane,(i,e) => { if (e>160 && t++<108) Object.assign(i,{d:1,axis:1,r:1}); }); }
+  assert.ok(n>30,`${n} looks`); P.reseed(0);
+});
