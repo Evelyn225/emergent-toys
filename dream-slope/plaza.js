@@ -15,11 +15,12 @@ const rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
 const ROWS = 8 / 3, SHEETS = 20; // one sheet of light to a row of panes, and how many rows of them
 
 // Whatever has come off something and is on its way to somewhere else, or has got there. All of it is one mesh. Each piece keeps the corners it was built with
-const MANY = 46000, INDEX = 90000, ATTRS = [['position', 3], ['normal', 4], ['mall', 3], ['color', 4], ['info', 2], ['tex', 4]];
-class Wreck {
-  constructor(material) {
-    const g = this.g = new THREE.BufferGeometry(), make = { position: Float32Array, normal: Int8Array, mall: Float32Array, color: Uint8Array, info: Float32Array, tex: Float32Array };
-    for (const [n, k] of ATTRS) { const a = new THREE.BufferAttribute(new make[n](MANY * k), k, n === 'normal' || n === 'color'); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } g.setIndex(new THREE.BufferAttribute(new Uint32Array(INDEX), 1).setUsage(THREE.DynamicDrawUsage));
+const MANY = 46000, INDEX = 90000, ATTRS_ = [['position', 3], ['normal', 4], ['mall', 3], ['color', 4], ['info', 2], ['tex', 4]];
+export class Wreck {
+  // lamp: what is thrown about in here was lit by lamps that were worked out beforehand (Kit.shone), and keeps that
+  constructor(material, lamp = false) { const ATTRS = this.attrs = lamp ? [...ATTRS_, ['lamp', 3]] : ATTRS_;
+    const g = this.g = new THREE.BufferGeometry(), make = { position: Float32Array, normal: Int8Array, mall: Float32Array, color: Uint8Array, info: Float32Array, tex: Float32Array, lamp: Uint8Array };
+    for (const [n, k] of ATTRS) { const a = new THREE.BufferAttribute(new make[n](MANY * k), k, n === 'normal' || n === 'color' || n === 'lamp'); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } g.setIndex(new THREE.BufferAttribute(new Uint32Array(INDEX), 1).setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.visible = false; this.lots = []; this.v = this.i = 0; this.q = new THREE.Quaternion(); this.e = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
   }
   clear() { this.lots.length = 0; this.v = this.i = 0; this.g.index.array.fill(0); this.g.index.needsUpdate = true; this.g.setDrawRange(0, 0); this.mesh.visible = false; }
@@ -30,7 +31,7 @@ class Wreck {
     this.v += v; this.i += i; return [v0, i0];
   }
   // from: the mesh it was part of. bits: which corners and triangles are each piece. kick: what to do to a piece, given where the middle of it is
-  take(from, bits, kick) {
+  take(from, bits, kick) { const ATTRS = this.attrs;
     let nv = 0, ni = 0; for (const [a, b, c, d] of bits) { nv += b - a; ni += d - c; } if (!nv || nv > MANY) return; const [v0, i0] = this.room(nv, ni), lot = { v0, v1: v0 + nv, i0, i1: i0 + ni, list: [] }, A = this.g.attributes, X = this.g.index, src = from.index; let v = v0, i = i0;
     for (const [a, b, c, d] of bits) {
       const n = b - a, P = from.attributes.position.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let j = a * 3; j < b * 3; j++) { const q = j % 3; if (P[j] < lo[q]) lo[q] = P[j]; if (P[j] > hi[q]) hi[q] = P[j]; }
@@ -62,6 +63,11 @@ const FLOOR = new THREE.Vector3(0, 1, .25).normalize(), ID = new THREE.Quaternio
 const rows = ({ x, y, z, w }) => { const a = M[0], b = M[1], c = M[2]; a[0] = 1 - 2 * (y * y + z * z); a[1] = 2 * (x * y - z * w); a[2] = 2 * (x * z + y * w); b[0] = 2 * (x * y + z * w); b[1] = 1 - 2 * (x * x + z * z); b[2] = 2 * (y * z - x * w); c[0] = 2 * (x * z - y * w); c[1] = 2 * (y * z + x * w); c[2] = 1 - 2 * (x * x + y * y); return M; };
 const join = a => { const l = a.updateRanges.sort((p, q) => p.start - q.start), o = []; for (const r of l) { const e = o[o.length - 1]; if (e && r.start <= e.start + e.count + 900) e.count = Math.max(e.count, r.start + r.count - e.start); else o.push({ start: r.start, count: r.count }); } a.clearUpdateRanges(); for (const r of o) a.addUpdateRange(r.start, r.count); }; // a few long stretches go over quicker than hundreds of short ones
 
+// what hitting a thing does to each piece of it. P: where you were. ux, uz: which way you were going, v: how fast
+export const fling = (P, ux, uz, v, big, side) => p => {
+  const dx = p.p[0] - P.x, dy = p.p[1] - P.y, dz = p.p[2] - P.z, d = Math.hypot(dx, dy * .7, dz), k = Math.exp(-d / (1.6 + v * .05)), heavy = 1 / (1 + p.r * .8), go = (.25 + .85 * Math.random()) * v * k * heavy * big, out = (1.2 + .10 * v) * k, across = dx * -uz + dz * ux, a = (Math.abs(across) < .25 ? side * rnd(.2, 1) : Math.sign(across)) * out * rnd(.3, 1.4);
+  p.u[0] = ux * go - uz * a + rnd(-1, 1) * k; p.u[1] = (1 + .16 * v) * k * heavy * rnd(.2, 1.25) + (-SLOPE * go); p.u[2] = uz * go + ux * a + rnd(-1, 1) * k; const s = (2 + 9 * k) * heavy; p.w[0] = rnd(-s, s); p.w[1] = rnd(-s, s); p.w[2] = rnd(-s, s); p.wait = Math.max(0, d - 1) * rnd(.02, .07); };
+
 export class Plaza {
   constructor(scene, solid) {
     this.group = new THREE.Group(); scene.add(this.group); this.solid = solid; this.bays = new Map(); this.hits = []; this.inside = 0; this.gone = new Set(); this.making = null; this.from = null;
@@ -87,9 +93,7 @@ export class Plaza {
   // Ridden into. The nearer a piece is to where you hit it, the harder it goes, and away from you; the rest of it comes down after
   smash(o, S, v, { near = true } = {}) {
     if (!o.bay[o.mesh] || !o.bits.length) return; const P = new THREE.Vector3(S.x - centre(this.from) - MALL_X, S.y + .8 - plazaFloor(this.from), -(S.t - this.from)), ux = Math.sin(S.dir), uz = -Math.cos(S.dir), big = (o.light ? 1 : .7) * (S.grind ? .35 : 1) /* what you grind past stays behind */, side = Math.sign((o.mx - (S.x - centre(S.t) - MALL_X)) || 1);
-    const src = o.bay[o.mesh].geometry; this.wreck.take(src, o.bits, p => { p.out = o.out && !o.pane;
-      const dx = p.p[0] - P.x, dy = p.p[1] - P.y, dz = p.p[2] - P.z, d = Math.hypot(dx, dy * .7, dz), k = Math.exp(-d / (1.6 + v * .05)), heavy = 1 / (1 + p.r * .8), go = (.25 + .85 * Math.random()) * v * k * heavy * big, out = (1.2 + .10 * v) * k, across = dx * -uz + dz * ux, a = (Math.abs(across) < .25 ? side * rnd(.2, 1) : Math.sign(across)) * out * rnd(.3, 1.4);
-      p.u[0] = ux * go - uz * a + rnd(-1, 1) * k; p.u[1] = (1 + .16 * v) * k * heavy * rnd(.2, 1.25) + (-SLOPE * go); p.u[2] = uz * go + ux * a + rnd(-1, 1) * k; const s = (2 + 9 * k) * heavy; p.w[0] = rnd(-s, s); p.w[1] = rnd(-s, s); p.w[2] = rnd(-s, s); p.wait = Math.max(0, d - 1) * rnd(.02, .07); });
+    const go = fling(P, ux, uz, v, big, side); this.wreck.take(o.bay[o.mesh].geometry, o.bits, p => { p.out = o.out && !o.pane; go(p); });
     this.take(o); o.gone = true; this.gone.add(o.key);
     if (near) for (const q of this.hits) if (!q.gone && Math.abs(q.t - o.t) < 3 && Math.hypot(q.x - S.x, q.t - S.t - 1) < (q.light ? 1.9 : 0) && Math.abs(q.y - o.y) < 1 && q.type !== 'rail') this.smash(q, S, v * .6, { near: false }); // and whatever stood right behind it
   }

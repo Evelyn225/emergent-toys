@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { plazaAt, plazaLine, plazaSides, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, rails, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { afloat, floors, plazaAt, plazaLine, plazaSides, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, rails, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { byway, drifted, foot, wayTurn, wayX, gorgeAt, ledgeAt, wayAt, within as within_, stones, brink, DROP, LEDGE, FLOOR, GATE } from './byways.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
@@ -33,7 +33,7 @@ function inMall(x, t) {
 
 export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
-const FINE = []; { const q = [0]; let a = 0; while (a < 470) { a += a > 14 && a < 48 ? .85 : a < 150 ? Math.min(.62 + a * .047, 2.6) : .62 + a * .06; q.push(a); } for (let i = q.length - 1; i > 0; i--) FINE.push(-q[i]); FINE.push(...q); } // what you are riding on, out to the sides too
+export const FINE = []; { const q = [0]; let a = 0; while (a < 470) { a += a > 14 && a < 48 ? .85 : a < 150 ? Math.min(.62 + a * .047, 2.6) : .62 + a * .06; q.push(a); } for (let i = q.length - 1; i > 0; i--) FINE.push(-q[i]); FINE.push(...q); } // what you are riding on, out to the sides too
 const M4 = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
 
 // Where there is another way down, the mesh is as fine along that as it is along the run
@@ -159,6 +159,8 @@ export function bareness(x, t) {
     const lane = Math.exp(-a * a / 20) * (.20 - .16 * roof) + smooth(14.5, 20, a) * (.34 - .14 * roof) + Math.exp(-q / 20) * .5 + smooth(620, 668, q) * .6;
     return (1 - smooth(664, 690, q)) * (1 - smooth(.49, .60, at(u / 13, q / 29, 0) * .50 + at(u / 5.1, q / 5.1, 1) * .28 + at(u / 1.27, q / 1.27, 0) * .12 + lane));
   }
+  if (afloat(x, t)) return 1; // water: nothing leaves a mark in it
+  const st = Math.abs(off) < 9.7 && streetAt(t), more = st && floors[st.kind]; if (more) { const q = t - st.from; return 1 - smooth(.49, .53, at(off / 13, q / 29, 0) * .55 + at(off / 5.1, q / 5.1, 1) * .30 + at(off / 2.3, q / 2.3, 0) * .12 + more(off, q)); } // tile, as in plaza-light.js
   const snowy = drifted(x, t) > .5; // deep in the gorge, where only rock shows
   const wool = Math.abs(off) < 5 && yarn(t, 1); if (wool && onScarf(wool, seed, off, t - wool.from)) return 1;
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), steep = 1 - 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t), a0 = at(x / 40, -t / 40, 0), a1 = at(x / 40, -t / 40, 1), b0 = at(x / 6, -t / 6, 0);

@@ -242,6 +242,8 @@ export function lane(x, t) {
     const k = plazaTrack(t), v = Math.abs(x - centre(t) - k);
     if (k && v < 5.4) return 1 - smooth(3.4, 5.4, v);
   }
+  // indoors, on the two that are buildings: nothing grows up through the tiles
+  const pool = streetAt(t); if (pool && pool.kind !== 'yarn' && Math.abs(x - centre(t)) < 10) return .8 * smooth(0, 12, Math.min(t - pool.from, pool.to - t));
   const way = Math.max(onTrail(x, t), strip(x, t), forkLane(x, t), trodden(x, t)), e = extra(t); if (!e) return way; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? way : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
 export function lump(x, t) { // how high it stands over the hill there
   const pool = streetAt(t);
@@ -267,7 +269,10 @@ export function cliff(t, sg) { const o = byway(t); if (o?.sg === sg) return { a:
 export const height = (x, t) => { const y = hill(x, t); return y + mound(x, t) + knoll(x, t, y); };
 // The same for somebody who may be in a tunnel, with all that is heaped up on it over their head. Whoever moves them says so first (ride.js)
 let buried = false; export const below = v => { buried = !!v; }, isBelow = () => buried;
-export const ground = (x, t) => buried ? hill(x, t) : height(x, t);
+// And there may be water standing on it (wave.js): what you ride on is whichever is higher
+export const floors = {}; // for a street with a floor of its own: how much more snow lies on it at x, q than elsewhere. See bareness in terrain.js
+let water = null; export const tide = f => { water = f; }, afloat = (x, t) => !!water && water(x, t) > height(x, t) + .03;
+export const ground = (x, t) => { const y = buried ? hill(x, t) : height(x, t); return water ? Math.max(y, water(x, t)) : y; };
 export function hill(x, t) { // without what is heaped up over the tunnels
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
   const past = ease(t); let y = base(t), e = Math.max(0, a - 3.5);
