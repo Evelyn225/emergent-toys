@@ -231,7 +231,7 @@ export class Ride {
     else if (S.vy - GRAVITY * dt - rate > (auto ? 1.6 : 3 + Math.max(0, S.v - 24) * .16) && S.v > 7 && !(S.wall > .15 && S.v < 17)) { this.leave(0); S.late = 0; if (input.jump) S.popLoad = S.load; const p = this.lined(); if (p?.T > .3) S.vy = Math.min(S.vy, (p.y - S.y) / p.T + .5 * (GRAVITY * .84 + PULL) * p.T); /* ridden off a ramp very fast, your knees take what would carry you right over the slide */ } // the ground has gone; small dips are ridden through
     else { S.vy = damp(S.vy, rate, 26, dt); S.y = h; if (!auto) this.rail(true); }
   }
-  eyeCatchup = 0;
+  eyeCatchup = 0; swung = 0; // swung: how far landings have turned which way you face, and taken that off how far round you are
   get eyeTurn() { return this.spin + this.spun - this.eyeCatchup; }
   leave(up) { const S = this; S.slideExit = S.excused = 0; S.early = 9; S.vy = Math.min(S.vy + up, Math.min(0, height(S.x + Math.sin(S.dir) * 40, S.t + Math.cos(S.dir) * 40) - height(S.x, S.t)) / 40 * S.v + 15.5, 10); S.y += .03; S.air = .001; S.spin = S.flip = S.held = S.grab = S.flipV = S.askF = 0; S.askS = S.lean * .5; S.spinV = Math.abs(S.lean) > .25 ? -S.lean * 2.6 : 0; /* already turning when you leave: it comes with you */ if (up > 0 && S.skid > 0 && !S.grind) {
       // Move the board angle into the airborne pose without counting a ground turn as a trick.
@@ -301,7 +301,7 @@ export class Ride {
     // Let the tail wash out under the rider instead of translating nearly
     // all of a sideways landing into a sharp change of travel direction.
     const deflect = auto ? off * .7 : .38 * Math.tanh(off * .7 / .38);
-    S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; if (half % 2 || !S.face) S.meant = 0; S.flipped = near(S.flip, 2 * PI); const flip = S.flip, spin = S.spin; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13) * (1 - .45 * smooth(.05, .35, auto ? 0 : powder(S.x, S.t))); /* powder takes some of it */ S.th = S.dir - deflect; S.yaw -= deflect; S.spun += S.lag - deflect; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
+    S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; if (half % 2 || !S.face) S.meant = 0; S.flipped = near(S.flip, 2 * PI); const flip = S.flip, spin = S.spin; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13) * (1 - .45 * smooth(.05, .35, auto ? 0 : powder(S.x, S.t))); /* powder takes some of it */ S.th = S.dir - deflect; S.yaw -= deflect; S.swung += deflect; S.spun += S.lag - deflect; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
     if (bad && !auto) { const severity = Math.max(smooth(1.1, 2.2, pitchError), smooth(1.15, PI / 2, Math.abs(off)));
       S.v *= .9 - .28 * severity; S.shake = .24 + .56 * severity; S.combo = S.pending = 0; S.log.line(); S.on('land', { hit, air, bad }); return; }
     if (S.fell) { S.pending = S.held = 0; S.log.line(); S.on('land', { hit, air, fell: true }); return; }
