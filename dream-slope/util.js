@@ -4,7 +4,8 @@ import * as THREE from './three.module.min.js';
 export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+// (one target that isn't a number is ignored, and a value that isn't one starts again from the next that is: otherwise one bad moment would last for ever)
+export const damp = (a, b, k, dt) => { const v = lerp(a, b, 1 - Math.exp(-k * dt)); return Number.isFinite(v) ? v : Number.isFinite(b) ? b : Number.isFinite(a) ? a : 0; };
 
 export function rng(seed) {
   let s = (seed * 2654435761) >>> 0;

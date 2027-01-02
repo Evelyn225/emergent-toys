@@ -24,6 +24,18 @@ test('until you choose you have on the classic, and only what you have on is sew
   assert.ok(a.uv.array.every((v, i) => i & 1 || v < .001 || v > 1.5), 'its board has no picture to look for');
 });
 
+test('what you have had on is kept, and what the tailor sends over is what would have been made here', async () => {
+  const { Closet, CUT, pack } = await load('closet.js'), { OUTFITS, BOARDS, CHARMS } = await load('wardrobe.js'), had = OUTFITS.map(o => o.cloth), was = globalThis.Worker, sent = []; let home = 0;
+  OUTFITS.forEach(o => { o.cloth = o.name; }); // the pictures need a page to be painted on
+  globalThis.Worker = class { postMessage({ part, names }) { if (!names) return; const w = [OUTFITS, BOARDS, CHARMS].map((l, i) => l.findIndex(q => q.name === names[i])); sent.push([part, ...w].join()); setTimeout(() => home || this.onmessage({ data: { shape: pack(CUT[part](...w)) } })); } terminate() { home++; } };
+  try {
+    const c = new Closet(), put = []; c.send = k => put.push(k); c.want([[1, 1, 2], [2, 2, 1]]); await c.fetch([2, 2, 1]); assert.deepEqual(sent.slice(0, 4), ['rider,1,1,2', 'rider,2,2,1', 'legs,2,2,1', 'arm,2,2,1'], 'what somebody is waiting for goes first'); assert.deepEqual(put, ['rider', 'rider', 'legs', 'arm']);
+    const m = c.get([2, 2, 1]), here = CUT.rider(2, 2, 1); for (const k in here.attributes) assert.deepEqual(m.rider.attributes[k].array, here.attributes[k].array, k); assert.deepEqual([...m.rider.index.array], [...here.index.array]); assert.equal(c.get([2, 2, 1]).rider, m.rider, 'kept');
+    c.rest(); assert.equal(home, 1, 'nobody sews while you ride'); let gone = 0; const old = m.rider; old.addEventListener('dispose', () => gone++); assert.notEqual(c.get([2, 0, 0]).rider, old, 'another board on the same outfit'); assert.equal(gone, 0, 'not while you may still have it on'); c.sweep(); assert.equal(gone, 1);
+    assert.equal(c.get([0, 0, 0]).rider, CUT.rider(0, 0, 0), 'the one the rider ahead shares'); c.get([0, 0, 1]); c.sweep(); let lost = 0; CUT.rider(0, 0, 0).addEventListener('dispose', () => lost++); c.get([0, 0, 0]); c.sweep(); assert.equal(lost, 0, 'is never thrown away');
+  } finally { globalThis.Worker = was; OUTFITS.forEach((o, i) => { o.cloth = had[i]; }); }
+});
+
 test('whoever rides ahead has the same clothes on, dyed, and they are only cut once', async () => {
   const { riderGeometry, Rider, OUTFITS } = await load('rider.js'), { BOARDS, CHARMS, OUTFITS: ALL } = await load('wardrobe.js'), other = new Rider(OUTFITS.ahead), self = new Rider(OUTFITS.you), a = other.mesh.geometry.attributes, b = self.mesh.geometry.attributes;
   for (const k of ['position', 'normal', 'uv', 'skin']) assert.equal(a[k], b[k], k); assert.equal(other.mesh.geometry.index, self.mesh.geometry.index); assert.notEqual(a.color, b.color);
@@ -68,6 +80,15 @@ test('rider balances on the rail, absorbs a landing and returns to neutral at di
     run(1, {});
     assert.ok(r.s.land < .01 && r.s.flip < .01);
   }
+});
+
+test('one number that goes wrong never leaves you invisible', async () => {
+  const { Rider } = await load('rider.js'), { OUTFITS, CHARMS } = await load('wardrobe.js'), { damp } = await load('util.js'), o = { crouch: .4, lean: .3, speed: 24, way: .2 };
+  for (const outfit of OUTFITS) { const r = new Rider(outfit), good = why => assert.ok(r.bones.every(b => b.elements.every(Number.isFinite)), `${outfit.name}: ${why}`); r.charm = CHARMS[1]; for (let i = 0; i < 30; i++) r.pose(1 / 60, o); good('to begin with');
+    const wrong = { 'the hips': () => { r.s.crouch = NaN; }, 'a turn': () => { r.s.yaw = Infinity; }, 'a landing': () => { r.s.impact = NaN; }, 'a grab': () => { r.bow = r.square = NaN; }, 'the clock': () => { r.t = NaN; }, 'a hand': () => { r.h[1].p.y = NaN; }, 'how fast it was going': () => { r.h[0].v.z = NaN; }, 'the scarf or the hair': () => { r.tail[3].p.x = NaN; }, 'the end of it': () => { r.tail[5].v.y = NaN; }, 'a charm': () => { r.swing[1].p.z = NaN; } };
+    for (const k in wrong) { wrong[k](); r.pose(1 / 60, o); good(k); }
+    for (const k of Object.keys(o)) { r.pose(1 / 60, { ...o, [k]: NaN }); r.pose(1 / 60, o); good(`${k}, a moment after it was not a number`); } }
+  assert.equal(damp(NaN, 2, 9, .1), 2, 'starts again from where it should be'); assert.equal(damp(1, NaN, 9, .1), 1, 'and takes no notice of nonsense'); assert.ok(Math.abs(damp(1, 2, 9, .1) - (2 - Math.exp(-.9))) < 1e-12);
 });
 
 test('through your own eyes the glove has a sleeve behind it, whatever you have on and whatever you hold', async () => {
