@@ -2,9 +2,17 @@
 // plaza-light.js into the building itself. uMall is the light in there, worked out beforehand (bake in plaza-light.js): colour, and how much sky there is
 
 // uMallAt: where it starts, how high its floor is there, where its middle would be if the run were straight, and whether there is one near. uMallP: how the run bends
-export const MALL = /* glsl */`
-precision highp sampler3D; uniform sampler3D uMall; uniform vec4 uMallAt; uniform vec3 uMallP;
+export const DRIFT = /* glsl */`uniform vec4 uMallAt; uniform vec3 uMallP;
 vec3 inMall(vec3 P) { float a = uMallAt.x - P.z; return vec3(P.x - uMallAt.z - 48. * sin(uMallP.x + a * .0045) - 20. * sin(uMallP.y + a * .0127) - 5. * sin(uMallP.z + a * .031), P.y - uMallAt.y + .25 * a, a); }
+// where the snow has blown in, and how thick: under the glass, along the shops, and at both ends
+float mallDrift(vec3 q) { vec2 p = q.xz; float n = texture(uNoise, p / vec2(13., 29.)).r * .50 + texture(uNoise, p / 5.1).g * .28 + texture(uNoise, p / 1.27).r * .12, roof = smoothstep(440., 462., q.z), x = abs(q.x);
+  float lane = exp(-x * x / 20.) * mix(.20, .04, roof) + smoothstep(14.5, 20., x) * mix(.34, .20, roof) + exp(-max(q.z, 0.) / 20.) * .5 + smoothstep(620., 668., q.z) * .6; return smoothstep(.49, .60, n + lane); }
+// how much of the floor shows through it: none outside, 1 where it is swept clean
+float mallTiled(vec3 P) { if (uMallAt.w <= 0.) return 0.; vec3 q = inMall(P); float w = step(-.5, q.z) * (1. - smoothstep(664., 690., q.z)) * step(abs(q.x), 22.) * step(q.y, 3.); return w > 0. ? w * (1. - mallDrift(q)) : 0.; }
+`;
+export const MALL = /* glsl */`
+precision highp sampler3D; uniform sampler3D uMall;
+${DRIFT}
 float mallTop(vec3 q) { float over = 5.2 * max(0., 1. - abs(q.x) / 11.); return q.z < 224.3 ? 20.1 + over : q.z < 448.4 ? 41.1 + over : q.z < 480.3 ? 15.6 : q.z < 575.7 ? 11.6 : 19.7; } // the roof, and everything over it is out of doors
 float mallIn(vec3 q) { return uMallAt.w * smoothstep(-4., 1.5, q.z) * (1. - smoothstep(658., 680., q.z)) * smoothstep(22.3, 22.1, abs(q.x)) * smoothstep(-6., -4., q.y) * smoothstep(.9, .3, q.y - mallTop(q)); }
 vec4 mallAir(vec3 q) { vec4 c = texture(uMall, vec3(q.x / 48. + .5, sqrt(clamp(q.y / 45., 0., 1.)), (q.z + 8.) / 784.)); return vec4(c.rgb * c.rgb * 5., c.a * c.a); }
@@ -26,9 +34,6 @@ vec3 mallSnow(vec3 P, vec3 q, vec3 N, vec3 V, vec3 alb, float ao, float sh) {
 // the air in there: dust, and every colour that hangs in it between here and there
 vec3 mallMist(vec3 c, vec3 P, out float all) { all = 0.; if (uMallAt.w <= 0.) return c; vec3 e = inMall(cameraPosition), q = inMall(P); all = mallIn(e) * mallIn(vec3(q.x, clamp(q.y, 0., 44.), q.z)); if (all <= 0.) return c; float d = distance(P, cameraPosition);
   vec4 s = mallAir(mix(e, q, .18)) + mallAir(mix(e, q, .45)) + mallAir(mix(e, q, .78)); return mix(c, s.rgb * .115 + uSkyCol * s.a * .075 + vec3(.006, .004, .010), (1. - exp(-pow(d / 185., 1.15))) * all); }
-// where the snow has blown in, and how thick: under the glass, along the shops, and at both ends
-float mallDrift(vec3 q) { vec2 p = q.xz; float n = texture(uNoise, p / vec2(13., 29.)).r * .50 + texture(uNoise, p / 5.1).g * .28 + texture(uNoise, p / 1.27).r * .12, roof = smoothstep(440., 462., q.z), x = abs(q.x);
-  float lane = exp(-x * x / 20.) * mix(.20, .04, roof) + smoothstep(14.5, 20., x) * mix(.34, .20, roof) + exp(-max(q.z, 0.) / 20.) * .5 + smoothstep(620., 668., q.z) * .6; return smoothstep(.49, .60, n + lane); }
 float mh1(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.55); }
 // what is under the snow. p: across and along. Terrazzo, squares where they used to eat, painted concrete where they parked, and small blue tiles by the fish
 vec3 mallTile(vec2 p, float px, out float gloss, out float dent) {
@@ -43,6 +48,6 @@ vec3 mallTile(vec2 p, float px, out float gloss, out float dent) {
 
 // the floor of it, in the shader for the snow. c is the snow as it would be
 export const FLOOR = /* glsl */`
-  if (uMallAt.w > 0.) { vec3 q = inMall(vP); float w = step(-.5, q.z) * (1. - smoothstep(664., 690., q.z)) * step(abs(q.x), 22.); if (w > 0. && q.y < 3.) { float cover = mix(1., mallDrift(q), w), cut = smoothstep(.004, .03, -dm); cover *= 1. - .85 * cut * smoothstep(3., 6., abs(q.x));
+  if (tile > 0.) { { vec3 q = inMall(vP); float cover = 1. - tile, cut = smoothstep(.004, .03, -dm); cover *= 1. - .85 * cut * smoothstep(3., 6., abs(q.x));
     if (cover < .995) { float px = max(fwidth(q.x), fwidth(q.z) * .35), gl, dent; vec3 t = mallTile(q.xz, px, gl, dent); vec3 T = unit(vec3(b.r - .5, 12. + 20. * (1. - near), b.g - .5), G); T = unit(T + vec3(G.x, 0., G.z), G); t = mix(t, vec3(.55, .60, .66), .28 * smoothstep(0., .9, cover)); c = mix(mallLit(vP, q, t, T, V, mix(.72, 1., smoothstep(.5, .0, cover)), gl, sh), c, cover); } } }
 `;
