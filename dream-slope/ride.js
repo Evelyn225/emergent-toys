@@ -7,7 +7,7 @@ import { clamp, damp, smooth } from './util.js';
 import { STREET, COLUMN } from './room.js';
 import { CUP, along, ARC, RIM, EDGE, rimAt } from './ways.js';
 import { outOf } from './doors.js';
-import { leap, mid, wayTurn, wayX, within } from './byways.js';
+import { byway, leap, mid, wayTurn, wayX, within } from './byways.js';
 import { top, HALF, LONG_ } from './tramway.js';
 import { FALL } from './ways.js';
 import { Log, HARD, NEAR, EXTRAS } from './tricks.js';
@@ -40,6 +40,7 @@ const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, f
 const BODY = .32, TALL = 1.7; // you
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = o.shape || SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
+  if (o.out) { const [u, v] = o.out, d = hz * s + R - dx * u - dt * v; return d > 0 && d < 6 && Math.abs(dx * v - dt * u) < hx * s + R ? { depth: Math.min(d, .5), nx: u, nt: v } : null; } // the foot of the ledge: whatever part of it you are in, out is towards the run
   const c = Math.cos(o.ry || 0), n = Math.sin(o.ry || 0), a = dx * c + dt * n, b = dx * n - dt * c, ex = Math.abs(a) - hx * s, ez = Math.abs(b) - hz * s; let na, nb, d;
   if (ex > 0 || ez > 0) { const u = Math.max(ex, 0), v = Math.max(ez, 0); d = Math.hypot(u, v); na = u / d * Math.sign(a); nb = v / d * Math.sign(b); } else if (ex > ez) { d = ex; na = Math.sign(a) || 1; nb = 0; } else { d = ez; na = 0; nb = Math.sign(b) || 1; }
   return d < R ? { depth: R - d, nx: na * c + nb * n, nt: na * n - nb * c } : null;
@@ -211,7 +212,8 @@ export class Ride {
     const px = (height(S.x + 1.2, S.t) - height(S.x - 1.2, S.t)) / 2.4, pt = (height(S.x, S.t + 1.2) - height(S.x, S.t - 1.2)) / 2.4, sg = Math.sign(d) || 1, wall = auto || a < 9 || Math.max(px * sg, pt) < .3 ? 0 : smooth(.55, 1.25, Math.hypot(Math.max(px * sg, 0), Math.max(pt, 0))); S.wall = Math.max(wall, (S.wall || 0) - dt * 1.4);
     if (wall > 0) { const slow = 1 - smooth(7, 22, S.v), way = -sg * 1.1; S.th += clamp(way - S.th, -1.2, 1.2) * wall * (.25 + 2.6 * slow) * (s * way < -.1 && slow < .6 ? .3 : 1) * dt; S.x -= sg * wall * slow * 5 * dt; } // the way down off it is always back towards the run
     // the banks of the gorge bring you round before you get to the rock: you carve up one and come down off it along the way you were going
-    if (!auto && a > 10 && within(S.x, S.t)) { const turn = wayTurn(S.t), out = (S.th - turn) * sg; if (out > -.12) { const k = 1 - Math.exp(-dt * 11 * smooth(10, 17.5, a) * Math.min(1, S.v / 14)); S.th += (turn - sg * .12 - S.th) * k; S.dir += (S.th - S.dir) * k; } }
+    const up = byway(S.t), lip = !auto && up?.high && up.o > 12 && a > 2.5 && s * sg < .3 && within(S.x, S.t); // and so do the lip of the ledge and the wall behind you there, unless you steer for them
+    if (lip || !auto && a > 10 && within(S.x, S.t)) { const turn = wayTurn(S.t), out = (S.th - turn) * sg; if (out > -.12) { const k = 1 - Math.exp(-dt * 11 * (lip ? smooth(2.5, 5.5, a) : smooth(10, 17.5, a)) * Math.min(1, S.v / 14)); S.th += (turn - sg * .12 - S.th) * k; S.dir += (S.th - S.dir) * k; } }
     const g = (height(S.x + sx * 1.5, S.t + ct * 1.5) - height(S.x - sx * 1.5, S.t - ct * 1.5)) / 3, drag = auto ? .0031 : input.u ? .0016 : .0021;
     S.v += (-(auto ? 9.8 : 12) * g / Math.hypot(1, g) - .3 - drag * S.v * S.v - Math.abs(S.lean) * (auto ? 1.1 : .5 - .32 * pressure) - slip * slip * (7 - 4 * deep) + (auto || input.d ? 0 : 5.5 * (1 - smooth(12, 27, S.v)) * (a > 9 ? 1 - smooth(.25, .6, g) : 1)) - S.sink * S.soft * (1.1 - .75 * float) * S.v - S.skid * 11 * (1 + (BRAKE.grip - 1) * S.busy) + S.boosting * Math.max(0, TOP - S.v) * 1.1) * dt; { const was = S.v0 ?? S.v; S.v = Math.max(S.v, input.d && !auto ? .02 : Math.min(6 - (sx * sg > 0 ? 4.5 * S.wall * smooth(0, .35, g) : 0), was + 9 * dt)); S.v0 = S.v; } // brake to a stop, and pull away again gently
     if (g > STEEP && a > 9 && !auto) { this.face_(sx, ct, dt); S.y = height(S.x, S.t); return; }

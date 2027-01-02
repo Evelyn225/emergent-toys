@@ -153,6 +153,9 @@ export function cliffs(n) {
 }
 export function cliffAt(t, sg) { const n = Math.floor(t / ZONE); for (const q of [n, n - 1]) for (const c of cliffs(q)) if (c.sg === sg && t >= c.from - 6 && t <= c.to + 6) return c; return null; }
 
+// what the ledge is made of: whatever there is there, as long as it is a kind that goes straight up. TOPS: how high each piece of those is, so that none of it comes up through the snow on top
+export const wears = g => { const pool = POOL[placeAt(g.from + 400, hash2(g.n + seed * 101, 606))].filter(k => TOPS[k]); return pool[Math.floor(hash2(g.n + seed * 101, 607) * pool.length)] || 'ledges'; };
+export const TOPS = { ledges: [18.1, 18.4, 19.3], columns: [20.2, 20.2, 20.2], ice: [19.5, 19.3, 21], carved: [20.6, 20.5, 20.5], wall: [20.1, 18.3, 21.8] };
 const WARM = new THREE.Color(1, .66, .30), PANES = [[1, .42, .50], [1, .74, .36], [.46, .62, 1], [.72, .46, 1]].map(c => new THREE.Color(...c));
 const STEP = 48 / 9, tint = (place, kind, q) => (kind === 'wave' && place === 5 ? .5 : 0) + .45 * q; // tint: what sets one piece apart from the next, and the sea's own rock from that of the peaks
 // how to draw the gth of the crags along one side of the run: one piece to every two of them, or to every one where the cliff is low. Both of

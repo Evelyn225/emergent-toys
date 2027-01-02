@@ -90,7 +90,7 @@ export class Gorge {
     const g = gorgeAt(S.t, 60) || gorgeAt(S.t + 1000) || gorgeAt(S.t + 500); this.group.visible = !!g; if (!g) { this.now = null; this.shafts.length = 0; return; }
     const key = `${seed} ${g.n}`; if (this.key !== key) { this.key = key; this.list = dressed(g); this.shafts = shafts(g); } this.now = g;
     const night = U.uNight.value; for (const k in this.sets) this.sets[k].count = 0; this.glow.mesh.count = 0;
-    const r = byway(S.t), by = r && r.q > 190 && r.q < 690 && !within(S.x, S.t); // on the run, with the rock between you and all of it but the tops of the bridges
+    const r = byway(S.t), by = r && r.g === g && r.q > 190 && r.q < 690 && !within(S.x, S.t); // on the run, with the rock between you and all of it but the tops of the bridges
     for (const [k, x, y, t, turn, a, b, c, tip = 0] of this.list) {
       if (by && !k.startsWith('bridge') && t < g.from + MOUTH - 10) continue;
       const far = SEE[k], d = t - S.t; if (d < -70 || d > far) continue; const o = this.sets[k]; if (o.count >= o.instanceMatrix.count) continue; const X = x - off.x, Y = y - off.y, Z = -t - off.z;

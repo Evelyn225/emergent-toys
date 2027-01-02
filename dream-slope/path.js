@@ -2,7 +2,7 @@
 // The lattice has CELL-sized openings and the run drops a quarter of a cell per cell, so it threads between the beams:
 // it crosses each row of them at .10, .85, .60 and .35 of the way up, and never through one.
 import { clamp, smooth, noise as noise_, fbm as fbm_, hash2 } from './util.js';
-import { byway, cut, gorgeAt, slab, trodden } from './byways.js';
+import { byway, cut, wayAt, slab, trodden } from './byways.js';
 
 // every visit is a different mountain; 0 is the one the tests and pictures use
 export let seed = 0; let sx = 0, sy = 0;
@@ -181,7 +181,7 @@ export function forkSnow(t) {
   const first = n === 0 && z < 1200;
   const start = first ? 180 : z < 1200 ? 660 : 1380;
   const q = z - start;
-  if (n < 0 || q < 0 || q > 360 || plazaAt(t, 300) || gorgeAt(n * ZONE + start, 60) || gorgeAt(n * ZONE + start + 360, 60)) return null;
+  if (n < 0 || q < 0 || q > 360 || plazaAt(t, 300) || wayAt(n * ZONE + start, 60) || wayAt(n * ZONE + start + 360, 60)) return null;
   const key = n + seed * 101, early = start < 1200;
   if (!first && hash2(key, early ? 311 : 312) < .36) return null;
   const sg = line(n) || hash2(key, early ? 313 : 314) < .5 ? 1 : -1;
@@ -207,7 +207,7 @@ export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
 export function extra(t) {
   if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
   const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
-  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62) && !gorgeAt(at, 60)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { if (sg > 0 && plazaAt(at, APPROACH + 46) && !plazaAt(at, -48)) continue; if ([-46, 0, 46].some(d => forkSnow(at + d)?.sg === sg)) continue; const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  if (n > 1 && h(1) < .90 && !(q && at > q.from - 95 && at < q.to + 110) && !streetAt(at, 55) && !crossing(at, 62) && !wayAt(at, 60)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { if (sg > 0 && plazaAt(at, APPROACH + 46) && !plazaAt(at, -48)) continue; if ([-46, 0, 46].some(d => forkSnow(at + d)?.sg === sg)) continue; const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7 || sg < 0 && tram(at)) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
   seen.set(n, e); return e;
 }
 // how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
@@ -234,10 +234,11 @@ export function lump(x, t) { // how high it stands over the hill there
 // how much of the hill there is built: a jump on the run, or what stands beside it. hill() has it in already
 export const built = (x, t) => { const a = Math.abs(x - centre(t)); return (a < 7 ? kicker(t) * (1 - smooth(4.2, 6.6, a)) : 0) + (a > 5 && a < 20 ? lump(x, t) : 0); };
 export const railTop = (t, r) => { if (r.plaza) return plazaFloor(t) + 1; if (r.ice) return hill(centre(t) + r.off, t) + .62 * smooth(0, 7, t - r.from); if (r.high) return base(t) + r.high; if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
-// off the run: in the arcade, and in the gorge
+// off the run: in the arcade, in the gorge and up on the ledge
 export const sideRail = (t, x) => plazaRail(t, x) || slab(t, x);
+const across = o => o?.high ? 1 - .72 * smooth(0, 9, -o.v) : 1; // opposite the ledge the cliffs are low, or there would be nothing to see from it
 // the foot of the cliff on side sg: how far out it stands and how tall it is
-export function cliff(t, sg) { if (byway(t)?.sg === sg) return { a: 25, tall: 0 }; return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
+export function cliff(t, sg) { const o = byway(t); if (o?.sg === sg) return { a: 25, tall: 0 }; return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) * across(o) }; }
 export const height = (x, t) => { const y = hill(x, t); return y + mound(x, t) + knoll(x, t, y); };
 // The same for somebody who may be in a tunnel, with all that is heaped up on it over their head. Whoever moves them says so first (ride.js)
 let buried = false; export const below = v => { buried = !!v; }, isBelow = () => buried;
@@ -254,7 +255,7 @@ export function hill(x, t) { // without what is heaped up over the tunnels
   // a cliff on the high side
   const c = smooth(.28, .62, s * sg);
   if (c > 0 && a > 9) {
-    const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11) + 1.7 * Math.abs(noise(t / 2.7, 17)) + .7 * noise(t / 1.1, 23) + .9 * noise(x / 3.1, t / 3.4), hgt = 17 + 15 * noise(t / 48, 70);
+    const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11) + 1.7 * Math.abs(noise(t / 2.7, 17)) + .7 * noise(t / 1.1, 23) + .9 * noise(x / 3.1, t / 3.4), hgt = (17 + 15 * noise(t / 48, 70)) * across(byway(t));
     y += c * Math.max(0, hgt) * (smooth(q, q + 2.6, a) * .5 + smooth(q + 3.4, q + 5.6, a) * .3 + smooth(q + 8, q + 10, a) * .2);
   }
   if (d < -8) y = floor(x, t, y);
