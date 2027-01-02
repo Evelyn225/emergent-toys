@@ -40,10 +40,10 @@ export class Wave {
   }
   // behind the crest it runs off down the sides and leaves the whole floor awash for a while, or you would see the tiles sticking out of it there. This is how deep, over the floor: less than nothing where there is none. On the slopes it is there ahead of the crest too, or they would show while the wave is still growing
   wash(s, q, x) { const back = Math.min(44, 8 + 30 * (this.run || 0)); return -.35 + .47 * (1 - ease(0, 3.5, s - 17.5 * ease(5.5, 7, Math.abs(x)))) * ease(-back - 10, -back, s) * ease(0, .3, this.big) * (1 - ease(this.long - 1, this.long + 5, q)); }
-  // past the door there are no walls for the pipes to lean on, and they fall flat
+  // past the door there are no walls for the pipes to lean on, and they fall flat. Only for the eye: you have been thrown clear of it by then
   slump(y, x, q) { return y - (y + 1.2) * ease(this.long + 1, this.long + 9, q) * ease(4.5, 6.7, x); }
   // how high the water stands at a place on the mountain, or a long way down if there isn't any
-  level(x, t) { const s = t - this.from - this.w; if (s < -66 || s > 27) return -1e9; const d = x - centre(t), a = Math.abs(d), out = ease(this.long - 1, this.long + 7, t - this.from); if (a > 10.4) return -1e9; const q = t - this.from, y = this.slump(surface(d, s, this.big) - 3 * out * ease(5.5, 9.5, a) * this.big, a, q), w = this.wash(s, q, d); return base(t) + (w > 0 ? Math.max(y, this.bank(d, q) + w - .03) : y); }
+  level(x, t) { const s = t - this.from - this.w; if (s < -66 || s > 27) return -1e9; const d = x - centre(t), a = Math.abs(d), out = ease(this.long - 1, this.long + 7, t - this.from); if (a > 10.4) return -1e9; const q = t - this.from, y = surface(d, s, this.big) - 3 * out * ease(5.5, 9.5, a) * this.big, w = this.wash(s, q, d); return base(t) + (w > 0 ? Math.max(y, this.bank(d, q) + w - .03) : y); }
   // a moment of it, before you are moved. hear: what to tell whoever is listening
   tick(dt, S, from, hear) {
     this.S = S; if (this.from !== from) { this.reset(); this.from = from; } const e = S.t - from, within = Math.abs(S.x - centre(S.t)) < 10.5 && S.y - base(S.t) < 20; if (e < -90 && this.sag) { this.reset(); this.from = from; }
