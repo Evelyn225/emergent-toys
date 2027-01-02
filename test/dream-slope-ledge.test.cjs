@@ -20,7 +20,7 @@ test('the ledge leaves the run and comes back to it, 20 m up and with a drop bes
 
 test('nothing stands in your way along the ledge', async () => {
   const { P, B } = await load(), { Terrain } = await import('../dream-slope/terrain.js'), T = Object.create(Terrain.prototype);
-  try { for (const seed of [1, 7, 77]) for (const g of all(P, B, seed, 8).slice(0, 2)) { let wall = 0; P.reseed(seed); for (const o of T.between(g.from + 100, g.to - 60)) { const r = B.byway(o.t); if (o.out) wall++; if (!r || o.far || !o.rad || r.o < 20) continue; const u = (o.x - r.x) * r.sg; assert.ok(u > 7.5 || u < -6.5, `${o.kind} ${u} m from the middle at ${r.q}`); } assert.ok(wall > 40, 'and it stands on a cliff'); } } finally { P.reseed(0); }
+  try { for (const seed of [1, 7, 77]) for (const g of all(P, B, seed, 8).slice(0, 2)) { let wall = 0; P.reseed(seed); for (const o of T.between(g.from + 100, g.to - 60)) { const r = B.byway(o.t); if (o.away) wall++; if (!r || o.far || !o.rad || r.o < 20) continue; const u = (o.x - r.x) * r.sg; assert.ok(u > 7.5 || u < -6.5, `${o.kind} ${u} m from the middle at ${r.q}`); } assert.ok(wall > 40, 'and it stands on a cliff'); } } finally { P.reseed(0); }
 });
 
 test('you can ride the ledge with your hands off, slide along the edge of it, and get off it anywhere', async () => {
@@ -39,5 +39,5 @@ test('you can ride the ledge with your hands off, slide along the edge of it, an
 test('the cliff it stands on is never higher than the snow on top of it', async () => {
   const { P, B } = await load(), { Terrain } = await import('../dream-slope/terrain.js'), { TOPS, piece } = await import('../dream-slope/cliffs.js'), T = Object.create(Terrain.prototype);
   for (const k in TOPS) for (const [v, top] of TOPS[k].entries()) { const g = piece(k, v); g.computeBoundingBox(); assert.ok(g.boundingBox.max.y <= top && g.boundingBox.max.y > top - .4, `${k} ${v}`); }
-  try { for (const seed of [1, 7, 77]) for (const g of all(P, B, seed, 8).slice(0, 2)) { P.reseed(seed); for (const o of T.between(g.from + 100, g.to - 60)) if (o.out && o.look) { const L = o.look, r = B.byway(L.t); assert.ok(L.y + TOPS[L.kind][L.v] * L.sy < P.height(r.x - g.sg * 6, L.t), `${L.kind} at ${r.q}`); } } } finally { P.reseed(0); }
+  try { for (const seed of [1, 7, 77]) for (const g of all(P, B, seed, 8).slice(0, 2)) { P.reseed(seed); for (const o of T.between(g.from + 100, g.to - 60)) if (o.away && o.look) { const L = o.look, r = B.byway(L.t); assert.ok(L.y + TOPS[L.kind][L.v] * L.sy < P.height(r.x - g.sg * 6, L.t), `${L.kind} at ${r.q}`); } } } finally { P.reseed(0); }
 });

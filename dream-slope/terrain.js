@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { plazaAt, plazaLine, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, rails, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { plazaAt, plazaLine, plazaSides, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, rails, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { byway, drifted, foot, wayTurn, wayX, gorgeAt, ledgeAt, wayAt, within as within_, stones, brink, DROP, LEDGE, FLOOR, GATE } from './byways.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
@@ -27,6 +27,7 @@ function inMall(x, t) {
   const p = plazaAt(t, APPROACH);
   if (!p) return false;
   const d = x - centre(t);
+  if (d > 7.5 && d < 30 && plazaSides(p.q)) return true; // the ramps up into it
   return d > 5 && Math.abs(d - plazaLine(p.q)) < (p.q < -45 || p.q > PLAZA + 45 ? 14 : 34);
 }
 
@@ -274,7 +275,7 @@ export class Terrain {
       if (c.t >= t0 && c.t < t0 + LEN) for (const s of [-1, 1]) l.push({ kind: 'portal0', x: x0 + s * MOUTH, y: base(c.t), t: c.t, s: .55, ry: -s * Math.PI / 2, rad: 0, lean: 0 }); } }
     { const g = ledgeAt(t0) || ledgeAt(t0 + LEN); if (g) { const w = rng(k * 67 + 5 + seed * 7919), kind = wears(g); for (let i = 0; i < 9; i++) { // what the ledge stands on: one kind of cliff from end to end, a piece to every two crags, as the others are (cliffs.js)
       const two = i >> 1 << 1, t = t0 + (i + .5) * LEN / 9, r = byway(t); if (!r || -r.v < 3.5) continue; const at = T => { const q = byway(T); return q ? q.o - brink(T) - DROP : 1e9; }, a = Math.min(at(t), at(t - 3.6), at(t + 3.6)), x = centre(t) + g.sg * (a + .6), low = Math.min(height(x - g.sg, t - 4.6), height(x - g.sg, t), height(x - g.sg, t + 4.6)) - .4, tall = height(r.x - g.sg * 5.6, t) - low; if (tall < 4) continue;
-      const v = w.int(0, 2), mid = t + (i === 8 ? 0 : LEN / 18), top = Math.min(...[-7, -3.5, 0, 3.5, 7].map(d => { const q = byway(mid + d); return q ? height(q.x - g.sg * 6, mid + d) : 1e9; })); put('crag', x, t, clamp(tall / 19, .5, 1.02), -heading(t) - g.sg * Math.PI / 2, 0, 3.4, 0, tall / 17); const o = l[l.length - 1]; o.y = low; o.own = 1; { const h = heading(t); o.out = [-g.sg * Math.cos(h), g.sg * Math.sin(h)]; } o.look = i === two || i === 8 ? { kind, v, x, t: mid, y: low, s: 1.0 + .1 * w(), sy: Math.max(.15, (top - .5 - low) / TOPS[kind][v]), ry: -Math.atan((centre(t + 5) + g.sg * at(t + 5) - centre(t - 5) - g.sg * at(t - 5)) / 10 || 0) - g.sg * Math.PI / 2, lean: 0, tint: .45 * w() } : null; }
+      const v = w.int(0, 2), mid = t + (i === 8 ? 0 : LEN / 18), top = Math.min(...[-7, -3.5, 0, 3.5, 7].map(d => { const q = byway(mid + d); return q ? height(q.x - g.sg * 6, mid + d) : 1e9; })); put('crag', x, t, clamp(tall / 19, .5, 1.02), -heading(t) - g.sg * Math.PI / 2, 0, 3.4, 0, tall / 17); const o = l[l.length - 1]; o.y = low; o.own = 1; { const h = heading(t); o.away = [-g.sg * Math.cos(h), g.sg * Math.sin(h)]; } o.look = i === two || i === 8 ? { kind, v, x, t: mid, y: low, s: 1.0 + .1 * w(), sy: Math.max(.15, (top - .5 - low) / TOPS[kind][v]), ry: -Math.atan((centre(t + 5) + g.sg * at(t + 5) - centre(t - 5) - g.sg * at(t - 5)) / 10 || 0) - g.sg * Math.PI / 2, lean: 0, tint: .45 * w() } : null; }
       for (const [q, u, wide, deep, h] of stones()) { const t = g.from + q, r = t >= t0 && t < t0 + LEN && byway(t); if (!r) continue; const a = -wayTurn(t); l.push({ kind: 'crag', look: null, own: 1, x: r.x + g.sg * u * Math.cos(a), y: height(r.x + g.sg * u * Math.cos(a), t) - 1, t: t + g.sg * u * Math.sin(a), s: 1, sy: 1, ry: a - Math.PI / 2, rad: 2, lean: 0, shape: [wide, deep, .1, h + 1] }); } } } // and the walls and the tower up there, which ledge.js draws
     { const g = wayAt(t0 + LEN / 2, 130); if (g) for (let i = l.length - 1; i >= 0; i--) { const o = l[i], q = o.t - g.from, a = (o.x - centre(o.t)) * g.sg; if (!o.own && !o.far && q > -80 && q < -12 && a > 4.5 && a < 16 && !/^(rail|box|flume|mouth|rock|twig|who|chair)/.test(o.kind)) l.splice(i, 1); } } // nothing in front of the board at the turning
     if (ledgeAt(t0 + LEN / 2, LEN)) for (let i = l.length - 1; i >= 0; i--) { const o = l[i], r = byway(o.t); if (r?.high && !o.own && !o.far && r.o > 8 && !/^(rail|box|flume|mouth)/.test(o.kind)) { const u = (o.x - r.x) * r.sg, up = -r.v > 2; if (u > (up ? -LEDGE.EDGE - DROP - 5 : -8) && u < (o.kind === 'twig' ? 8 : Math.abs(r.q - LEDGE.TOWER) < 14 ? 34 : 13)) l.splice(i, 1); } }
