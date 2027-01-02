@@ -69,9 +69,9 @@ export class Dream {
   }
   // everything here that you can come down on
   all_() {
-    const W = new Solid(), all = (o, more) => o.traverse(m => { if (m.isMesh) W.add(m, more); }); for (const k of this.kinds.slice(1)) all(k.o, k.o.isMesh && k.v > 9 ? { by: .25, wave: (x, y, z) => { const T = U.uTime.value, k = smooth(-.7, 1.2, z), a = Math.abs(x); return Math.sin(T * 1.15 - z * 1.7) * .20 * k * k + (z < .5 ? a * a * .55 * Math.sin(T * .8) * smooth(.25, .6, a) : 0); } } : {}); /* the whale swims (shaders.js) */ if (!this.park) return W;
-    for (const g of this.park.parks) { W.add(g.children[0]); W.add(g.children[1], { wet: true }); } for (const g of this.park.coils) W.add(g.children[0]); for (const m of this.crescents.meshes) W.add(m);
-    const { mills: M, fairs: F } = this; for (const m of [M.body, M.trim, ...Object.values(M.sets), F.ground, F.wheel, F.cabins, F.ponies, F.merry, F.chairs, F.fall]) W.add(m); all(this.spider.group); return W;
+    const W = new Solid(), all = (o, more) => o.traverse(m => { if (m.isMesh) W.add(m, { made: 'wool', ...more }); }); for (const k of this.kinds.slice(1)) all(k.o, k.o.isMesh && k.v > 9 ? { by: .25, wave: (x, y, z) => { const T = U.uTime.value, k = smooth(-.7, 1.2, z), a = Math.abs(x); return Math.sin(T * 1.15 - z * 1.7) * .20 * k * k + (z < .5 ? a * a * .55 * Math.sin(T * .8) * smooth(.25, .6, a) : 0); } } : {}); /* the whale swims (shaders.js) */ if (!this.park) return W;
+    for (const g of this.park.parks) { W.add(g.children[0], { made: 'tile' }); W.add(g.children[1], { wet: true }); } for (const g of this.park.coils) W.add(g.children[0], { made: 'plastic' }); for (const m of this.crescents.meshes) W.add(m);
+    const { mills: M, fairs: F } = this; for (const [made, ...l] of [['stone', M.body, F.ground], ['wood', M.trim, ...Object.values(M.sets), F.merry, F.ponies], ['metal', F.wheel, F.cabins, F.chairs, F.fall]]) for (const m of l) W.add(m, { made }); all(this.spider.group, { made: 'metal' }); return W;
   }
   // what there is to come out in front of, a few minutes down the hill: [what, where, how long before it you want to be]
   sights(t) {

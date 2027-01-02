@@ -39,9 +39,9 @@ const from = (m, p, out) => { const [x, y, z] = p; out[0] = m[0] * x + m[3] * y 
 
 export class Solid {
   constructor() { this.all = []; this.shapes = new Map(); this.list = []; this.q = []; this.n = 0; this.F = new Float64Array(12 * 512); this.of = []; this.a = [0, 0, 0]; this.b = [0, 0, 0]; this.off = { x: 0, y: 0, z: 0 }; }
-  // mesh: what is drawn. wet: it is water. floor: only for standing on. as: another shape to use for it, moving as it does. And for what the shader moves
+  // mesh: what is drawn. wet: it is water. floor: only for standing on. made: what of, for the sound of it (footing.js). as: another shape to use for it, moving as it does. And for what the shader moves
   // (shaders.js), so that it is not in the matrix: spin, how far round its own z it has turned, and wave, how much higher a place on it is, by up to `by`
-  add(mesh, { wet = false, floor = false, as = mesh.geometry, spin = null, wave = null, by = 0 } = {}) { if (!as.boundingSphere) as.computeBoundingSphere(); this.all.push({ mesh, wet, floor, g: as, spin, wave, by, on: [] }); return this; }
+  add(mesh, { wet = false, floor = false, as = mesh.geometry, spin = null, wave = null, by = 0, made } = {}) { if (!as.boundingSphere) as.computeBoundingSphere(); this.all.push({ mesh, wet, floor, g: as, spin, wave, by, made, on: [] }); return this; }
   shape(g, k) { let s = this.shapes.get(g); if (!s) this.shapes.set(g, s = new Shape(g, k)); return s; }
   // once a frame, when everything is where it is going to be. Whatever you are standing on takes you along
   update(dt, S, off) {
