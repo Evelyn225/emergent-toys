@@ -1,7 +1,8 @@
 // Other ways down. Each leaves the run, goes somewhere the run doesn't, and comes back to it further on. Plain functions of position,
 // like the rest of the mountain (path.js), which asks here what to cut out of itself. gorge.js and ledge.js draw what stands in them
-import { centre, base, side, nave, tram, plazaAt, streetAt, crossing, seed, ZONE, CELL } from './path.js';
+import { centre, trunk, base, lean, nave, tram, plazaAt, streetAt, crossing, seed, ZONE, CELL } from './path.js';
 import { clamp, smooth, noise, fbm, hash2 } from './util.js';
+import { snowed } from './forms.js';
 
 // The gorge: out of sight of the run, between two walls of rock, and 20 m further down. LONG: how far it is from where it leaves the run to where it
 // joins it again; OUT: how far from the middle of the run it gets, give or take; DEEP: how far below it; FLOOR: how far to each side you can
@@ -39,11 +40,11 @@ function shelf(n) { // never straight after a gorge as often as not
   for (const at of hash2(key, 353) < .5 ? LEDGE.AT : [...LEDGE.AT].reverse()) { const from = n * ZONE + at, to = from + LEDGE.LONG; if (gorge && from < gorge.to + 40) continue;
     const train = tram(from) || tram(from + 385) || tram(to), mall = plazaAt(from + 385, 560); if (train && mall) continue; let bad = false;
     for (let t = from - 40; t <= to && !bad; t += 15) { const q = nave(t); bad = !!(q && t > q.from - 165 && t < q.to + 180 || streetAt(t, 70) || crossing(t, 95)); } if (bad) continue;
-    return { n, from, to, sg: train ? 1 : mall ? -1 : [200, 260, 320, 380, 440, 500, 560].reduce((n, q) => n + side(from + q), -5) > 0 ? 1 : -1 /* on the left, as the gorge is, unless the hill is a good deal higher on the right */, phase: hash2(key, 355) * 6.2832, high: true }; } return null;
+    return { n, from, to, sg: train ? 1 : mall ? -1 : [200, 260, 320, 380, 440, 500, 560].reduce((n, q) => n + lean(from + q), -5) > 0 ? 1 : -1 /* on the left, as the gorge is, unless the hill is a good deal higher on the right */, phase: hash2(key, 355) * 6.2832, high: true }; } return null;
 }
 export const wayAt = (t, by = 0) => gorgeAt(t, by) || ledgeAt(t, by);
 // dead straight where you are in the air over the jump, though the run bends
-const over = (g, q) => { if (q < 300 || q > 470) return 0; const a = centre(g.from + 340), b = centre(g.from + 430); return g.sg * (a + (b - a) * (q - 340) / 90 - centre(g.from + q)) * smooth(300, 345, q) * (1 - smooth(425, 470, q)); };
+const over = (g, q) => { if (q < 300 || q > 470) return 0; const a = trunk(g.from + 340), b = trunk(g.from + 430); return g.sg * (a + (b - a) * (q - 340) / 90 - trunk(g.from + q)) * smooth(300, 345, q) * (1 - smooth(425, 470, q)); };
 const beside = (g, q) => LEDGE.OUT * smooth(0, 135, q) * (1 - smooth(628, LEDGE.LONG, q)) + 3.5 * Math.sin(q / 41 + g.phase) * smooth(110, 200, q) * (1 - smooth(500, 575, q)) * (1 - .9 * smooth(270, 340, q) * (1 - smooth(440, 500, q))) + over(g, q)
 const above = q => LEDGE.UP * smooth(36, 400, q) * (1 - smooth(594, 704, q));
 const away = (g, q) => { const s = smooth(0, 240, Math.min(q, LONG - q)); return s * (OUT + 9 * Math.sin(q / TURN + g.phase)); };
@@ -53,7 +54,7 @@ const down = q => DEEP * smooth(90, 360, q) * (1 - smooth(470, 860, q));
 let lastT, lastSeed, last = null;
 export function byway(t) {
   if (t === lastT && seed === lastSeed) return last; lastT = t; lastSeed = seed; last = null;
-  const g = wayAt(t); if (!g) return null; const out = g.high ? beside : away, q = t - g.from, o = out(g, q), c = (t + 12 < g.to && t - 12 > g.from ? (out(g, q + 12) + out(g, q - 12) - 2 * o) / 144 : 0) * g.sg + (centre(t + 12) + centre(t - 12) - 2 * centre(t)) / 144;
+  const g = wayAt(t); if (!g) return null; const out = g.high ? beside : away, q = t - g.from, k = out(g, q), o = k - g.sg * (centre(t) - trunk(t)), c = (t + 12 < g.to && t - 12 > g.from ? (out(g, q + 12) + out(g, q - 12) - 2 * k) / 144 : 0) * g.sg + (trunk(t + 12) + trunk(t - 12) - 2 * trunk(t)) / 144;
   return last = { g, q, sg: g.sg, o, x: centre(t) + g.sg * o, high: !!g.high, v: g.high ? -above(q) : down(q), open: g.high ? 0 : smooth(26, 54, o), bank: clamp(-c * 20, -.14, .14) };
 }
 export const wayX = t => byway(t)?.x ?? centre(t);
@@ -64,7 +65,7 @@ export const mid = (x, t) => { const r = byway(t); return r && r.o > 16 && (r.hi
 // how the middle of it is trodden: 1 on it, 0 off it
 export const trodden = (x, t) => { const r = byway(t); return r && r.o > 3 ? (1 - smooth(4.6, 7.4, Math.abs(x - r.x))) * smooth(3, 9, r.o) : 0; };
 // and how deep the snow lies on its banks, where no wind gets at it: no bare ground in there, nor along the ledge
-export const drifted = (x, t) => { const r = byway(t); return r ? r.high ? smooth(2, 10, r.o) * (1 - smooth(8, 11, Math.abs(x - r.x))) : r.open * (1 - smooth(FLOOR + 3, FLOOR + 8, Math.abs(x - r.x))) : 0; };
+export const drifted = (x, t) => { const r = byway(t); return !r ? snowed(x, t) : r ? r.high ? smooth(2, 10, r.o) * (1 - smooth(8, 11, Math.abs(x - r.x))) : r.open * (1 - smooth(FLOOR + 3, FLOOR + 8, Math.abs(x - r.x))) : 0; };
 // a jump across the whole of the floor, and no wall within reach of where it lets you down
 export const leap = (x, t) => { const r = byway(t); if (!r) return 0; if (r.high) { for (const [at, H] of LEDGE.KICKS) { const d = r.q - at; if (d > -18 && d < 1.2) return H * (d < 0 ? (1 + d / 18) ** 2 : 1 - d / 1.2) * (1 - smooth(5, 7, Math.abs(x - r.x))); } return 0; } const d = r.q - LEAP; return d < -18 || d > 1.2 ? 0 : 2.3 * (d < 0 ? (1 + d / 18) ** 2 : 1 - d / 1.2) * (1 - smooth(5, 7.5, Math.abs(x - r.x))); };
 // The walls, u metres from the middle of it: how much rock there is over the banks, and where its foot is

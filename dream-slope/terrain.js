@@ -3,6 +3,7 @@ import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
 import { afloat, floors, plazaAt, plazaLine, plazaSides, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, rails, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { byway, drifted, foot, wayTurn, wayX, gorgeAt, ledgeAt, wayAt, within as within_, stones, brink, DROP, LEDGE, FLOOR, GATE } from './byways.js';
+import { clear as open_, formAt, wide } from './forms.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -51,7 +52,7 @@ function* strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
     for (let c = 0; c < C; c++) {
       const o = r * C + c, g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, u = g - C, v = g + C; P[o * 3] = X[g]; P[o * 3 + 1] = Y[g] - skirt * (1 + Math.abs(cols[c]) / 60); P[o * 3 + 2] = -t;
       const ax = X[b] - X[a], ay = Y[b] - Y[a], bx = X[v] - X[u], by = Y[v] - Y[u], bz = -2 * st; let nx = -(ay * bz), ny = ax * bz, nz = ay * bx - ax * by; nx = -nx; ny = -ny; const l = Math.hypot(nx, ny, nz) || 1, s = 1 / l; // cross(along, across)
-      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw; if (Math.abs(cols[c]) < 38 || Math.abs(cols[c]) < 84 && byway(t0 + t) || (cols[c] > 0 && cols[c] < 60 && plazaAt(t0 + t, APPROACH))) T[o * 4 + 3] = Math.max(lane(X[g], t0 + t), .28 * drifted(X[g], t0 + t));
+      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw; if (Math.abs(cols[c]) < 38 || Math.abs(cols[c]) < 84 && byway(t0 + t) || Math.abs(cols[c]) < 156 && formAt(t0 + t)?.kind === 'field' || (cols[c] > 0 && cols[c] < 60 && plazaAt(t0 + t, APPROACH))) T[o * 4 + 3] = Math.max(lane(X[g], t0 + t), .28 * drifted(X[g], t0 + t));
       if (I && r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
     }
   }
@@ -181,7 +182,7 @@ const ROOM = Object.fromEntries(Object.entries({ gate: [12, 0, ...[-6, -5.2, -4,
 const roomOf = o => o.far ? null : ROOM[o.kind === 'rock' && o.s > 1.3 ? 'boulder' : o.kind.replace(/\d+$/, '')];
 // where else to try, [away from the run, along it], before it is left out
 const ELSEWHERE = [[0, 0], [0, 1.7], [0, -1.7], [1.7, 0], [2, 2], [2, -2], [0, 3.4], [0, -3.4], [3.4, 0], [3, 3], [3, -3]], LINE = new Tramway();
-const DOORS = .2; // how many of the doors that could stand do: about one every five kilometres beside the run
+const DOORS = .3; // how many of the doors that could stand do: about one every five kilometres beside the run
 
 export class Terrain {
   // later: leave the making of all that stands on it to whoever asked, a piece at a time, so that the page can breathe between them
@@ -204,7 +205,7 @@ export class Terrain {
   // everything on this strip once it has room. It asks the strips on either side what they would like, not what they got, so that the answer is always the same
   settle(k) {
     const was = this.raw ??= new Map(), ask = q => { const id = `${seed} ${q}`; let l = was.get(id); if (!l) { if (was.size > 5) was.delete(was.keys().next().value); was.set(id, l = Terrain.prototype.stand.call(this, q)); } return l; }, before = ask(k - 1), after = ask(k + 1), mine = ask(k), t0 = k * LEN, t1 = t0 + LEN, plot = new Plot(), others = new Plot(), out = [];
-    /* a circle reaches a little down the slope as well */ const circles = (o, m, f, dx = 0, dt = 0, y = o.y) => { const c = Math.cos(o.ry), n = Math.sin(o.ry), hi = y + m.tall * (o.sy ?? o.s); return m.on.every(([a, d, r]) => f(o.x + dx + (a * c + d * n) * o.s, o.t + dt - (d * c - a * n) * o.s, r * o.s, y - r * o.s, hi) !== false); }, claim = (p, o, m, ...at) => circles(o, m, (x, t, r, lo, hi) => { p.claim(x, t, r, lo, hi); }, ...at);
+    /* a circle reaches a little down the slope as well */ const circles = (o, m, f, dx = 0, dt = 0, y = o.y) => { const c = Math.cos(o.ry), n = Math.sin(o.ry), hi = y + m.tall * (o.sy ?? o.s); return m.on.every(([a, d, r]) => f(o.x + dx + (a * c + d * n) * o.s, o.t + dt - (d * c - a * n) * o.s, r * o.s, y - (m === ROOM.crag ? Math.max(9, r * o.s) : r * o.s), hi) !== false); }, claim = (p, o, m, ...at) => circles(o, m, (x, t, r, lo, hi) => { p.claim(x, t, r, lo, hi); }, ...at);
     // what passes over or through: slides, the pipe over the path and the little train's line
     for (const w of slides(t0 + LEN / 2)) { for (const [x, y, t] of w.P) if (t > t0 - 12 && t < t1 + 12) plot.claim(x, t, 3.6, y - 2.6, y + 4.5); for (const [x, y, t] of w.feed) if (t > t0 - 12 && t < t1 + 12) plot.claim(x, t, 1.5, y - 1.5, y + 1.5); }
     for (let t = t0 - 4; t < t1 + 4; t += 2) { const f = flume(t), n = tram(t); if (f) { const y = railTop(t, f); plot.claim(centre(t), t, 1.3, y - 2.3, y + 2); } if (n) { if (LINE.line?.from !== n.from || LINE.is !== seed) { LINE.line = LINE.lay(n); LINE.is = seed; } const q = LINE.at(t); if (t > n.from - 4 && t < n.to + 4) plot.claim(q.x, t, 1.8, q.y - .6, q.y + 5); } }
@@ -282,6 +283,9 @@ export class Terrain {
     { const g = wayAt(t0 + LEN / 2, 130); if (g) for (let i = l.length - 1; i >= 0; i--) { const o = l[i], q = o.t - g.from, a = (o.x - centre(o.t)) * g.sg; if (!o.own && !o.far && q > -80 && q < -12 && a > 4.5 && a < 16 && !/^(rail|box|flume|mouth|rock|twig|who|chair)/.test(o.kind)) l.splice(i, 1); } } // nothing in front of the board at the turning
     if (ledgeAt(t0 + LEN / 2, LEN)) for (let i = l.length - 1; i >= 0; i--) { const o = l[i], r = byway(o.t); if (r?.high && !o.own && !o.far && r.o > 8 && !/^(rail|box|flume|mouth)/.test(o.kind)) { const u = (o.x - r.x) * r.sg, up = -r.v > 2; if (u > (up ? -LEDGE.EDGE - DROP - 5 : -8) && u < (o.kind === 'twig' ? 8 : Math.abs(r.q - LEDGE.TOWER) < 14 ? 34 : 13)) l.splice(i, 1); } }
     if (gorgeAt(t0 + LEN / 2, LEN)) for (let i = l.length - 1; i >= 0; i--) { const o = l[i], r = byway(o.t); if (r && !r.high && !o.own && !o.far && r.o > 8 && !/^(rail|box|flume|mouth)/.test(o.kind)) { const a = Math.abs(o.x - r.x); if (a < (o.kind === 'twig' ? 8 : 9 + (FLOOR + 5) * r.open)) l.splice(i, 1); } } // and its floor is left clear
+    if (formAt(t0) || formAt(t0 + LEN)) for (let i = l.length - 1; i >= 0; i--) { const o = l[i]; if (!o.own && !o.far && !/^(rail|box|flume|mouth|portal)/.test(o.kind) && open_(o.x, o.t, o.kind === 'twig' ? -8 : Math.max(o.rad || 0, .4) * o.s)) l.splice(i, 1); } // what the snow makes of itself is left clear (forms.js)
+    for (const f of [formAt(t0), formAt(t0 + LEN - 1)]) if (f?.kind === 'field') { const w = rng(k * 71 + 9 + seed * 7919); for (let i = 0; i < 74; i++) { const t = t0 + w() * LEN, sg = i & 1 ? 1 : -1, a = 119 + 46 * w() ** 1.3, x = centre(t) + sg * a, s = w.range(.7, 1.45), ry = w() * 6.28; if (wide(t) > .25 && noise(x / 30, t / 34) > -.35 && steep(x, t) < 1.1 && Math.abs(x - Math.round(x / CELL) * CELL) > 50) put('pine', x, t, s, ry, .25, .45, w.range(-.05, .05)); } break; } // the edge of the wood, a long way off on either side
+    { const f = formAt(t0 + LEN / 2, LEN), t = f?.kind === 'field' && f.from + f.long * (.58 + .2 * f.h); if (t && t >= t0 && t < t0 + LEN) { const sg = f.phase > 3.14 ? 1 : -1, one = ['lamp', 'phone', 'pine', 'lamp', 'door'][Math.floor(f.h * 997) % 5], x = centre(t) + sg * (15 + 16 * f.h); put(one, x, t, one === 'pine' ? 1.5 : one === 'door' ? 1.55 : 1.1, one === 'lamp' ? -heading(t) + (sg > 0 ? Math.PI : 0) : -heading(t) - sg * .5, .1, one === 'lamp' ? .15 : .45); } } // but one thing stands out in the middle of a field, all on its own
     if (plazaAt(t0 + LEN / 2, APPROACH + LEN)) return l.filter(o => o.far || !inMall(o.x, o.t));
     if (streetAt(t0 + LEN / 2, 60)) return l.filter(o => { const a = Math.abs(o.x - centre(o.t)), n = streetAt(o.t, 14); return !n || /^rail/.test(o.kind) || /^portal/.test(o.kind) || a > 24 + (o.far ? 40 : o.s * 2); }); // a street with nothing standing in it
     if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' && !(n.alley && o.t > n.from && o.t < n.to) || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway

@@ -5,6 +5,7 @@
 import { plazaAt, MALL_X, tram, siding, crossing, streetAt, base, centre, heading, height, railTop, lead, CELL, GAP, PIPE, nave, seed } from './path.js';
 import { clamp, smooth, hash2 } from './util.js';
 import { byway } from './byways.js';
+import { drift, formAt } from './forms.js';
 
 export const CUP = 3.6, STEP = 2; // how big round the chute is, from the middle; how far apart the points along it are
 export const WATER = .07, WET = .44; // depth at the bottom and angular half-width of the stream
@@ -85,6 +86,8 @@ export class Ways {
     if (w.P.some(([x, , t]) => plazaAt(t, 40) && Math.abs(x - centre(t) - MALL_X) < 40)) return 'plaza';
     const gorge = l => l.some(([x, y, t]) => { const r = byway(t); return r && r.high ? r.o > 14 && (x - r.x) * r.sg > -11 && (x - r.x) * r.sg < 15 && y < base(t) - r.v + 7.5 : r && r.o > 12 && Math.abs(x - r.x) < Math.min(34, r.o * .62) && y < base(t) + 32; }); if (gorge(w.P)) return 'gorge'; // nor down between the walls of the gorge, or through one of its bridges, nor low over the ledge
     if (streetAt(w.to, 30) || streetAt(w.c, 24)) return 'street'; for (const [x, , t] of w.P) if (Math.abs(x - centre(t)) < 26 && streetAt(t, 8)) return 'street';
+    for (let t = w.c - 40; t < w.until + 10; t += 15) if (formAt(t)?.kind === 'field') return 'field'; // nor does it start out in a wide, quiet field
+    for (let t = w.from; t < w.until; t += 4) if (drift(centre(t), t) > .6) return 'lip'; if (Math.abs(centre(w.c + 38) - centre(w.c) - 9.5 * (centre(w.c) - centre(w.c - 4))) > 4.6) return 'bend'; // nor where the run bends away from it while you are in the air. And you ride along under the start of it, so nothing there may throw you up into it
     const P = w.P, pts = []; for (let i = 0; i < P.length; i += 3) { const [x, y, t] = P[i], s = i * STEP, q = w.at(s); if (s > 16 && s < w.len - 60 && y < height(x, t) + 2 || s > 10 && y < height(x, t) + .9) return 'hill' + (s < 150 ? 'a' : s > w.len - 150 ? 'z' : ''); if (Math.abs(q.k) > 1 / 17 || Math.abs(q.g) > 1.1) return (Math.abs(q.g) > 1.1 ? 'steep' : 'bend') + (s < 160 ? 'a' : s > w.len - 160 ? 'z' : ''); if (Math.abs(q.a) > 2) return 'back'; if (i % 6 === 0 && Math.abs(x - centre(t)) > 14) pts.push([x, y + 2, t, 6]); }
     yield; w.feed = w.pipe(); yield; if (rails(w.feed, 3)) return 'tram'; if (gorge(w.feed)) return 'gorge'; if (w.feed.some(([x, y, t]) => { const q = crossing(t, 12); return q && Math.abs(x - centre(q.t)) < 84 && y < height(x, t) + 9; })) return 'crossing'; for (let i = 0; i < w.feed.length - 8; i += 7) { const [x, y, t] = w.feed[i]; const a = Math.abs(x - centre(t)); if (a < 8 && y < height(x, t) + 2) return 'feed'; /* further out it can come through the mountain if it likes */ pts.push([x, y, t, 4]); }
     for (let i = 0; i < pts.length; i += 6) { if (i % 12 === 0) yield; const q = pts.slice(i, i + 6); if (!this.park.clear(q, Math.floor(q[q.length >> 1][2] / CELL))) return 'streets'; } return '';
