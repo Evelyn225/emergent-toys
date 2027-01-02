@@ -1,7 +1,7 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { chooseDoor } from './doors.js';
-import { plazaAt, plazaLine, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
+import { plazaAt, plazaLine, APPROACH, PLAZA, MALL_X, tram, crossing, MOUTH, siding, aside, hill, streetAt, yarn, flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, extra, forkSnow, lane, LANE, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms, slides } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -9,6 +9,7 @@ import { Debris } from './debris.js';
 import { portal } from './coaches.js';
 import { grown, cog, HALL, TURN } from './halls.js';
 import { Plot, within, hallAt } from './room.js';
+import { onScarf } from './woolwork.js';
 import { Tramway } from './tramway.js';
 import { KINDS, SHAPES, piece, face, dress } from './cliffs.js';
 import { floods, mast, Floods, COLD as WHITE_ } from './flood.js';
@@ -139,7 +140,7 @@ const indexed = g => { if (!g.index) g.setIndex([...Array(g.attributes.position.
 export const LINES = ['待ってますね', '起きてください', 'ここにいます', '静かに待っています', 'もう一度言ってください', '周りの会話みたいですね', '用があれば声をかけてください', '出口→', '次は 夢', '止まれ'];
 function signTexture() { const c = document.createElement('canvas'); c.width = 1024; c.height = 1280; const x = c.getContext('2d'); LINES.forEach((s, i) => { const y = i * 128, bg = ['#f3efe2', '#1c4f9c', '#f3efe2', '#0f7a55', '#f0c22c', '#f3efe2', '#1c4f9c', '#0f7a55', '#f3efe2', '#c62a28'][i], dark = bg === '#f3efe2' || bg === '#f0c22c'; x.fillStyle = bg; x.fillRect(0, y, 1024, 128); x.strokeStyle = dark ? '#20222a' : '#fff'; x.lineWidth = 5; x.strokeRect(8, y + 8, 1008, 112); x.fillStyle = dark ? '#20222a' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '70px DreamSign'; x.fillText(s, 512, y + 68, 960); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
-// how little snow there is here, 0 all snow to 1 none: bare earth, rock too steep to hold any, and the floor of the mall. The same sums as the ground's
+// how little snow there is here, 0 all snow to 1 none: bare earth, rock too steep to hold any, the floor of the mall, and wool. The same sums as the ground's
 // shader (HARD in shaders.js, mallTiled in plaza-glsl.js), read out of the same noise
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, d = im.data;
@@ -151,6 +152,7 @@ export function bareness(x, t) {
     const lane = Math.exp(-a * a / 20) * (.20 - .16 * roof) + smooth(14.5, 20, a) * (.34 - .14 * roof) + Math.exp(-q / 20) * .5 + smooth(620, 668, q) * .6;
     return (1 - smooth(664, 690, q)) * (1 - smooth(.49, .60, at(u / 13, q / 29, 0) * .50 + at(u / 5.1, q / 5.1, 1) * .28 + at(u / 1.27, q / 1.27, 0) * .12 + lane));
   }
+  const wool = Math.abs(off) < 5 && yarn(t, 1); if (wool && onScarf(wool, seed, off, t - wool.from)) return 1;
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), steep = 1 - 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t), a0 = at(x / 40, -t / 40, 0), a1 = at(x / 40, -t / 40, 1), b0 = at(x / 6, -t / 6, 0);
   const rock = smooth(.34, .47, steep + (a1 - .5) * .22 + (b0 - .5) * .2);
   return Math.max(rock, smooth(.95, 1.09, at(x / 180, -t / 180, 1) * .50 + a0 * .55 + b0 * .28 + .26 * smooth(.07, .24, steep)) * smooth(hw + 1.4, hw + 5, Math.abs(off)) * (indoors(t) && Math.abs(off) < 14 ? 0 : 1 - lane(x, t)));

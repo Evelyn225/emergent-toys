@@ -35,3 +35,10 @@ test('the ground is only bent where it gives', async () => {
   const { terrainMaterial } = await hill(), m = terrainMaterial(true);
   assert.match(m.vertexShader, /vD \*= gives\(rocky\(.*barren\(.*mallTiled\(/); assert.match(m.fragmentShader, /kn = known\(vP\.xz\) \* gives\(rk, bare, tile\)/);
 });
+
+test('the scarves down the middle of the yarn street are wool, and the snow beside them is snow', async () => {
+  const { P, bareness } = await hill(); const { onScarf } = await import('../dream-slope/woolwork.js');
+  let t = 0; while (!P.yarn(t)) t += 100; const n = P.yarn(t); let wool = 0, snow = 0;
+  for (let q = 2; q < P.YARN - 2; q += 2) for (let d = -4; d <= 4; d += .5) { const on = onScarf(n, P.seed, d, q), b = bareness(P.centre(n.from + q) + d, n.from + q); if (on) { wool++; assert.equal(b, 1); } else { snow++; assert.ok(b < .15, `${q} ${d}`); } }
+  assert.ok(wool > 300 && snow > 300, `${wool} ${snow}`);
+});
