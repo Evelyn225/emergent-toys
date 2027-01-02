@@ -168,7 +168,11 @@ export function rail(t) {
     }
     return null;
   }
-  { const n = alley(t); if (n) { const e = t - n.from; for (const d of DUCTS) if (e >= d.from && e <= d.to) return { from: n.from + d.from, to: n.from + d.to, off: d.off, high: d.high, wide: !!d.high }; return null; } } const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
+  { const n = alley(t); if (n) { const e = t - n.from; for (const d of DUCTS) if (e >= d.from && e <= d.to) return { from: n.from + d.from, to: n.from + d.to, off: d.off, high: d.high, wide: !!d.high }; return null; } } const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; return boxed(t); }
+function boxed(t) { const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
+// everything there is to grind just there: a rail can have a box further out beside it. x: which of them you are at
+export function rails(t) { const r = rail(t), b = r && !r.box && !r.tube && boxed(t); return b ? [r, b] : r ? [r] : []; }
+export function railAt(t, x) { const r = rail(t), b = r && !r.box && boxed(t); return b && Math.abs(x - centre(t) - b.off) < 3.4 ? b : r; }
 // A long fork in the snow. Keep both ends between the kickers, outside the
 // stations and streets. On train stretches the left shoulder is already in use.
 // Cache one cross section: mesh rows and physics probes share the same t.
