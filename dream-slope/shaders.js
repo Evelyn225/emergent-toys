@@ -721,7 +721,8 @@ void main() {
 #ifdef CLIFFS
     // the other kinds of rock (ROCKS in cliffs.js). lo and hi: in its hollows and on its edges; w: how much beds, thin beds, blotches and stains show
     kind = int(vC.a * 17. + .5);
-    if (kind == 0 || kind > 9) { alb = vC.rgb; N = G; ao = .9; bedN = .5; }
+    if (kind > 16) kind = 1; // the first crags (terrain.js): as worked out above
+    else if (kind == 0 || kind > 9) { alb = vC.rgb; N = G; ao = .9; bedN = .5; }
     else {
       float run = texture(uNoise, vec2(u / 1.9, vP.y / 27.)).g, q = vC.b * 2., shade = vC.r / max(vC.g, .01), r1 = b.r - .5, grow = 0.; vec3 lo = vec3(.36, .335, .315), hi = vec3(.80, .745, .655), rub = vec3(.60, .44, .30); vec4 w = vec4(.75, .35, .45, .0); float split = joint;
       if (kind == 1) { lo *= mix(vec3(.92, .97, 1.06), vec3(1.10, 1., .86), q); hi *= mix(vec3(.94, .98, 1.05), vec3(1.05, 1., .90), q); }
