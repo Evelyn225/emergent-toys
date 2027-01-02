@@ -49,3 +49,6 @@ test('come down on the edge on your back and you are over in the snow on the roo
       bad.run(4, {}, () => { assert.ok(!(bad.S.spill && bad.S.rim), 'nothing to hold on to while you are down'); return !bad.S.spill; }); assert.ok(!bad.S.spill, 'and up again'); assert.equal(bad.said.filter(e => e === 'wipe').length, 1);
       const good = await setup({ u, l: sd * (1.42 + off), up: 1.2 }); good.S.landing = false; good.S.flip = 2 * Math.PI - .3; good.run(1, {}, () => good.S.roof); assert.ok(good.S.rim === sd && !good.S.spill); } } finally { await back(); }
 });
+test('grind along an open car more slowly than the train goes, and the coach behind takes you along and never lifts you up', async () => {
+  try { for (const sd of [-1, 1]) for (const v of [14, 19]) { const { S, run, W, T } = await setup({ u: 46, l: sd * 1.42, up: .3, v: 23 }); run(1, {}, () => S.rim); assert.equal(S.rim, sd); let y0 = null, least = 99; run(1.2, { d: 1 }, ({ u, q }) => { S.v = Math.min(S.v, v); const y = S.y - q.y; if (y0 !== null) assert.ok(y - y0 < .6, `lifted ${(y - y0).toFixed(2)} m at ${u.toFixed(1)}`); y0 = y; least = Math.min(least, u); }); assert.ok(least < 45 && least > 42.5 && T.top(W.find(S).u) < 1.6, `back against it, ${least.toFixed(1)}`); } } finally { await back(); }
+});
