@@ -55,7 +55,7 @@ export class Annex {
   // the tide. Moved on a moment at a time, as you are, so that it is under you when you get there. Drawn once a picture
   tick(dt, S) { const G = this.now && this.place.gum; if (G) (this.gum ||= new Gum(this.group, this.material, G)).tick(dt, S, this.now.from, this.hear, this); else if (this.gum?.from) this.gum.reset(); const w = this.now && this.place.wave; if (!w) { if (this.wave?.from) this.wave.reset(); return; } this.wave ||= new Wave(this.group, this.material, w); this.wave.tick(dt, S, this.now.from, this.hear); }
   // the same sort of thing in Sugar Station: something up there goes, by itself
-  smashUp(type, q) { const n = this.now.from; for (const b of this.bays.values()) for (const o of b.things) if (!o.gone && o.type === type && Math.abs(o.t - n - q) < 2) this.smash(o, { x: o.x, y: o.y, t: o.t - 1, dir: 0 }, 5, false); }
+  smashUp(type, q) { const n = this.now.from; for (const b of this.bays.values()) for (const o of b.things) if (!o.gone && o.type === type && Math.abs(o.t - n - q) < 2) { this.smash(o, { x: o.x, y: o.y, t: o.t - 1, dir: 0 }, 5, false); const l = this.wreck.lots.at(-1)?.list || [], m = o.x - centre(n); for (const p of l) p.u[0] = Math.sign(p.p[0] - m || 1) * (3.5 + 5 * Math.random()); } } // to both sides, so that you aren't looking through it
   flood_(S, dt) {
     const u = this.gum; if (u?.ready && u.from === this.now.from) { u.draw(U.uTime.value, dt); if (u.state === 2) this.roll(u); }
     const w = this.wave; if (!w || w.from !== this.now.from) return; w.draw(U.uTime.value, dt); const flick = w.state === 0 ? .55 * smooth(.35, .6, w.sag) : w.state === 1 ? .8 : .5 * (1 - smooth(0, 1.6, w.run || 0)) * (w.state === 2); U.uTide.value.set(w.sag, w.at_, w.hole, flick);
