@@ -2,7 +2,7 @@
 // under it, with the train right behind you. path.js says where it is, barrier.js draws it, and this is what it does, as plain numbers, so that it can be ridden without a screen
 import { clamp, damp } from './util.js';
 import { base, centre, crossing, MOUTH, seed } from './path.js';
-import { CARS, LONG_, HALF, top } from './tramway.js';
+import { CARS, LONG_, half, top } from './tramway.js';
 
 export const AHEAD = 6.5, ARM = 5.5, BAR = 1.46, RAIL = .06; // how far short of the line the bar is, how far to each side of the middle it reaches, how high it hangs; how far the rails stand out of the snow
 const PACE = 11, SPARE = .55, EDGE = 5.2, IN = MOUTH + 3, SHORT = 5, PAST = 3.4; // how fast the train comes; how long after you it gets to the edge of the run; where that is; where it waits, in the hill; and how far before the line and past it you are in its way
@@ -37,7 +37,7 @@ export class Crossing {
     const c = this.c; if (!c || Math.abs(S.t - c.t) > 40) return; const t = c.t - AHEAD, high = S.y - base(t), dx = S.x - this.bar.x;
     if (ot < t && S.t >= t && !this.bar.gone && Math.abs(dx) < ARM && high >= UNDER && high < OVER_) { this.swingV = 5; S.v = Math.max(8, S.v * .9); S.hit = Math.max(S.hit, .22); S.shake = Math.max(S.shake, .14); S.on('clip'); }
     for (const s of [-1, 1]) { const x = dx - s * (ARM + .35), q = S.t - t, d = Math.hypot(x, q); if (d < .16 + BODY && high < 3.2) S.strike(d ? x / d : s, d ? q / d : 0, .16 + BODY - d, 'stake'); }
-    if (!this.out) return; const u = this.at(S.x), q = S.t - c.t, W = HALF + .1 + BODY; if (u < 0 || u > LONG_ || Math.abs(q) > W) return; const roof = this.y + top(u);
+    if (!this.out) return; const u = this.at(S.x), q = S.t - c.t, W = half(u) + .1 + BODY; if (u < 0 || u > LONG_ || Math.abs(q) > W) return; const roof = this.y + top(u);
     if (S.y > roof + .1 || S.lofted > .3) return;
     if (S.air && S.y > roof - 1 && S.vy < 0) { S.y = roof + .1; S.hop(clamp(-S.vy * .55, 7.5, 13)); return; }
     if (Math.abs(ot - c.t) < W - .02) { S.hop(9.5); return; } // it has come at you from the side

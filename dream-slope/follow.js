@@ -1,11 +1,12 @@
 // Where the camera may be when it rides behind you. Anywhere with a wall on both sides it is kept in there with you, however far round you look: it
 // slides along the wall in place of going through it. And whatever solid thing comes between it and you anywhere else, it comes in closer until it can
 // see you, and goes back out in its own time. Plain numbers, tested without a screen.
-import { plazaAt, MALL_X, hill, height, ground, built, base, centre, tram, aside, nave, streetAt, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
+import { plazaAt, plazaFloor, MALL_X, hill, height, ground, built, base, centre, tram, aside, nave, streetAt, vault, WIDE, WALL, BORE, FRONT, BACK } from './path.js';
 import { clamp, smooth } from './util.js';
 import { inside, touching, GRAVITY } from './ride.js';
 import { spring } from './glide.js';
-import { HALF, LONG_, top } from './tramway.js';
+import { HALF, LONG_, half, top } from './tramway.js';
+import { WAYS } from './plaza-plan.js';
 
 const EASE = 9, WIDER = .85; // metres in front of an end, and beyond it, where the walls open out to nothing, so that nothing jumps on the way in or out
 // the passage you are in, or about to be in, or have only just left: from, to: its ends; mid: where the middle of it is; wide: how far from there the
@@ -14,13 +15,19 @@ export function passage(S, was) {
   const n = tram(S.t); if (n) { const low = S.t > n.near, from = low ? n.to : n.up, l = centre(S.t) - aside(n, S.t) - S.x; if (S.under || S.t > from - 40 && S.t <= from && Math.abs(l) < WIDE + 2 + (from - S.t) * .3 && S.y < hill(S.x, S.t) + 13) return { kind: 'tunnel', from, to: from + BORE, mid: t => centre(t) - aside(n, t), wide: WIDE - .7, top: l => vault(l) - .6, floor: hill }; }
   const c = nave(S.t), d = Math.abs(S.x - centre(S.t)); if (c && S.t > c.from - 12 && S.t < c.to && d < WALL) return { kind: 'nave', from: c.from, to: c.to, mid: centre, wide: WALL - .8, top: () => c.alley ? 15 : 22, floor: height };
   const y = streetAt(S.t, 12); if (y && S.t < y.to && d < FRONT) return { kind: 'street', from: y.from, to: y.to, mid: centre, wide: FRONT - 2.4, top: () => 9.5, floor: height };
-  const m = plazaAt(S.t, 12); if (m && m.q < 690 && (m.q < 24 || was?.kind === 'mall') && Math.abs(S.x - centre(S.t) - MALL_X) < 21.4) /* in by the doors: there is no other way */ return { kind: 'mall', from: m.from, to: m.from + 672, mid: t => centre(t) + MALL_X, wide: 18.6, top: () => m.q < 224 ? 19 : m.q < 440 ? 38 : m.q < 490 ? 13 : m.q < 584 ? 10 : 17.5, floor: height };
+  const m = plazaAt(S.t, 12), across = S.x - centre(S.t) - MALL_X, up = S.y - plazaFloor(S.t); if (m) { const b = over(m, across, up, was); if (b) return b; }
+  if (m && m.q < 690 && (m.q < 24 || was?.kind === 'mall' || S.bail != null && m.q < 290 && up < 16) && Math.abs(across) < 21.4 && up < (m.q < 224 ? 20 : 40)) /* in by the doors, or down through the roof */ return { kind: 'mall', from: m.from, to: m.from + 672, mid: t => centre(t) + MALL_X, wide: 18.6, top: () => m.q < 224 ? 19 : m.q < 440 ? 38 : m.q < 490 ? 13 : m.q < 584 ? 10 : 17.5, floor: height };
   return was && S.t > was.to - 1 && S.t < was.to + 16 ? was : null;
 }
+// over the footbridge into the mall, and out into the hall from the end of it, where there is more and more room
+const over = ({ from: f, q }, x, up, was) => {
+  const B = WAYS.bridge; if (!(q >= B.shut && q < B.to && up > 6 && Math.abs(x - B.x(q)) < B.half + .6) && !(was?.bridge && q > B.to - 20 && q < B.to + 60)) return null; const open = t => smooth(B.to - 6, B.to + 40, t - f);
+  return { kind: 'mall', bridge: true, from: f + B.shut, to: f + 672, mid: t => centre(t) + MALL_X + B.x(Math.min(t - f, B.to)) * (1 - open(t)), wide: 18.6, room: t => 3.1 + 15.5 * open(t), top: (l, t) => t - f < B.to ? 3.7 : q < 440 ? 38 : 13, floor: (x, t) => t - f < B.to ? plazaFloor(t) + 7 : height(x, t) };
+};
 // x, t, y: where it would like to be. p: the passage, if there is one
 export function keep(p, x, t, y, out = {}) {
   out.x = x; out.y = Math.max(y, height(x, t) + .9); if (!p) return out; const past = Math.max(0, p.from - t, t - p.to), more = past * WIDER; if (past >= EASE) return out;
-  const m = p.mid(t), l = clamp(x - m, -p.wide - more, p.wide + more); out.x = m + l; const f = past > 0 ? height(out.x, t) : p.floor(out.x, t); out.y = clamp(y, f + .9, f + Math.max(1.2, p.top(Math.min(Math.abs(l), p.wide)) + more)); return out;
+  const m = p.mid(t), wide = p.room ? p.room(t) : p.wide, l = clamp(x - m, -wide - more, wide + more); out.x = m + l; const f = past > 0 && !(p.bridge && t < p.from) ? height(out.x, t) : p.floor(out.x, t); out.y = clamp(y, f + .9, f + Math.max(1.2, p.top(Math.min(Math.abs(l), wide), t) + more)); return out;
 }
 
 const HEAD = 1.5, NEAR = .02, STEPS = 12, REACH = 13, SOLID = /^crag/; // where it looks at you; the closest it comes, as a part of the way; how finely the way is looked along; how far off a thing can be and still matter
@@ -31,7 +38,7 @@ export function solids(S, p, { near = [], hits = [], tram: W, solid = null } = {
   for (const b of near) if (inside(b, S.x, S.t, S.y + 1, REACH) && !inside(b, S.x, S.t, S.y + HEAD, 0)) l.push((x, t, y, r) => inside(b, x, t, y, r));
   for (const o of hits) if (SOLID.test(o.kind) && !(o.of || o).gone && Math.hypot(o.x - S.x, o.t - S.t) < REACH + 6 * o.s) { const q = { ...o, s: o.s }; l.push((x, t, y, r) => { const h = touching(q, x, t, y - .8); return !!h && h.depth > .32 - r; }); }
   if (solid?.around(S.x, S.y + HEAD, -S.t, REACH)) l.push((x, t, y, r) => solid.hit(x, y, -t, r)); // what hangs over the drop, when you have left the slide for it
-  if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < HALF + r && y < q.y + top(u) + r && y > q.y - .4; }); }
+  if (W?.line && S.t > W.tail - 12 && W.find(S).u < LONG_ + 12 && Math.abs(W.find(S).l) < REACH + HALF) { const q = {}; l.push((x, t, y, r) => { W.at(t, q); const u = W.along(t) - W.along(W.tail); return u > -r && u < LONG_ + r && Math.abs((x - q.x) * Math.cos(q.a)) < half(u) + r && y < q.y + top(u) + r && y > q.y - .4; }); }
   if (!p) { const d = Math.abs(S.x - centre(S.t)), n = nave(S.t), y = streetAt(S.t, 12); if (n && S.t > n.from - 20 && S.t < n.to + 10 && d > 20) l.push((x, t, h, r) => t > n.from - r && t < n.to + r && Math.abs(x - centre(t)) < 24 + r && h < base(t) + 34); if (y && d > BACK - 1) l.push((x, t, h, r) => t > y.from - r && t < y.to + r && Math.abs(x - centre(t)) < BACK + r && h < base(t) + 14); }
   return l;
 }

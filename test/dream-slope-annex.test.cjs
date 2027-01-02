@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const idle = { l:0, r:0, u:0, d:0, axis:0, jump:0, boost:0, pop:0 };
+const load = async () => {
+  const P = await import('../dream-slope/path.js');
+  const A = await import('../dream-slope/annex.js');
+  const { Ride } = await import('../dream-slope/ride.js');
+  const { Scene } = await import('../dream-slope/three.module.min.js');
+  const places = { tide: await import('../dream-slope/tide.js'), sugar: await import('../dream-slope/sugar.js') };
+  return { P, A, Ride, places, build: () => new A.Annex(new Scene(), places) };
+};
+const streets = (P, kinds) => [5,10].map(n => P.streetAt(n*P.ZONE+2100)).filter(s => kinds[s.kind]);
+const run = g => { let r; do r = g.next(); while (!r.done); return r.value; };
+
+test('a street that is a building stays in budget, and nothing you could not ride through is in reach', async () => {
+  const { P, places, A } = await load();
+  for (const seed of [0,1,2]) {
+    P.reseed(seed);
+    for (const street of streets(P,places)) {
+      let triangles = 0, things = 0;
+      for (let n=0; n<A.BAYS; n++) {
+        const b = run(places[street.kind].bay(street.from,n));
+        things += b.things.length;
+        for (const k of ['shell','over','detail']) {
+          const g = b[k], p = g.attributes.mall;
+          triangles += g.index.count/3;
+          for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite), `${k} ${n}`);
+          assert.ok(g.index.array.every(i => i<p.count));
+          if (k==='detail' && b.things.length) {
+            // whatever is part of something that gives way may stand in the way
+            const loose = b.things.flatMap(t => t.bits.map(q => [q[0],q[1]]));
+            const mine = new Uint8Array(p.count);
+            for (const [a,e] of loose) mine.fill(1,a,e);
+            for (let i=0;i<p.count;i++) if (!mine[i] && Math.abs(p.getX(i))<9) assert.ok(p.getY(i)>10.5, `detail ${n}: ${p.getX(i)}, ${p.getY(i)}`);
+          } else if (k==='over') {
+            for (let i=0;i<p.count;i++) if (Math.abs(p.getX(i))<9) assert.ok(p.getY(i)>10.5, `over ${n}`);
+          }
+        }
+      }
+      assert.ok(triangles<210000, `${triangles} triangles`);
+      assert.ok(things>60, `${things} things`);
+    }
+  }
+  P.reseed(0);
+});
+
+test('what stands about in there is off the line, clear of the rails and the jump, and gives way', async () => {
+  const { P, places, A, Ride, build } = await load();
+  for (const seed of [0,1]) {
+    P.reseed(seed);
+    for (const { from, to } of streets(P,places)) {
+      const annex = build(), off = {x:300,y:-1600,z:-6700};
+      for (const lane of [0,-6,6]) {
+        const s = new Ride(from-40);
+        s.x += lane; s.y = P.height(s.x,s.t); s.v = 24;
+        let smashed = 0, stuck = 0;
+        s.on = (what,o) => { if (what==='smash') { smashed++; annex.smash(o.o,s,o.v); assert.ok(o.o.gone); } if (what==='bump') stuck++; };
+        for (let i=0;i<4000 && s.t<to+10;i++) {
+          if (i%3===0) annex.update(s,off,1/30);
+          const aim = P.centre(s.t+12)+lane-s.x;
+          s.step(1/90,{...idle,axis:Math.max(-1,Math.min(1,(Math.atan(aim/12)-s.th)*4))},{hits:annex.hits});
+        }
+        assert.ok(s.t>=to+10 && !stuck && s.v>10, JSON.stringify({seed,lane,t:s.t-from,stuck,v:s.v}));
+        if (!lane) assert.equal(smashed,0); else assert.ok(smashed>0,'something to hit at the side');
+      }
+      assert.ok(annex.inside===0);
+    }
+  }
+  P.reseed(0);
+});
+
+test('a street comes and goes: built before you get there, let go of after, and the light changes only inside', async () => {
+  const { P, places, A, Ride, build } = await load();
+  P.reseed(0);
+  const [street] = streets(P,places), annex = build(), off = {x:0,y:0,z:0}, at = t => { const s = new Ride(t); s.t = t; s.x = P.centre(t); s.y = P.height(s.x,t); annex.update(s,off); return annex; };
+  assert.equal(at(street.from-1400).now,null);
+  for (let i=0;i<400 && annex.bays.size<A.BAYS;i++) at(street.from-700);
+  assert.equal(annex.bays.size,A.BAYS);
+  assert.equal(annex.inside,0);
+  at(street.from+100); assert.equal(annex.inside,1); assert.equal(annex.bays.size,A.BAYS); // it is still there if you look round
+  at(street.to+200); assert.equal(annex.now,null); assert.equal(annex.bays.size,0); assert.equal(annex.group.children.length,3); // the glow, the wreck, and the one that only asks for the shader
+});
+
+test('the tide breaks in front of you, comes under you, carries you to the door and lets you go', async () => {
+  const { P, places, A, Ride, build } = await load();
+  for (const seed of [0,3]) {
+    P.reseed(seed);
+    const { from, to } = streets(P,places).find(s => s.kind==='tide');
+    for (const [v,lane] of [[24,0],[14,0],[40,0],[24,-3.5],[24,8]]) {
+      const annex = build(), off = {x:0,y:0,z:0}, s = new Ride(from-60), heard = [];
+      annex.hear = w => heard.push(w);
+      s.x += lane; s.y = P.ground(s.x,s.t); s.v = v;
+      let on = 0, tube = 0, fell = 0, steep = 0;
+      for (let i=0;i<5400 && s.t<to+140;i++) {
+        if (i%3===0) annex.update(s,off,1/30);
+        annex.tick(1/90,s);
+        const y = s.y, aim = P.centre(s.t+12)+lane-s.x;
+        s.step(1/90,{...idle,axis:s.air?0:Math.max(-1,Math.min(1,(Math.atan(aim/12)-s.th)*4))},{hits:annex.hits});
+        assert.ok([s.x,s.y,s.t,s.v].every(Number.isFinite));
+        if (annex.wave?.wet) { on += 1/90; if (annex.wave.tube>.5) tube += 1/90; if (annex.wave.carried) steep = Math.max(steep,Math.abs(s.y-y)*90-s.v*.6); }
+        if (s.y<P.height(s.x,s.t)-.3) fell++;
+      }
+      const tag = JSON.stringify({seed,v,lane,on,tube,fell,steep,heard});
+      assert.ok(s.t>=to+140, tag);
+      assert.equal(fell,0,tag);
+      assert.ok(on>3, tag);
+      assert.ok(steep<9, tag);
+      if (lane===8) assert.ok(tube>2, tag);
+      assert.deepEqual(['break','crash','caught'].map(w => heard.includes(w)),[true,true,true],tag);
+      assert.ok(heard.indexOf('break')<heard.indexOf('crash') && heard.indexOf('crash')<heard.indexOf('caught'),tag);
+      assert.equal(P.ground(s.x,s.t),P.height(s.x,s.t));
+      annex.update({...s,t:to+600},off); annex.tick(1/90,s);
+      assert.equal(P.afloat(P.centre(from+100),from+100),false);
+    }
+  }
+  P.reseed(0);
+});
+
+test('stop, and the tide goes on without you', async () => {
+  const { P, places, Ride, build } = await load();
+  P.reseed(0);
+  const { from } = streets(P,places).find(s => s.kind==='tide'), annex = build(), s = new Ride(from-60);
+  for (let i=0;i<5400 && annex.wave?.state!==3;i++) {
+    if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+    annex.tick(1/90,s);
+    s.step(1/90,{...idle,d:s.t>from+90?1:0},{hits:annex.hits});
+  }
+  assert.equal(annex.wave.state,3);
+  assert.ok(s.t<from+256 && Math.abs(s.y-P.height(s.x,s.t))<.5, `${s.t-from}, ${s.y-P.height(s.x,s.t)}`);
+});
+
+test('the gumball machine goes as you come up to it, and what was in it keeps you company without stopping you', async () => {
+  const { P, places, Ride, build } = await load();
+  for (const [seed,v] of [[0,24],[2,14],[2,42]]) {
+    P.reseed(seed);
+    const { from, to } = streets(P,places).find(s => s.kind==='sugar'), annex = build(), s = new Ride(from-500), heard = [];
+    annex.hear = w => heard.push(w); s.y = P.height(s.x,s.t); s.v = v;
+    let hops = 0, near = 0, slow = 99, bumps = 0; annex.roll = g => { hops += g.hops; };
+    s.on = w => { if (w==='bump' || w==='wall') bumps++; };
+    for (let i=0;i<7200 && s.t<to+140;i++) {
+      if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+      annex.tick(1/90,s);
+      const aim = P.centre(s.t+12)-s.x;
+      s.step(1/90,{...idle,axis:s.air?0:Math.max(-1,Math.min(1,(Math.atan(aim/12)-s.th)*4))},{hits:annex.hits});
+      if (annex.gum?.state===2) { slow = Math.min(slow,s.v); if (i%30===0) near = Math.max(near,annex.gum.balls.filter(b => Math.abs(from+b.q-s.t)<12).length); }
+    }
+    const tag = JSON.stringify({seed,v,heard,hops,near,slow,bumps});
+    assert.deepEqual(heard,['strain','burst','among'],tag);
+    assert.ok(s.t>=to+140 && !bumps && slow>10 && near>60,tag);
+    for (const b of annex.gum.balls) {
+      assert.ok([b.x,b.y,b.q].every(Number.isFinite));
+      const t = from+b.q; assert.ok(b.y>P.height(P.centre(t)+b.x,t)-.2,'under the snow');
+    }
+  }
+  P.reseed(0);
+});

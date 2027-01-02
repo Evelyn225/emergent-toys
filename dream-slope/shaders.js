@@ -1,12 +1,13 @@
 // One lighting model for everything: a sun with three shadow cascades, sky light, and air that thickens with distance.
 import * as THREE from './three.module.min.js';
 import { MALL, DRIFT, FLOOR } from './plaza-glsl.js';
+import { INSIDE, PAINT } from './carriage.js';
 
 export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uGlowR: { value: [1, 1, 1, 1] }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
-  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uTide: { value: new THREE.Vector4(0, 0, -1, 0) }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
   uHall: { value: new THREE.Vector4(0, 480, 1, 0) }, uHallP: { value: new THREE.Vector4() }, uHallQ: { value: new THREE.Vector2() }, uHallX: { value: 0 }, uIn: { value: 0 }, uPane: { value: null }, uKow: { value: 0 }, uSigns: { value: null }, uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uGobo: { value: null }, uRayD: { value: new THREE.Vector3(0, 1, 0) }, uRayA: { value: new THREE.Vector3() }, uRayB: { value: new THREE.Vector3() }, uRayK: { value: new THREE.Vector4(1, 0, 0, 0) }, uRayS: { value: 0 }, uRayP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uRayC: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uRayT: { value: Array.from({ length: 6 }, () => new THREE.Vector2(1, 0)) }, uBore: { value: new THREE.Vector4(0, 1, 0, 1) }, uBoreMap: { value: null }, uStreet: { value: new THREE.Vector4() }, uStreetMap: { value: null }, uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
   uMall: { value: null }, uMallAt: { value: new THREE.Vector4() }, uMallP: { value: new THREE.Vector3() }, // the abandoned mall: see plaza-glsl.js
@@ -320,7 +321,7 @@ const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float kno
 // Only snow gives under a board. Here is what doesn't: rock, bare earth and the floor of the mall. a, b and big are the coarse noises, G which way the hill faces, and T is vT.
 // bareness in terrain.js does the same sums, for the spray and for how deep you sit
 const HARD = /* glsl */`float rocky(vec3 G, vec4 a, vec4 b) { return smoothstep(.34, .47, 1. - G.y + (a.g - .5) * .22 + (b.r - .5) * .2); }
-float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .6, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
+float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .29, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
 float gives(float rock, float bare, float tile) { return 1. - smoothstep(.15, .6, max(max(rock, bare), tile)); }
 `;
 export const terrainMaterial = (patch = false) => later(new THREE.ShaderMaterial({
@@ -569,12 +570,12 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   vertexShader: `varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { vCold = instanceMatrix[2][3]; /* nought for a lamp; for a stadium light, how much of it there is */ vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
   fragmentShader: `uniform float uNight, uTime; uniform sampler2D uNoise; varying vec3 vW, vN; varying float vD, vFar, vCold; void main() { float n = texture2D(uNoise, vec2(vW.x + vW.z * .4, vW.y - uTime * .3) / 6.).r; if (vCold > 0.) n = mix(n, texture2D(uNoise, vec2(vW.x - vW.z * .7, vW.y * 1.4 + uTime * .5) / 23.).g, .6); vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4((vCold > 0. ? vec3(.80, .92, 1.) * vCold : vec3(1., .74, .40)) * e * pow(1. - vD, 1.35) * (.35 + 1.3 * n) * mix(.10, .42, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
-const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.concourse || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
+const MALLS = o => !(o.out || o.far || o.rust || o.pool || o.crag || o.kumo || o.swim || o.turn || o.rock || o.foil || o.sway); // what is never in the mall needn't know about it
 export const solidMaterial = (o = {}) => (o.out ? m => m : later)(new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.hands && o.joints ? { uLea: { value: new THREE.Vector3(.128, .086, .138) } } : {}), ...(o.wear ? { uWear: { value: null } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 26 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.concourse ? { [o.concourse === 'sugar' ? 'SUGAR' : 'TIDE']: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.out ? { OUT: 1 } : {}), ...(MALLS(o) ? { MALL: 1 } : {}), ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.wear ? { WEAR: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.sheet ? { SHEET: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.rust ? { RUST: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
-attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
+attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;${o.carriage ? ' varying vec3 vE;' : ''}
 #ifdef RUST
 attribute float wear; varying float vWear;
 #endif
@@ -618,7 +619,7 @@ void main() {
 #ifdef SWAY
   w.xz += sin(uTime * 1.7 + w.x * .3 + w.z * .21) * .012 * p.y;
 #endif
-  vP = w.xyz; vN = mat3(m) * n; gl_Position = projectionMatrix * viewMatrix * w;
+  vP = w.xyz; vN = mat3(m) * n; gl_Position = projectionMatrix * viewMatrix * w;${o.carriage ? ' vE = transpose(mat3(m)) * (w.xyz - cameraPosition); /* which way you are looking, as the coach has it */' : ''}
 #ifdef HANDS
   // measured from your eye, not from the middle of the world: out there a float is a tenth of a millimetre wide, and so is a playing card
   { vec4 e = modelViewMatrix * IM * vec4(p, 1.); vR = transpose(mat3(viewMatrix)) * e.xyz; vP = cameraPosition + vR; gl_Position = projectionMatrix * e; }
@@ -666,7 +667,7 @@ vec3 finish(vec3 a, vec3 o, vec3 N, vec3 V) { // what an item's bright parts are
   if (uSkin < 3.5) return mix(vec3(.9), hue(dot(N, V) * 1.3 + o.y * 5. + n.r * .35), .8);
   vec2 z = o.xy * 16. + vec2(0., -.2), c = vec2(-.79 + .03 * sin(uSpin * .7), .156 + .03 * cos(uSpin * .9)); float k = 0.; for (int i = 0; i < 28; i++) { z = vec2(z.x * z.x - z.y * z.y, 2. * z.x * z.y) + c; if (dot(z, z) > 64.) { k -= log2(log2(dot(z, z)) * .5); break; } k += 1.; } return k > 27. ? vec3(.02, .01, .06) : mix(vec3(.16, .03, .35), mix(vec3(.5), hue(k * .045 + .55 + uSpin * .05), .75) * .85, clamp(k / 14., 0., 1.)); // a Julia set, breathing
 }
-void main() {
+${o.carriage ? INSIDE : ''}void main() {
 #ifdef HANDS
   vec3 V = -vR;
 #else
@@ -797,7 +798,7 @@ void main() {
     vec3 T = unit(dFdx(vR) * dFdy(vUv.y) - dFdy(vR) * dFdx(vUv.y), vec3(1., 0., 0.)), B = cross(N, T); vec2 k = vec2(dot(V, T), dot(V, B)); vec4 n = texture(uNoise, vUv * 3.); float inArt = step(.072, vUv.x) * step(vUv.x, .928) * step(.462, vUv.y) * step(vUv.y, .878), star = smoothstep(.80, 1., sin(vUv.x * 120. + sin(vUv.y * 40.) * 2.) * sin(vUv.y * 165.) * .5 + .5 + (n.g - .5) * .5) * (1. - smoothstep(.7, 1.8, max(fwidth(vUv.x) * 120., fwidth(vUv.y) * 165.)));
     float band = vUv.x * .9 + vUv.y * 1.3 + k.x * 2.2 - k.y * 1.6; rain = hue(band + n.r * .22); shine = (uSkin < -.5 ? .10 : uSkin > 3.5 ? .10 + .10 * inArt : uSkin > .5 ? inArt * (.06 + .03 * uSkin) + .02 : .02) * (.6 + .4 * sin(band * 9.) + star * .5); }
 #endif
-  vec3 c = lit(alb, N, V, vP, ao, gl, sh);
+${o.carriage ? PAINT : '  vec3 c = lit(alb, N, V, vP, ao, gl, sh);'}
 #ifdef SHEET
   if (leaf > .01) { // the colours go by where you see it from, so they run along it as you turn
     vec4 n = texture(uNoise, vUv * vec2(1.5, 9.)); float band = dot(V, vec3(1.7, .8, 1.1)) + vUv.y * 2.6 + vUv.x * .35 + n.r * .30; vec3 R = reflect(-V, unit(N + (vec3(n.g, n.b, n.r) - .5) * .22, N)), sheen = mix(vec3(1.), hue(band), .80), e = skyTex(R); float g = fract(texture(uNoise, vUv * vec2(9., 54.)).a * 7.3 + dot(V, vec3(5., 3., 4.)));
@@ -814,35 +815,6 @@ void main() {
 #endif
 #ifdef ITEM
   if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
-#endif
-#ifdef SUGAR
-  // Dichroic glazing and polished chrome. Reflection bands move with the eye.
-  if (vC.a < .3) {
-    vec3 R = reflect(-V,N);
-    float f = pow(1. - facing(N,V), 3.);
-    vec3 film = .66 + .34 * cos(vec3(.3,2.4,4.5) + 9. * R.y + 2. * R.x);
-    c = .34*c + film * (skyTex(R) + vec3(.15,.07,.19)) * mix(alb,vec3(1.),.18+.6*f);
-    c += vec3(.9,.4,.67) * pow(max(0.,1.-abs(R.y+.18)),30.) * .46;
-  }
-  c += alb * vec3(.21,.045,.12) * (.55 + uNight);
-#endif
-#ifdef TIDE
-  // Keep grout small at a distance. The suspended pool is continuous
-  // across the seams, so sample ripples in world space along the run.
-  vec2 tileUV = vec2(abs(G.x) > .7 ? vO.z : vO.x, abs(G.y) > .7 ? vO.z : vO.y) * 4.;
-  vec2 px = fwidth(tileUV) + .001;
-  vec2 edge = smoothstep(vec2(0.),px+.027,abs(fract(tileUV+.5)-.5));
-  if (abs(vC.a-.65) < .01) {
-    c *= 1. - .42 * (1.-edge.x*edge.y) * (1.-smoothstep(.15,.8,max(px.x,px.y)));
-  }
-  if (vC.a < .05) {
-    vec2 p = vec2(vO.x,vP.z) * .066;
-    vec3 a = texture(uNoise,p+uTime*.016).rgb;
-    vec3 b = texture(uNoise,p.yx*1.7-uTime*.022).rgb;
-    float line = pow(max(0.,1.-abs(a.r+b.b-1.)),9.);
-    c = alb * (.48 + .58*a.g + .33*b.r) + vec3(.53,.98,.88) * line * .58;
-  }
-  c += alb * vec3(.055,.23,.24) * (.6 + uNight);
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
 #ifdef CLIFFS
@@ -943,25 +915,6 @@ export const sprayMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U, 
   fragmentShader: `${LIGHT} varying float vA; varying vec3 vP; varying float vK; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (r > 1.) discard; float n = vK > .5 ? 1. : texture(uNoise, gl_PointCoord * .16 + vK).r * 1.5 - .1; float a = vA * (vK > .5 ? smoothstep(1., .2, r) : smoothstep(1., .0, r) * smoothstep(.25, .85, n)); float sh = sunlight(vP, vec3(0., 1., 0.)); vec3 n_ = vec3(q.x * 2., -q.y * 2., sqrt(max(1. - r * r, 0.))); float to = dot(n_, mat3(viewMatrix) * uSun) * .5 + .5; vec3 c = uSnowCol * (uSkyCol * (.62 + .34 * n_.y) + uSunCol * sh * mix(.55, .02 + .80 * to * to, vK > .5 ? 0. : 1.) + uSunCol * sh * pow(facing(unit(vP - cameraPosition, uSun), uSun), 4.) * .30); // round, and lit from one side; bright when the sun is behind it
   c *= vK > .5 ? vec3(1.) : mix(vec3(.60, .70, .86), vec3(1.), smoothstep(.15, .85, fract(vK * 17.3) * .6 + n * .5)); // no two lumps the same, or it is a white smudge on white
   if (vK > 1.) { gl_FragColor = vec4(mix(vec3(2.6, .52, .04), vec3(4.4, 2.1, .45), smoothstep(.6, .1, r) * vA), a); return; } // a spark: white in the middle, and orange as it goes out
-  gl_FragColor = vec4(air(c, vP), a); }` });
-
-// Steam, and the smoke in it: each puff is a card turned to face you, worked out as if it were a round, lumpy, solid thing with light
-// going some way into it. It wears away from the edges in as it gets older. The matrix it comes with is not a matrix: how big it is,
-// a number of its own, and how old (0 to 1); how much of it there is, how sooty, and how much of the fire is on it; and where.
-// position is nothing at all, so that it throws no square shadow; corner is where the corners are
-export const steamMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-  vertexShader: `attribute vec2 corner; varying vec2 q; varying vec3 vP; flat varying vec3 vA, vB; flat varying mat2 vR; void main() { mat4 m = instanceMatrix; vA = m[0].xyz; vB = m[1].xyz; q = corner; vec4 w = modelMatrix * vec4(m[3].xyz, 1.); mat3 e = transpose(mat3(viewMatrix)); w.xyz += (e[0] * corner.x + e[1] * corner.y) * vA.x; vP = w.xyz;
-    float a = vA.y * 40. + vA.z * (fract(vA.y * 7.) - .5) * 1.8; vR = mat2(cos(a), sin(a), -sin(a), cos(a)); gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `${LIGHT} varying vec2 q; varying vec3 vP; flat varying vec3 vA, vB; flat varying mat2 vR;
-float lumps(vec2 p) { vec2 u = vR * p * .17 + vA.y * vec2(3.7, 9.1); return texture(uNoise, u + vec2(0., -vA.z * .11)).r * .74 + texture(uNoise, u * 2.3 + vec2(vA.z * .16, .3)).b * .24 + texture(uNoise, u * 3.1 - .2).g * .10; }
-void main() {
-  float r = length(q); if (r > 1.) discard; vec3 V = cameraPosition - vP; float dist = length(V); V /= max(dist, 1e-4);
-  float n = lumps(q), in_ = 1. - r + (n - .52) * 1.15, thr = mix(.10, .62, vA.z * vA.z), a = smoothstep(thr, thr + mix(.20, .55, vA.z), in_) * smoothstep(1., .80, r) * vB.x; a *= smoothstep(vA.x * .35 + .3, vA.x * 1.6 + 1.2, dist); if (a < .008) discard; // it thins out as you go into it, and you never see that it is flat
-  vec2 e = vec2(.16, 0.), g = vec2(lumps(q + e) - n, lumps(q + e.yx) - n) / e.x; vec3 N = normalize(vec3(q - g * .8, sqrt(max(1. - r * r, 0.)) * .85 + .22)) * mat3(viewMatrix);
-  float sh = sunlight(vP, N), to = dot(N, uSun) * .5 + .5, deep = smoothstep(.25, .72, n), thru = pow(facing(-V, uSun), 5.) * (1. - .75 * a);
-  vec3 alb = mix(vec3(.94, .95, .97), vec3(.33, .31, .33), vB.y * (1.15 - .55 * n)); // white steam, greyer the more smoke is in it
-  vec3 c = alb * (uSunCol * sh * (.06 + .80 * to * to * to + thru * .8) * mix(.72, 1., smoothstep(-.7, .5, q.y)) + mix(uBounce, uSkyCol, N.y * .5 + .5) * (.78 + .30 * deep)) * mix(.72, 1.04, deep);
-  c += vec3(1., .42, .12) * vB.z * (.10 + 1.3 * uNight) * (1. - .6 * r) * (1.2 - n); // lit from underneath, just out of the chimney
   gl_FragColor = vec4(air(c, vP), a); }` });
 
 // the sheet of snow a board peels off the hill when it is turned across it. x runs along the board, y out from the edge

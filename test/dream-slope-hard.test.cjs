@@ -42,3 +42,10 @@ test('the scarves down the middle of the yarn street are wool, and the snow besi
   for (let q = 2; q < P.YARN - 2; q += 2) for (let d = -4; d <= 4; d += .5) { const on = onScarf(n, P.seed, d, q), b = bareness(P.centre(n.from + q) + d, n.from + q); if (on) { wool++; assert.equal(b, 1); } else { snow++; assert.ok(b < .15, `${q} ${d}`); } }
   assert.ok(wool > 300 && snow > 300, `${wool} ${snow}`);
 });
+
+test('a street with a floor: tracks where snow has blown in, none on the tile', async () => {
+  const { P, bareness } = await hill(), A = await import('../dream-slope/annex.js'), { Scene } = await import('../dream-slope/three.module.min.js'), tide = await import('../dream-slope/tide.js'); new A.Annex(new Scene(), { tide });
+  let s, t = 0; while ((s = P.streetAt(t += 100))?.kind !== 'tide') assert.ok(t < 4e5);
+  const share = (a, b) => { let n = 0, sum = 0; for (let q = a; q < b; q += .7) for (let u = -6; u <= 6; u++) { n++; sum += bareness(P.centre(s.from + q) + u, s.from + q); } return sum / n; };
+  assert.ok(share(1, 3) < .1); const in_ = share(40, 200); assert.ok(in_ > .2 && in_ < .95, String(in_));
+});
