@@ -51,7 +51,7 @@ export class Wave {
       if (S.grind && this.level(S.x, S.t) > S.y + .1) { S.grind = 0; S.loose = 1.5; S.y = this.level(S.x, S.t); S.vy = 0; } // off the rail, which is under water by now
       if (wet) S.loose = Math.max(S.loose, .3);
       const a = Math.abs(S.x - centre(S.t)), o = shape(e - this.w, this.big); this.tube = damp(this.tube, near && o.c > .55 && a > SIDE - o.r * 1.15 && S.y < base(S.t) + o.b + o.r * 1.4 ? 1 : 0, 8, dt);
-      if (this.carried && e > this.long + 2 && !this.thrown) { this.thrown = true; if (wet || this.level(S.x, S.t) > S.y - .3 && !S.air) { S.leave(4.2); hear('out'); } } // out through the door, and it throws you clear
+      if (this.carried && e > this.long + 2 && !this.thrown) { this.thrown = true; if (wet || this.level(S.x, S.t) > S.y - .3 && !S.air) { S.leave(4.2); S.excused = 1; hear('out'); } } // out through the door, and it throws you clear
       if (this.w > this.long + 34) { this.state = 3; this.big = 0; hear('gone'); }
     }
     if (this.state !== 2) this.wet = false; if (this.wet && this.carried) { S.pending += (this.tube > .5 ? 520 : 200) * dt; S.boost = Math.min(1, S.boost + .10 * dt); S.surf = this.tube > .5 || S.surf === 'pipe' ? 'pipe' : 'wave'; } else if (!S.air) S.surf = null; tide(this.state === 2 ? this.level_ ||= (x, t) => this.level(x, t) : null);
