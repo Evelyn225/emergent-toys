@@ -1,7 +1,7 @@
 // The railway crossing, to look at: the line over the run, a striped bar on each side that comes down, two red lamps on each post, and the little train
-// going across. crossing.js says what it is doing; the train and its steam are the ones that run beside you further on (tram.js)
+// going across. crossing.js says what it is doing; the train is the one that runs beside you further on (tram.js)
 import * as THREE from './three.module.min.js';
-import { merge, paint, clamp, smooth } from './util.js';
+import { merge, paint, smooth } from './util.js';
 import { crossing, centre, base, MOUTH } from './path.js';
 import { ARM, BAR, RAIL, AHEAD } from './crossing.js';
 import { LONG_, CARS } from './tramway.js';
@@ -32,7 +32,7 @@ export class Barrier {
     // Keep the surface under the board visible when the chase camera comes close.
     const floor = solidMaterial({ cap: .3 });
     floor.uniforms.uClear = { value: 0 };
-    this.rails = inst(track(), floor, 26); this.deck = inst(deck(), floor, 1); this.masts = inst(mast(), solid, 2); this.arms = inst(arm(), clean, 2); this.lit = inst(lit(), bare, 4); this.dark = inst(crossingDepths(), bare, 2); this.all = [this.rails, this.deck, this.masts, this.arms, this.lit, this.dark]; this.glow = new Glow(haze, 8); this.m = new THREE.Matrix4(); this.s = new THREE.Matrix4(); this.beat = 0;
+    this.rails = inst(track(), floor, 26); this.deck = inst(deck(), floor, 1); this.masts = inst(mast(), solid, 2); this.arms = inst(arm(), clean, 2); this.lit = inst(lit(), bare, 4); this.dark = inst(crossingDepths(), bare, 2); this.all = [this.rails, this.deck, this.masts, this.arms, this.lit, this.dark]; this.glow = new Glow(haze, 8); this.m = new THREE.Matrix4(); this.s = new THREE.Matrix4();
   }
   put(o, x, y, z, turn = 0, lo = 0, hi = 900, roll = 0, k = 1) { if (o.count >= o.instanceMatrix.count) return; this.m.makeRotationY(turn); if (roll) this.m.multiply(this.s.makeRotationZ(roll)); if (k !== 1) this.m.multiply(this.s.makeScale(k, k, k)); this.m.setPosition(x, y, z); this.m.elements[3] = lo; this.m.elements[7] = hi; o.setMatrixAt(o.count++, this.m); }
   update(dt, S, off, eye) {
@@ -41,14 +41,13 @@ export class Barrier {
     for (let x = -MOUTH - 2; x <= MOUTH + 2; x += 4) this.put(this.rails, X + x, Y + RAIL, Z, Q); this.put(this.deck, X, Y + .03, Z); for (const s of [-1, 1]) this.put(this.dark, X + s * MOUTH, Y, Z, -s * Q, 0, 900, 0, SMALL);
     for (const s of [-1, 1]) { const x = bx + s * (ARM + .35), up = (1 - down) * 1.42 + (live ? live.swing : 0); this.put(this.masts, x, by, bz); this.put(this.arms, x - s * .05, by + BAR, bz - .14, s > 0 ? PI : 0, 0, 900, up); // the bars come up on their own sides
       if (live?.on_) { const [lx, ly] = LAMPS[live.beat & 1]; this.put(this.lit, x + lx, by + ly, bz + .22); this.glow.add(ROUND, x + lx, by + ly, bz + .3, .85, .85, 420, RED, .55); this.glow.add(ROUND, x + lx, by + ly - .3, bz + .4, 5.5, 4.2, 420, RED, .10 + .22 * U.uNight.value); } }
-    if (live?.out && !this.tram.way.line) this.train(dt, live, off, eye, X, Y, Z); this.glow.done(); for (const o of this.all) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; }
+    if (live?.out && !this.tram.way.line) this.train(live, eye, X, Y, Z); this.glow.done(); for (const o of this.all) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = true; }
   }
-  train(dt, W, off, eye, X, Y, Z) { // the same coaches, in the same order
+  train(W, eye, X, Y, Z) { // the same coaches, in the same order
     const T = this.tram, tail = W.head - LONG_; let k = 0; T.group.visible = true;
-    for (const c of CARS) { if (c.kind === 'tender') continue; const front = c.kind === 'engine', a = tail + (front ? CARS.at(-2).a : c.a), b = tail + c.b, mid = front ? W.head - 6.8 : (a + b) / 2, o = c.kind === 'coach' ? k++ % 2 ? T.cars.other : T.cars.coach : T.cars[c.kind]; if (b < -MOUTH - 1 || a > MOUTH + 1) continue; // inside the hill
-      const x = X - mid; this.put(o, x, Y + RAIL, Z, Q, NEAR, 1400); if (Math.hypot(x - eye.x, Y - eye.y, Z - eye.z) < NEAR + 2) this.put(o.fine, x, Y + RAIL, Z, Q, 0, NEAR); for (const q of [o, o.fine]) { q.visible = q.count > 0; q.instanceMatrix.needsUpdate = true; } }
-    const at_ = W.head - 2.25; if (Math.abs(at_) < MOUTH - 1) for (this.beat += dt * clamp(W.v, 9, 40); this.beat > 1.1; this.beat -= 1.1) { const hard = (this.n = (this.n || 0) + 1) % 4 === 0; T.puff({ x: W.x - at_, y: W.y + 3.85, t: W.c.t, r: (hard ? 2.5 : 1.9) * (.85 + .3 * Math.random()), r0: .5, a: hard ? .92 : .74, soot: hard ? .55 : .3, up: 3.1 + Math.random() * .7, dx: -W.v * .5, dt: 0, life: 5.4 * (.8 + .3 * Math.random()), fire: 1 }); }
-    if (Math.abs(W.head) < MOUTH) this.glow.add(ROUND, X - W.head, Y + 2.98, Z, 3.2, 2.8, 500, [1, .86, .6], .28);
+    for (const c of CARS) { const a = tail + c.a, b = tail + c.b, o = c.kind === 'coach' ? k++ % 2 ? T.cars.other : T.cars.coach : T.cars[c.kind]; if (b < -MOUTH - 1 || a > MOUTH + 1) continue; // inside the hill
+      const x = X - (a + b) / 2; this.put(o, x, Y + RAIL, Z, Q, NEAR, 1400); if (Math.hypot(x - eye.x, Y - eye.y, Z - eye.z) < NEAR + 2) this.put(o.fine, x, Y + RAIL, Z, Q, 0, NEAR); for (const q of [o, o.fine]) { q.visible = q.count > 0; q.instanceMatrix.needsUpdate = true; } }
+    if (Math.abs(W.head) < MOUTH) this.glow.add(ROUND, X - W.head, Y + 1.5, Z, 3.0, 2.4, 500, [1, .93, .82], .30);
   }
   warm(on) { this.group.visible = on; for (const o of this.all) { o.count = on ? 1 : 0; o.visible = on; } this.glow.mesh.count = on ? 1 : 0; this.glow.mesh.visible = on; }
 }
