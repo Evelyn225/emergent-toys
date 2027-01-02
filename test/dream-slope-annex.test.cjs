@@ -6,7 +6,7 @@ const load = async () => {
   const A = await import('../dream-slope/annex.js');
   const { Ride } = await import('../dream-slope/ride.js');
   const { Scene } = await import('../dream-slope/three.module.min.js');
-  const places = { tide: await import('../dream-slope/tide.js') };
+  const places = { tide: await import('../dream-slope/tide.js'), sugar: await import('../dream-slope/sugar.js') };
   return { P, A, Ride, places, build: () => new A.Annex(new Scene(), places) };
 };
 const streets = (P, kinds) => [5,10].map(n => P.streetAt(n*P.ZONE+2100)).filter(s => kinds[s.kind]);
@@ -127,4 +127,30 @@ test('stop, and the tide goes on without you', async () => {
   }
   assert.equal(annex.wave.state,3);
   assert.ok(s.t<from+256 && Math.abs(s.y-P.height(s.x,s.t))<.5, `${s.t-from}, ${s.y-P.height(s.x,s.t)}`);
+});
+
+test('the gumball machine goes as you come up to it, and what was in it keeps you company without stopping you', async () => {
+  const { P, places, Ride, build } = await load();
+  for (const [seed,v] of [[0,24],[2,14],[2,42]]) {
+    P.reseed(seed);
+    const { from, to } = streets(P,places).find(s => s.kind==='sugar'), annex = build(), s = new Ride(from-500), heard = [];
+    annex.hear = w => heard.push(w); s.y = P.height(s.x,s.t); s.v = v;
+    let hops = 0, near = 0, slow = 99, bumps = 0; annex.roll = g => { hops += g.hops; };
+    s.on = w => { if (w==='bump' || w==='wall') bumps++; };
+    for (let i=0;i<7200 && s.t<to+140;i++) {
+      if (i%3===0) annex.update(s,{x:0,y:0,z:0},1/30);
+      annex.tick(1/90,s);
+      const aim = P.centre(s.t+12)-s.x;
+      s.step(1/90,{...idle,axis:s.air?0:Math.max(-1,Math.min(1,(Math.atan(aim/12)-s.th)*4))},{hits:annex.hits});
+      if (annex.gum?.state===2) { slow = Math.min(slow,s.v); if (i%30===0) near = Math.max(near,annex.gum.balls.filter(b => Math.abs(from+b.q-s.t)<12).length); }
+    }
+    const tag = JSON.stringify({seed,v,heard,hops,near,slow,bumps});
+    assert.deepEqual(heard,['strain','burst','among'],tag);
+    assert.ok(s.t>=to+140 && !bumps && slow>10 && near>60,tag);
+    for (const b of annex.gum.balls) {
+      assert.ok([b.x,b.y,b.q].every(Number.isFinite));
+      const t = from+b.q; assert.ok(b.y>P.height(P.centre(t)+b.x,t)-.2,'under the snow');
+    }
+  }
+  P.reseed(0);
 });

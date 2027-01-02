@@ -108,6 +108,8 @@ export class Sound {
   thump(v) { if (!this.live) return; const t = this.ac.currentTime; this.hit(t, 105, 44, v * .7, .26); this.puff(t, 500, 180, .6, v * .7, .16, .004, 'lowpass'); }
   land(hit, bad) { if (!this.live) return; const t = this.ac.currentTime, k = clamp(hit / 12, .12, 1); this.hit(t, 88, 40, .22 + .38 * k, .20 + .14 * k); this.puff(t, 700 + 500 * k, 240, .5, .30 + .5 * k, .16 + .20 * k, .006, 'lowpass'); this.puff(t + .02, 2600, 1300, .7, .12 + .22 * k, .22 + .25 * k, .02); if (bad) this.puff(t + .04, 900, 420, 1.1, .5, .4, .02); } // the weight of it, and the snow thrown out
   stomp(k) { if (!this.live || k < .02) return; const t = this.ac.currentTime + (1 - k) * .25; this.hit(t, 62, 27, .62 * k, .55); this.puff(t, 260, 70, .5, .7 * k, .5, .012, 'lowpass'); this.puff(t + .05, 1500, 500, .6, .16 * k * k, .7, .08); } // a foot the size of a car, coming down in snow
+  gum(v, n) { // hard sweets on a tiled floor
+    if (!this.live || v < .03) return; const t = this.ac.currentTime, r = Math.random; if (t - (this.gum_ || 0) < .035) return; this.gum_ = t; for (let i = 0; i < n; i++) { const f = 700 + 1500 * r() ** 2, at = t + r() * .09; this.hit(at, f, f * .96, v * .09, .035); this.hit(at, f * 2.7, f * 2.6, v * .035, .02); } }
   tide(what, v = 1, tube = 0) { // the water over your head, and then under you
     if (!this.live || v < .03) return; const t = this.ac.currentTime, r = Math.random;
     if (what === 'run') { this.puff(t, tube > .5 ? 420 : 760, tube > .5 ? 300 : 520, .5, .34 * v, .75, .18, 'lowpass'); this.puff(t + .05 * r(), 2600 + 900 * r(), 1700, .6, .10 * v, .5, .14); return; }

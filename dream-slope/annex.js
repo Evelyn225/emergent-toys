@@ -1,4 +1,4 @@
-// The two rare streets that are buildings: High Tide (tide.js) and whatever else is put up the same way. A street is built a length at a time while you are
+// The two rare streets that are buildings: High Tide (tide.js) and Sugar Station (sugar.js). A street is built a length at a time while you are
 // still some way off, out of what the mall is made of (plaza-kit.js, and its one shader), so it takes no time at the start and nothing new from the driver.
 // This is what it takes to be in one: which lengths are there, what gives way in it, and how the light changes when you come in
 import * as THREE from './three.module.min.js';
@@ -7,10 +7,12 @@ import { centre, base, height, streetAt, FRONT, YARN, ZONE } from './path.js';
 import { U } from './shaders.js';
 import { Glow, ROUND, LOW } from './haze.js';
 import { Kit } from './plaza-kit.js';
-import { mallMaterial } from './plaza-light.js';
+import { K, mallMaterial } from './plaza-light.js';
 import { Wreck, fling } from './plaza.js';
 import { Wave } from './wave.js';
+import { Gum } from './gum.js';
 
+const OUT = 17.8, SNOW = [.9, .9, .95]; // how far out the building goes
 export const BAY = 16, BAYS = YARN / BAY;
 const FAR = 1150, CLOSE = 7, BACK_ = 2; // metres: how far off the first of it is put up. Lengths: how far ahead and behind you can see what is in it
 export const drop = from => { const y = base(from); return q => base(from + q) - y; };
@@ -20,11 +22,11 @@ export const lift = (from, x, q) => height(centre(from + q) + x, from + q) - bas
 export class Annex {
   // places: what to put up in each kind of street. Each has bay(from, n), a bit at a time; lights, for the glow round them; and mood, for what it does to the light
   constructor(scene, places) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = null; this.hear = () => {}; this.spray = () => {};
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = this.gum = null; this.roll = () => {}; this.hear = () => {}; this.spray = () => {};
   }
   get kind() { return this.now?.kind; }
   drop_(i) { const b = this.bays.get(i); if (!b) return; for (const k of ['shell', 'over', 'detail']) if (b[k]) { this.group.remove(b[k]); b[k].geometry.dispose(); } this.bays.delete(i); }
-  clear() { for (const i of [...this.bays.keys()]) this.drop_(i); this.wreck?.clear(); this.wave?.reset(); U.uTide.value.set(0, 0, -1, 0); this.gone.clear(); this.hits = []; this.making = null; this.now = null; }
+  clear() { for (const i of [...this.bays.keys()]) this.drop_(i); this.wreck?.clear(); this.wave?.reset(); this.gum?.reset(); U.uTide.value.set(0, 0, -1, 0); this.gone.clear(); this.hits = []; this.making = null; this.now = null; }
   add(i, parts) {
     const mesh = g => { if (!g?.index.count) return null; const m = new THREE.Mesh(g, this.material); m.renderOrder = -1; /* first, because most of the mountain is behind it and then needn't be worked out */ g.computeBoundingSphere(); this.group.add(m); return m; }, b = { shell: mesh(parts.shell), over: mesh(parts.over), detail: mesh(parts.detail) }; this.bays.set(i, b);
     b.things = parts.things.map((o, k) => {
@@ -51,8 +53,11 @@ export class Annex {
     place.beams?.(this.beams, n, S, this.inside, night); this.flood_(S, dt);
   }
   // the tide. Moved on a moment at a time, as you are, so that it is under you when you get there. Drawn once a picture
-  tick(dt, S) { const w = this.now && this.place.wave; if (!w) { if (this.wave?.from) this.wave.reset(); return; } this.wave ||= new Wave(this.group, this.material, w); this.wave.tick(dt, S, this.now.from, this.hear); }
+  tick(dt, S) { const G = this.now && this.place.gum; if (G) (this.gum ||= new Gum(this.group, this.material, G)).tick(dt, S, this.now.from, this.hear, this); else if (this.gum?.from) this.gum.reset(); const w = this.now && this.place.wave; if (!w) { if (this.wave?.from) this.wave.reset(); return; } this.wave ||= new Wave(this.group, this.material, w); this.wave.tick(dt, S, this.now.from, this.hear); }
+  // the same sort of thing in Sugar Station: something up there goes, by itself
+  smashUp(type, q) { const n = this.now.from; for (const b of this.bays.values()) for (const o of b.things) if (!o.gone && o.type === type && Math.abs(o.t - n - q) < 2) this.smash(o, { x: o.x, y: o.y, t: o.t - 1, dir: 0 }, 5, false); }
   flood_(S, dt) {
+    const u = this.gum; if (u?.ready && u.from === this.now.from) { u.draw(U.uTime.value, dt); if (u.state === 2) this.roll(u); }
     const w = this.wave; if (!w || w.from !== this.now.from) return; w.draw(U.uTime.value, dt); const flick = w.state === 0 ? .55 * smooth(.35, .6, w.sag) : w.state === 1 ? .8 : .5 * (1 - smooth(0, 1.6, w.run || 0)) * (w.state === 2); U.uTide.value.set(w.sag, w.at_, w.hole, flick);
     if (w.state === 2) { const f = w.w + 6; for (const [i, b] of this.bays) if (Math.abs((i + .5) * BAY - f) < 24) for (const o of b.things) { const q = o.t - this.now.from; if (o.gone || q > f || q < f - 26) continue; this.take(o); o.gone = true; this.gone.add(o.key); w.pick(o); } } // whatever lies in front of it goes along
     this.spray(w, this.now.from, dt);
@@ -74,5 +79,7 @@ export class Street {
   // one of the things that give way. make: see plaza-things.js
   put(type, d, x, q, r, o = {}) { const D = this.detail, bits = [], y = o.y ?? lift(this.from, x, q), ry = o.ry ?? (r() - .5) * .9, s = o.s || 1, [hx, hz, R, H] = d.box; D.bits = bits; D.id = Math.floor(r() * 90); D.at(x, y, q, ry, () => d.make(D, r, o), o.lean || 0, s); D.bits = null; D.id = 0; this.things.push({ type, x, y, q, ry, s, shape: [d.long ? hx : hx, d.long ? o.len / 2 : hz, R, H], gives: d.gives, heavy: !!d.heavy, sound: d.sound, bits }); }
   free(x, q, r) { return !this.things.some(t => Math.hypot(t.x - x, t.q - q) < Math.max(t.shape[0], t.shape[1]) * t.s + t.shape[2] * t.s + r); }
+  // an end wall: a row of strips, from the arch you go through up to the outline. y1: how high it is at each x. spring, rise: where the arch starts and how much higher it goes
+  gable(q, d, y1, col, kind, trim, spring = 5.2, rise = 6.1) { const S = this.shell, mouth = x => Math.abs(x) >= 9.75 ? -2.5 : spring + rise * Math.sqrt(1 - (x / 9.76) ** 2), xs = []; for (let x = -OUT; x < -9.8; x += 2) xs.push(x); for (let i = 0; i <= 26; i++) xs.push(-9.76 * Math.cos(Math.PI * i / 26)); for (let x = 9.8; x < OUT; x += 2) xs.push(x + .1); xs.push(OUT); for (let i = 0; i < xs.length - 1; i++) { const u = xs[i], v = xs[i + 1], m = (u + v) / 2, t = y1(m), wide = Math.abs(m) > 9.77, a = wide ? -24 : mouth(u), b = wide ? -24 : mouth(v); for (const e of [q, q + d]) S.quad([u, a, e], [v, b, e], [v, t, e], [u, t, e], col, kind); S.quad([u, t, q], [v, t, q], [v, t, q + d], [u, t, q + d], SNOW, K.snow); if (!wide) { S.quad([u, a, q], [v, b, q], [v, b, q + d], [u, a, q + d], trim, K.glaze); S.rod([u, a + .18, q - .06], [v, b + .18, q - .06], .2, trim, K.glaze, 5); } if (i && Math.abs(y1((xs[i - 1] + u) / 2) - t) > .01) S.quad([u, y1((xs[i - 1] + u) / 2), q], [u, t, q], [u, t, q + d], [u, y1((xs[i - 1] + u) / 2), q + d], col, kind); } for (const a of [-1, 1]) S.quad([a * 9.76, -2.5, q], [a * 9.76, spring, q], [a * 9.76, spring, q + d], [a * 9.76, -2.5, q + d], trim, K.glaze); }
   *done() { const shell = this.shell.geometry(); yield; const over = this.over.geometry(); yield; return { shell, over, detail: this.detail.geometry(), things: this.things }; }
 }

@@ -22,6 +22,7 @@ import { Lifts } from './lift.js';
 import { Plaza } from './plaza.js';
 import { Annex } from './annex.js';
 import * as TIDE from './tide.js';
+import * as SUGAR from './sugar.js';
 import { Yarn } from './yarn.js';
 import * as HILL from './path.js';
 import { viewmodel } from './people.js';
@@ -154,7 +155,7 @@ async function start() {
 
   for (const k of ['library', 'store', 'room']) { dream.solid.add(terrain.sets[k]); for (const i of [0, 1]) dream.solid.add(terrain.sets[`cog${i}${k}`], { spin: () => U.uTime.value * TURN[i] }); }
   // ---- riding. x is across, t along, th the angle off straight down
-  const plaza = new Plaza(scene, dream.solid), annex = new Annex(scene, { tide: TIDE }); if (!INDOORS.all) { places.push(annex.group, plaza.group); scene.remove(annex.group, plaza.group); }
+  const plaza = new Plaza(scene, dream.solid), annex = new Annex(scene, { tide: TIDE, sugar: SUGAR }); if (!INDOORS.all) { places.push(annex.group, plaza.group); scene.remove(annex.group, plaza.group); }
   const t0 = Math.max(60, +Q.get('t') || 96), S = new Ride(t0); Object.assign(S, { roll: 0, pitch: -.1, yaw: heading(t0), zone: -1 }); await snowing(); const tram = new Tram(scene, () => sound.toot()); S.tram = tram.way; await snowing(); const bores = new Tunnels(scene), haze = new Haze(scene); await snowing(); const beams = new Beams(scene), lamps_ = new Floods(scene), lifts = new Lifts(scene, dream, k => terrain.chunks.get(k)?.things || terrain.things(k)); dream.lifts = lifts.lines; await snowing(); const wool = new Yarn(scene); await wool.build(snowing); const cross = S.gate = tram.over = new Crossing((what, v) => { if (what === 'ding') sound.ding(v, cross.beat & 1); else sound.toot(); }), barrier = new Barrier(scene, cross, tram, haze.group); ready.ask(scene);
   const R = { t: t0 + 15, x: centre(t0 + 15), lean: 0, y: 0, vy: 0, crouch: .5, th: 0 }; R.y = height(R.x, R.t);
   { const go = t => { S.t = t; S.x = centre(S.t); S.y = height(S.x, S.t); S.th = S.dir = S.yaw = heading(S.t); R.t = S.t + 15; R.x = centre(R.t); R.y = height(R.x, R.t); }, now = (Q.get('show') || '').split(','); if (now.includes('plaza')) {
@@ -210,9 +211,11 @@ async function start() {
   const FIRST = 1500; let nextFind = FIRST, finds = 0; const found = () => { if (S.score < nextFind) return; nextFind = S.score + 1500 + ++finds * 1500; const got = pick(held.finds); if (!got) return; const [i, q] = got, made = !held.finds[i].length; held.finds[i].push(q); held.finds[i].sort(); held.take(i); held.wear(q); keep(); setTimeout(() => { held.inspect(); for (let b = 0; b <= q; b++) sound.note(b + 1, .07, b * .11); }, 2600); };
   // the tide (wave.js): what you hear of it, and what it throws up
   annex.hear = what => {
+    if (what === 'strain') { sound.tide('creak'); rumble(.2, .2, 300); return; } if (what === 'burst') { sound.smash('glass', 1); sound.gum(1, 9); rumble(.7, .6, 500); if (!calm) S.shake = .3; return; } if (what === 'among') { words.trick([['gumball'], ['run']], 0, 1); sound.note(5, .06); sound.note(9, .05, .09); return; }
     if (what === 'creak' || what === 'groan') { sound.tide(what); rumble(.2, .2, 500); } else if (what === 'break') { sound.tide(what); rumble(.5, .6, 500); if (!calm) S.shake = .25; }
     else if (what === 'crash') { sound.tide(what); rumble(1, 1, 700); if (!calm) S.shake = .6; } else if (what === 'caught') { words.trick([['tide'], ['ride']], 0, 1); sound.note(4, .06); sound.note(7, .06, .09); } else if (what === 'out') { sound.tide(what); rumble(.6, .7, 400); burst(50, 6); }
   };
+  annex.roll = g => { if (g.hops) { sound.gum(.5, 3); if (!S.air) S.boost = Math.min(1, S.boost + .012 * g.hops); rumble(.15, .1, 50); } if (g.knocks) sound.gum(Math.min(1, g.knocks / 14), Math.min(4, g.knocks)); };
   annex.spray = (w, from, dt) => {
     const rnd = (a, b) => a + (b - a) * Math.random(), some = n => Math.floor(n + Math.random()), at = (q, x, y, vx, vy, vt, ...o) => { const t = from + q; puff(centre(t) + x - off.x, base(t) + y - off.y, -t - off.z, vx, vy, -vt, ...o); };
     if (w.state < 2 && w.sag > .2) for (let i = some((20 + 90 * w.sag) * dt); i > 0; i--) at(w.at_ + rnd(-16, 10), rnd(-7, 7), w.top - 3.5 * w.sag, rnd(-.3, .3), -2, 0, rnd(.012, .04), 1.3, .9, 1);

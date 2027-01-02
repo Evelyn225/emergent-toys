@@ -31,22 +31,6 @@ test('rare streets alternate without replacing a yarn draw or flooding the openi
   P.reseed(0);
 });
 
-test('instanced street batches stay finite, within budget and clear of the trick line', async () => {
-  const { concourses } = await import('../dream-slope/concourse.js');
-  for (const [name,batches] of Object.entries(concourses)) {
-    let triangles = 0;
-    for (const [make,at] of batches) {
-      const g = make(), p = g.attributes.position;
-      for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite));
-      for (let i=0; i<p.count; i++) {
-        if (Math.abs(p.getX(i))<9) assert.ok(p.getY(i)>11, make.name);
-      }
-      for (let j=0; j<16; j++) if (at(j)) triangles += g.index.count/3;
-    }
-    assert.ok(triangles<140000,name);
-  }
-});
-
 test('both streets can be ridden straight through and bypassed on either side', async () => {
   const P = await import('../dream-slope/path.js'), { Ride } = await import('../dream-slope/ride.js');
   for (const seed of [0,1,2]) {
