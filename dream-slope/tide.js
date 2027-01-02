@@ -50,7 +50,7 @@ export { LEFT };
 export const wave = { at: 72, pool: POOLS[0], long: LONG, top: WATER, colour: SEA, floats: [['duck', k => LEFT.duck.make(k), 3], ['ring', (k, r) => LEFT.ring.make(k, r, { c: TERRA }), 3], ['ball', k => LEFT.ball.make(k), 2], ['kick', k => { k.brick(0, .1, 0, 1.0, .12, 1.9, TERRA, K.plastic); k.brick(0, .12, -.8, .9, .16, .34, IVORY, K.plastic); }, 2]] };
 
 // how much more snow there is than the wind would leave: where you come in and go out, up the run to the jump and after it, and hardly any on the slopes at the side
-const drift = (x, q) => -.025 + .5 * Math.max(1 - smooth(2, 15, q), smooth(LONG - 16, LONG - 3, q)) + .16 * smooth(84, 96, q) * (1 - smooth(126, 142, q)) * (1 - smooth(4, 7, Math.abs(x))) - .17 * smooth(4.2, 7.5, Math.abs(x)) + .07 * (1 - smooth(1, 4, Math.abs(x)));
+export const drift = (x, q) => -.025 + .5 * Math.max(1 - smooth(2, 15, q), smooth(LONG - 16, LONG - 3, q)) + .16 * smooth(84, 96, q) * (1 - smooth(126, 142, q)) * (1 - smooth(4, 7, Math.abs(x))) - .17 * smooth(4.2, 7.5, Math.abs(x)) + .07 * (1 - smooth(1, 4, Math.abs(x)));
 
 export function* bay(from, n) { // a bit at a time, so that nobody has to wait for it
   const s = new Street(from, n, LAMPS), { shell: S, detail: D, over: O, q0, q1 } = s, r = rng(4201 + n), mid = q0 + BAY / 2;

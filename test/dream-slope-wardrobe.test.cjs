@@ -82,6 +82,15 @@ test('rider balances on the rail, absorbs a landing and returns to neutral at di
   }
 });
 
+test('one number that goes wrong never leaves you invisible', async () => {
+  const { Rider } = await load('rider.js'), { OUTFITS, CHARMS } = await load('wardrobe.js'), { damp } = await load('util.js'), o = { crouch: .4, lean: .3, speed: 24, way: .2 };
+  for (const outfit of OUTFITS) { const r = new Rider(outfit), good = why => assert.ok(r.bones.every(b => b.elements.every(Number.isFinite)), `${outfit.name}: ${why}`); r.charm = CHARMS[1]; for (let i = 0; i < 30; i++) r.pose(1 / 60, o); good('to begin with');
+    const wrong = { 'the hips': () => { r.s.crouch = NaN; }, 'a turn': () => { r.s.yaw = Infinity; }, 'a landing': () => { r.s.impact = NaN; }, 'a grab': () => { r.bow = r.square = NaN; }, 'the clock': () => { r.t = NaN; }, 'a hand': () => { r.h[1].p.y = NaN; }, 'how fast it was going': () => { r.h[0].v.z = NaN; }, 'the scarf or the hair': () => { r.tail[3].p.x = NaN; }, 'the end of it': () => { r.tail[5].v.y = NaN; }, 'a charm': () => { r.swing[1].p.z = NaN; } };
+    for (const k in wrong) { wrong[k](); r.pose(1 / 60, o); good(k); }
+    for (const k of Object.keys(o)) { r.pose(1 / 60, { ...o, [k]: NaN }); r.pose(1 / 60, o); good(`${k}, a moment after it was not a number`); } }
+  assert.equal(damp(NaN, 2, 9, .1), 2, 'starts again from where it should be'); assert.equal(damp(1, NaN, 9, .1), 1, 'and takes no notice of nonsense'); assert.ok(Math.abs(damp(1, 2, 9, .1) - (2 - Math.exp(-.9))) < 1e-12);
+});
+
 test('through your own eyes the glove has a sleeve behind it, whatever you have on and whatever you hold', async () => {
   const { sleeve, hang } = await load('sleeve.js'), { OUTFITS } = await load('wardrobe.js'), { ITEMS } = await load('items.js'), THREE = await load('three.module.min.js');
   for (const o of OUTFITS) { const g = sleeve(o), A = g.attributes; for (const k of ['position', 'normal', 'color', 'uv']) assert.ok(A[k].array.every(Number.isFinite), `${o.name}: ${k}`); g.computeBoundingBox(); assert.ok(g.boundingBox.min.y < -.45 && g.boundingBox.max.y < .05, `${o.name}: it runs back from the wrist`); }
