@@ -46,7 +46,7 @@ export const LEFT = {
   gum: THINGS.gum, bench: THINGS.bench, vending: THINGS.vending, bin: THINGS.bin, table: THINGS.table, chair: THINGS.chair,
 };
 
-const drift = (x, q) => -.03 + .5 * Math.max(1 - smoothish(2, 15, q), smoothish(LONG - 16, LONG - 3, q)) + .15 * bump(q, 26, 52) * (1 - smoothish(4, 7, Math.abs(x))) + .15 * bump(q, 212, 250) * (1 - smoothish(4, 7, Math.abs(x))) + .05 * (1 - smoothish(1, 4, Math.abs(x))) - .07 * smoothish(5, 9, Math.abs(x));
+export const drift = (x, q) => -.03 + .5 * Math.max(1 - smoothish(2, 15, q), smoothish(LONG - 16, LONG - 3, q)) + .15 * bump(q, 26, 52) * (1 - smoothish(4, 7, Math.abs(x))) + .15 * bump(q, 212, 250) * (1 - smoothish(4, 7, Math.abs(x))) + .05 * (1 - smoothish(1, 4, Math.abs(x))) - .07 * smoothish(5, 9, Math.abs(x));
 function smoothish(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 function bump(q, a, b) { return smoothish(a - 8, a, q) * (1 - smoothish(b, b + 8, q)); }
 

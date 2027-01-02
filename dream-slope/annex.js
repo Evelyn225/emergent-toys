@@ -3,7 +3,7 @@
 // This is what it takes to be in one: which lengths are there, what gives way in it, and how the light changes when you come in
 import * as THREE from './three.module.min.js';
 import { smooth } from './util.js';
-import { centre, base, height, streetAt, FRONT, YARN, ZONE } from './path.js';
+import { centre, base, floors, height, streetAt, FRONT, YARN, ZONE } from './path.js';
 import { U } from './shaders.js';
 import { Glow, ROUND, LOW } from './haze.js';
 import { Kit } from './plaza-kit.js';
@@ -22,7 +22,7 @@ export const lift = (from, x, q) => height(centre(from + q) + x, from + q) - bas
 export class Annex {
   // places: what to put up in each kind of street. Each has bay(from, n), a bit at a time; lights, for the glow round them; and mood, for what it does to the light
   constructor(scene, places) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = this.gum = null; this.roll = () => {}; this.hear = () => {}; this.spray = () => {};
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.material = mallMaterial(true); this.places = places; for (const k in places) if (places[k].drift) floors[k] = places[k].drift; { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.group.add(new THREE.Mesh(g, this.material)); } /* nothing at all, so that its shader is asked for before you get here (ready.js) */ this.bays = new Map(); this.hits = []; this.gone = new Set(); this.inside = 0; this.now = null; this.making = null; this.place = null; this.wreck = null; this.glow = new Glow(this.group, 48); this.beams = { k: 0, list: [] }; this.wave = this.gum = null; this.roll = () => {}; this.hear = () => {}; this.spray = () => {};
   }
   get kind() { return this.now?.kind; }
   drop_(i) { const b = this.bays.get(i); if (!b) return; for (const k of ['shell', 'over', 'detail']) if (b[k]) { this.group.remove(b[k]); b[k].geometry.dispose(); } this.bays.delete(i); }

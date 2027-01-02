@@ -1,6 +1,6 @@
 // One lighting model for everything: a sun with three shadow cascades, sky light, and air that thickens with distance.
 import * as THREE from './three.module.min.js';
-import { MALL, FLOOR } from './plaza-glsl.js';
+import { MALL, DRIFT, FLOOR } from './plaza-glsl.js';
 
 export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
@@ -316,22 +316,33 @@ void main() {
 }` });
 
 // How far the snow has been pressed down (below 0) or heaped up (above) round the player, and how much to believe it here
-const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
+const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }`;
+// Only snow gives under a board. Here is what doesn't: rock, bare earth and the floor of the mall. a, b and big are the coarse noises, G which way the hill faces, and T is vT.
+// bareness in terrain.js does the same sums, for the spray and for how deep you sit
+const HARD = /* glsl */`float rocky(vec3 G, vec4 a, vec4 b) { return smoothstep(.34, .47, 1. - G.y + (a.g - .5) * .22 + (b.r - .5) * .2); }
+float barren(vec3 G, vec4 T, vec4 a, vec4 b, vec4 big, float edge) { return (1. - smoothstep(.1, .6, T.w)) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(T.z + 1.4, T.z + 5., edge); }
+float gives(float rock, float bare, float tile) { return 1. - smoothstep(.15, .6, max(max(rock, bare), tile)); }
 `;
 export const terrainMaterial = (patch = false) => later(new THREE.ShaderMaterial({
   uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1, MALL: 1 } : { MALL: 1 },
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
-${DEEP} uniform sampler2D uBase;
+${DEEP}${HARD}uniform sampler2D uNoise, uBase;
+#ifdef MALL
+${DRIFT}
+#else
+float mallTiled(vec3 P) { return 0.; }
+#endif
 vec4 hill(vec2 p) { vec2 q = p / .6, f = fract(q); ivec2 i = ivec2(floor(q)); vec4 a = texelFetch(uBase, i & 63, 0), b = texelFetch(uBase, (i + ivec2(1, 0)) & 63, 0), c = texelFetch(uBase, (i + ivec2(0, 1)) & 63, 0), d = texelFetch(uBase, (i + 1) & 63, 0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec4 h = hill(w.xz); vec2 e = vec2(.6, 0.); vN = normalize(vec3(hill(w.xz - e).x - hill(w.xz + e).x, 1.2, hill(w.xz - e.yx).x - hill(w.xz + e.yx).x));
-  vec2 q = uPatch.zw - abs(position.xz); vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y)); w.y += h.x + vD; vP = w.xyz; vT = vec4(h.y, -w.z, h.z, h.w); gl_Position = projectionMatrix * viewMatrix * w; }
+  vec2 q = uPatch.zw - abs(position.xz); vT = vec4(h.y, -w.z, h.z, h.w); w.y += h.x; vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y));
+  if (abs(vD) > .0005) { vec4 a = texture(uNoise, w.xz / 40.), b = texture(uNoise, w.xz / 6.); vD *= gives(rocky(vN, a, b), barren(vN, vT, a, b, texture(uNoise, w.xz / 180.), abs(h.y)), mallTiled(w.xyz)); } w.y += vD; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
 #else
 attribute vec4 trail;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
 #endif`,
   fragmentShader: /* glsl */`${LIGHT}
-${DEEP}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform float uGlowR[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
+${DEEP}${HARD}uniform vec4 uGlowP[4], uStreet; uniform vec3 uGlowC[4]; uniform float uGlowR[4]; uniform sampler2D uStreetMap; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 uniform vec2 uShow;
 void main() {
@@ -341,7 +352,11 @@ void main() {
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
   float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = max(1. - smoothstep(vT.z - .5, vT.z + .25, edge), smoothstep(.45, .60, vT.w + (b.r - .5) * .3));
-  float kn = known(vP.xz), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
+  float rk = rocky(G, a, b), tile = 0., bare = barren(G, vT, a, b, big, edge) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.);
+#ifdef MALL
+  tile = mallTiled(vP - vec3(0., vD, 0.)); if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
+#endif
+  float kn = known(vP.xz) * gives(rk, bare, tile), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
   // powder at the sides: soft hollows, wind ripples lying across the wind, and a fine grain up close
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
   vec2 g1 = vec2(nz((vP.xz + e.xy * 5.) / 6.).r - b.r, nz((vP.xz + e.yx * 5.) / 6.).r - b.r) * 2.6, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 1.9;
@@ -369,10 +384,6 @@ void main() {
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
-  float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
-#ifdef MALL
-  if (uMallAt.w > 0.) bare *= 1. - mallIn(inMall(vP)); // swept in, not grown over
-#endif
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -381,7 +392,6 @@ void main() {
     c = mix(c * (1. - .5 * show * (1. - show)), lit(gr, Ng, V, vP, ao * (.42 + .62 * blade), .02, sh), show);
   }
   // rock, wherever snow can't hold on
-  float steep = 1. - G.y, rk = smoothstep(.34, .47, steep + (a.g - .5) * .22 + (b.r - .5) * .2);
   if (rk > .01) {
     vec3 w = pow(abs(G), vec3(4.)); w /= w.x + w.y + w.z; vec2 px = vec2(vP.z, vP.y), pz = vec2(vP.x, vP.y);
     vec4 r1 = nz(px / 18.) * w.x + nz(pz / 18.) * w.z + a * w.y, r2 = nz(px / 3.6) * w.x + nz(pz / 3.6) * w.z + b * w.y;
@@ -585,6 +595,9 @@ void main() {
 #ifdef RUST
   vWear = wear;
 #endif
+#if defined(CLIFFS) && defined(USE_INSTANCING)
+  if (vC.a > .03 && vC.a < .9) vC.b = instanceMatrix[2][3]; // what sets this one apart from the next
+#endif
 #ifdef JOINTS
   { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w;
 #ifdef HANDS
@@ -695,13 +708,38 @@ void main() {
     float cover = mix(hair, clamp(1.25 - k * 1.15, 0., 1.), smoothstep(.5, 1.6, px)) * step(k, long_ + .12); if (cover < .20 + .6 * smoothstep(.5, 1.6, px) * ${DITHER}) discard; alb *= .86 + .28 * a.a; }
 #endif
 #ifdef CRAG
-  float bedN;
+  float bedN; int kind = 1;
   { // pale limestone: stained down its length, split by thin black joints
     float ds = 1. - smoothstep(60., 260., dist / CRAG), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g; vec3 vP = vP / CRAG; u /= CRAG;
+#ifdef CLIFFS
+    u = vO.x + vO.z * .7 + vC.b * 61.; // a rounded rock turns this way and that, and the stone doesn't turn with it
+#endif
     vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y / CRAG + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
     float joint = smoothstep(.60, .88, a.b) * .8 + smoothstep(.62, .9, b.b) * .35 * ds, hg = bed * .7 + fine * .28 * ds + b.g * .22 - joint * .5;
     alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
+#ifdef CLIFFS
+    // the other kinds of rock (ROCKS in cliffs.js). lo and hi: in its hollows and on its edges; w: how much beds, thin beds, blotches and stains show
+    kind = int(vC.a * 17. + .5);
+    if (kind == 0 || kind > 9) { alb = vC.rgb; N = G; ao = .9; bedN = .5; }
+    else {
+      float run = texture(uNoise, vec2(u / 1.9, vP.y / 27.)).g, q = vC.b * 2., shade = vC.r / max(vC.g, .01), r1 = b.r - .5, grow = 0.; vec3 lo = vec3(.36, .335, .315), hi = vec3(.80, .745, .655), rub = vec3(.60, .44, .30); vec4 w = vec4(.75, .35, .45, .0); float split = joint;
+      if (kind == 1) { lo *= mix(vec3(.92, .97, 1.06), vec3(1.10, 1., .86), q); hi *= mix(vec3(.94, .98, 1.05), vec3(1.05, 1., .90), q); }
+      else if (kind == 2) { lo = vec3(.070, .078, .098); hi = mix(vec3(.20, .225, .27), vec3(.27, .255, .25), q); rub = vec3(.20, .16, .13); w = vec4(.05, .35, .80, .10); split = max(smoothstep(.66, .9, b.b) * .5, smoothstep(.62, .80, texture(uNoise, vec2(vC.r * 3.1, vO.y / 5.)).r) * .8) * ds; bedN = .5; }
+      else if (kind == 3) { lo = vec3(.10, .34, .52); hi = vec3(.50, .78, .92); w = vec4(0., .05, .55, .45); split = 0.; grow = -.6 * smoothstep(.56, .78, a.g * .75 + b.g * .32); bedN = .46; }
+      else if (kind == 4) { bool sea = vC.b > .48; float band = vO.y * .8 + vO.z * .55 + (a.r - .5) * 2.1 + (b.g - .5) * .35 + q * 3., s1 = texture(uNoise, vec2(.31, band / 11.)).g, s2 = texture(uNoise, vec2(.77, band / 3.1)).r; lo = sea ? vec3(.045, .17, .21) : vec3(.34, .115, .075); hi = sea ? vec3(.66, .80, .72) : vec3(.88, .66, .44); rub = sea ? vec3(.16, .42, .44) : vec3(.68, .30, .15); bed = smoothstep(.34, .64, s1 * .62 + s2 * .42); fine = s2; w = vec4(.95, .15, .22, .10); split *= .35; e.r = s1 * .9 + .1; bedN = .5; }
+      else if (kind == 5) { lo = vec3(.36, .20, .18); hi = mix(vec3(.88, .60, .46), vec3(.90, .72, .60), q); rub = vec3(.52, .24, .20); w = vec4(.62, .22, .42, .25); split *= .6; }
+      else if (kind == 6) { lo = vec3(.13, .135, .12); hi = vec3(.42, .42, .37); w = vec4(.12, .10, .85, .30); split *= .5; bedN = .5; grow = smoothstep(.40, .62, a.g * .45 + b.g * .30 + e.g * .30 + G.y * .30 + (q - .5) * .10); }
+      else if (kind == 7) { lo = vec3(.52, .48, .42); hi = vec3(.88, .85, .78); rub = vec3(.50, .47, .40); w = vec4(0., .12, .55, .55); float row = vO.y / .62; vec2 st = vec2(vO.x / 1.25 + .5 * floor(row), row), g = abs(fract(st) - .5), pw = fwidth(st) + .001; float keep = clamp(1.3 - pw.y * 3., 0., 1.); split = max(smoothstep(.5 - .035 - pw.y, .5, g.y), smoothstep(.5 - .018 - pw.x, .5, g.x)) * keep * .9 * step(.5, abs(G.z)); bedN = .5; }
+      else if (kind == 8) { lo = vec3(.25, .26, .26); hi = vec3(.60, .61, .58); rub = vec3(.34, .25, .17); w = vec4(0., 0., .40, .85); split *= .25; bedN = .42; }
+      else { lo = vec3(.20, .21, .23); hi = mix(vec3(.58, .59, .60), vec3(.62, .58, .52), q); rub = vec3(.50, .44, .20); w = vec4(.16, .18, .80, .15); split *= .8; bedN = .5; }
+      alb = mix(lo, hi, clamp(bed * w.x + fine * w.y + (r1 + .5) * w.z + (run - .15) * w.w - .08, 0., 1.)); alb = mix(alb, rub, smoothstep(.52, .80, e.r) * (kind == 3 ? 0. : .55)); alb *= shade * (1. - .5 * split) * (.90 + .2 * q * (kind == 4 ? .5 : 1.));
+      if (grow > 0.) { vec3 m = mix(vec3(.035, .060, .016), vec3(.165, .225, .058), b.b * b.b + .25 * b.r); alb = mix(alb, m * (.7 + .6 * a.b), grow * .92); }
+      if (grow < 0.) { alb = mix(alb, vec3(.80, .90, .95), -grow * .7); grow = 0.; } // where it has gone white
+      hg = bed * w.x * .8 + fine * .22 * ds * w.y + b.g * .30 * w.z + run * .5 * w.w - split * .45 + grow * (.25 + .4 * b.r * ds); gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * (kind == 3 ? .22 : .7) * ds, G); ao = vC.g * (1. - .4 * split);
+      if (kind == 3) gl = .72; else if (kind == 2) gl = .16;
+    }
+#endif
   }
 #elif defined(BOARD) && !defined(MAP) && !defined(JOINTS)
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
@@ -777,6 +815,10 @@ void main() {
   if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
+#ifdef CLIFFS
+  if (kind > 9) c = alb * mix(.95, 3.4, uNight); // a light behind it
+  else if (kind == 3) { vec3 R = reflect(-V, N); float f = .05 + .55 * pow(1. - facing(N, V), 4.), deep = .35 + .65 * texture(uNoise, vec2(vO.x / 7. + vC.b, vO.y / 19.)).b; c += skyTex(R) * f * ao * .8 + vec3(.03, .26, .40) * deep * (uSkyCol * .55 + uSunCol * .07 * (.4 + .6 * sh) + .05 * uNight) * ao; } // light that has been in the ice and come out again
+#endif
 #ifdef FAR
   if (vC.a < 1.) c += alb * vec3(1., .86, .56) * (.05 + .10 * pow(1. - facing(N, V), 2.)) * uNight; // there is a light on inside
 #endif
@@ -792,6 +834,9 @@ void main() {
      float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
 #ifdef CRAG
     s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * (CRAG > 1. ? .28 : .5) + (CRAG > 1. ? .06 : 0.)); // it lies on every shelf, and clings to the rough beds
+#ifdef CLIFFS
+    if (kind > 9) s = 0.;
+#endif
 #endif
     c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS

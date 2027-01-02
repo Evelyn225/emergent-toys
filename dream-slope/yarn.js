@@ -2,12 +2,16 @@
 // could use: flung from one side to the other, sagging, looped back and left to hang, till there is hardly any sky
 import * as THREE from './three.module.min.js';
 import { Builder, merge, paint, rng, smooth } from './util.js';
-import { base, centre, streetAt, YARN, ZONE, FRONT, BACK } from './path.js';
+import { base, centre, height, seed, streetAt, YARN, ZONE, FRONT, BACK } from './path.js';
 import { house, DISTRICTS } from './city.js';
 import { L } from './textures.js';
 import { solidMaterial, cityMaterial, U } from './shaders.js';
+import { LEN, plan, leaning, dressing, gateway, threads, runners, lanterns, wares, WOOL as GOODS } from './woolwork.js';
+import { Glow, ROUND } from './haze.js';
+import { Loose } from './loose.js';
 
-export const LEN = 16, KINDS = 4, LOWEST = 5.2; // metres in each piece, how many different ones, and how far down any of it hangs over the run
+export { LEN };
+export const KINDS = 4, LOWEST = 5.2; // how many different pieces there are, each LEN metres of it, and how far down any of it hangs over the run
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const WOOL = [[.88, .10, .16], [.96, .42, .06], [.98, .76, .10], [.16, .62, .30], [.05, .52, .66], [.16, .24, .74], [.52, .16, .62], [.96, .34, .56], [.94, .90, .80], [.40, .80, .74]];
 const LAMPS = [[1, .72, .34], [1, .42, .52], [.42, 1, .74]];
@@ -51,15 +55,13 @@ function shop(b, x, w, z, wool, lod) {
 
 // both sides of 16 m of it. z runs back up the hill
 export function street(kind, lod) {
-  const b = new Builder(), r = rng(700 + kind * 53), deep = BACK - FRONT;
-  for (const s of [-1, 1]) { b.push(new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(s * FRONT, -.6, -LEN / 2)); let x = -LEN / 2, i = 0; // x along the street, z out of the front of the house
-    while (x < LEN / 2 - .1) { let w = r.range(4.2, 7.4); if (LEN / 2 - x - w < 4) w = LEN / 2 - x; if (w > 8.4) w /= 2; const h = r.range(10.5, 17.5), T = DISTRICTS[0][[1, 1, 0, 3][(kind + i) % 4]], back = r.range(0, .5); b.box(x, x + w, -9, .1, -deep, -back, L.masonry, [.62, .58, .54], { faces: 'lrkf' }); house(b, 5000 + kind * 97 + i * 13 + (s > 0 ? 41 : 0), T, 0, x + .06, x + w - .06, -deep, -back, h, lod);
-      // Keep a quiet frontage between the two shops. Local x reverses across the street.
-      if (s < 0 ? x + w >= LEN / 2 - .1 : i === 0)
-        shop(b, x + w / 2, w, -back, (kind % 2 === 0) === (s < 0), lod);
-      x += w; i++; } b.pop(); }
-  // and none of it upright: they lean over the street as if to see who is coming
-  const g = b.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), u = Math.max(0, y) / 16, s = Math.sign(x); p.setX(i, x - s * (1.5 * u * u + .35 * Math.sin(z / LEN * TAU + kind + s) * u)); } p.needsUpdate = true; g.computeBoundingSphere(); return g;
+  const b = new Builder(), deep = BACK - FRONT;
+  for (const { s, i, x, w, h, back, shop: open, wool } of plan(kind)) { // x along the street, z out of the front of the house
+    b.push(new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(s * FRONT, -.6, -LEN / 2)); const T = DISTRICTS[0][[1, 1, 0, 3][(kind + i) % 4]];
+    b.box(x, x + w, -9, .1, -deep, -back, L.masonry, [.62, .58, .54], { faces: 'lrkf' }); house(b, 5000 + kind * 97 + i * 13 + (s > 0 ? 41 : 0), T, 0, x + .06, x + w - .06, -deep, -back, h, lod);
+    if (open) shop(b, x + w / 2, w, -back, wool, lod); b.pop(); // there is always a quiet frontage between two of them
+  }
+  const g = b.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, leaning(kind, p.getX(i), p.getY(i), p.getZ(i))); p.needsUpdate = true; g.computeBoundingSphere(); return g;
 }
 
 function thread(l, pts, r, col, sides, glow = .85) { // a tube through these points
@@ -93,6 +95,8 @@ export function tangle(kind, lod) {
     for (const p of pts) p.z = fold(p.z);
     pts[0] = start;
     thread(l, pts, thin, q.pick(WOOL), sides); });
+  // A few as thick as your arm, two strands twisted, for the rest to be thin beside
+  each(3, (q, i) => { const a = V(-W, q.range(8.4, 9), -2.5 - i * 5.2), b = V(W, q.range(8.4, 9), a.z + q.range(-3, 3)), sag = q.range(.9, 1.7), col = q.int(0, 9), n = lod ? 16 : 54; for (const s of [0, 1]) { const pts = []; for (let j = 0; j <= n; j++) { const u = j / n, w = u * 46 + s * Math.PI, x = a.x + (b.x - a.x) * u; pts.push(V(x, low(x, a.y + (b.y - a.y) * u - sag * 4 * u * (1 - u)) + .11 * Math.sin(w), a.z + (b.z - a.z) * u + .11 * Math.cos(w))); } thread(l, tie(pts), .125, WOOL[(col + s * 4) % 10], lod ? 3 : 6); } });
   // A three-strand plait pulled down into scallops. Its pom-poms mark the
   // low points. Use the same anchors for both distances so it never jumps.
   const braid = (u, phase) => {
@@ -120,19 +124,32 @@ export function tangle(kind, lod) {
   for (const g of l) for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); return merge(l);
 }
 
-const NEAR = 62;
+function* lay(n) { const l = []; for (const f of [threads, runners]) l.push(yield* f(n, seed, centre, base, height)); return l; }
+const NEAR = 62, CLOSE = 36; // how far off the houses and the roof are drawn in full, and what has been put up on them
 export class Yarn {
   constructor(scene) {
-    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ out: true, double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, YARN / LEN); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 };
-    this.make = function* () { this.houses = []; this.wool = []; for (let k = 0; k < KINDS; k++) { this.houses.push([0, 1].map(l => inst(street(k, l ? 2 : 0), city))); yield; this.wool.push([0, 1].map(l => inst(tangle(k, l), wool))); yield; } this.all = [...this.houses.flat(), ...this.wool.flat()]; }.bind(this); this.m = new THREE.Matrix4();
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const city = cityMaterial(false, true), wool = solidMaterial({ out: true, double: true, cap: .12 }), inst = (g, m) => { const o = new THREE.InstancedMesh(g, m, YARN / LEN); o.frustumCulled = false; o.count = 0; this.group.add(o); return o; }; wool.uniforms.uClear = { value: 0 }; const worn = solidMaterial({ out: true, double: true, cap: .47 }); worn.uniforms.uClear = { value: 0 };
+    this.loose = new Loose(scene, solidMaterial({ out: true, double: true, cap: .30 }), GOODS); this.glow = new Glow(this.group, 70); this.lamps = Array.from({ length: KINDS }, (_, k) => lanterns(k));
+    this.make = function* () { this.houses = []; this.wool = []; this.dress = []; for (let k = 0; k < KINDS; k++) { this.houses.push([0, 1].map(l => inst(street(k, l ? 2 : 0), city))); yield; this.wool.push([0, 1].map(l => inst(tangle(k, l), wool))); yield; this.dress.push([0, 1].map(l => inst(dressing(k, l), wool))); yield; } this.gate = [0, 1].map(l => inst(gateway(l), wool)); this.laid = inst(GOODS.ball0.thread(), wool); this.long = inst(GOODS.ball0.thread(), worn); yield; this.all = [...this.houses.flat(), ...this.wool.flat(), ...this.dress.flat(), ...this.gate, this.laid, this.long];
+    }.bind(this); this.m = new THREE.Matrix4();
   }
   async build(wait) { for (const _ of this.make()) await wait(); }
   update(S, off, eye) {
-    const n = streetAt((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300 && n.kind === 'yarn'; /* the others are in annex.js */ if (!this.group.visible) return; for (const m of this.all) m.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
+    const n = streetAt((Math.floor((S.t - 2560) / ZONE) + 1) * ZONE + 2100); /* the next, or the one you are just out of */ this.now = n; this.group.visible = !!n && n.from - S.t < 1300 && n.kind === 'yarn'; /* the others are in annex.js */ if (!this.group.visible) return; for (const m of this.all) m.count = 0; this.glow.mesh.count = 0; const T = U.uTime.value, et = -eye.z - off.z, e = this.m.elements;
     for (let i = 0; i < YARN / LEN; i++) { const a = n.from + i * LEN, b = a + LEN, x = centre(a), y = base(a), k = (i * 3 + n.n + (i >> 2)) % KINDS, d = Math.abs(a + LEN / 2 - et), mix = 1 - smooth(NEAR - 8, NEAR + 8, d), put = (m, lo, hi, lift, sway) => { e[0] = 1; e[1] = e[2] = 0; e[3] = lo; e[4] = sway; e[5] = 1 + lift; e[6] = 0; e[7] = hi; e[8] = -(centre(b) - x) / LEN; e[9] = -(base(b) - y) / LEN; e[10] = 1; e[11] = i; e[12] = x - off.x - 11 * sway; e[13] = y - off.y - 11 * lift; e[14] = -a - off.z; e[15] = 1; m.setMatrixAt(m.count++, this.m); };
       const lift = .035 * Math.sin(T * .9 + i * 1.7) + .02 * Math.sin(T * 2.1 + i), sway = .02 * Math.sin(T * .7 + i * 1.1); // it breathes
-      if (mix > 0) put(this.houses[k][0], 0, mix >= 1 ? 1.01 : mix, 0, 0); if (mix < 1) put(this.houses[k][1], mix, 1.01, 0, 0); if (d < NEAR + 14) put(this.wool[k][0], 0, NEAR, lift, sway); if (d > NEAR * .8 - 14) put(this.wool[k][1], NEAR, 1480, lift, sway); }
+      if (mix > 0) put(this.houses[k][0], 0, mix >= 1 ? 1.01 : mix, 0, 0); if (mix < 1) put(this.houses[k][1], mix, 1.01, 0, 0); if (d < NEAR + 14) put(this.wool[k][0], 0, NEAR, lift, sway); if (d > NEAR * .8 - 14) put(this.wool[k][1], NEAR, 1480, lift, sway);
+      const past = b < et - 12; /* behind you */ if (d < CLOSE + 14 && !past) put(this.dress[k][0], 0, CLOSE, 0, 0); if (d > CLOSE * .8 - 14 || past) put(this.dress[k][1], past ? 0 : CLOSE, 520, 0, 0); if (!i || i === YARN / LEN - 1) { const at = i ? LEN - 1.2 : .6, m = this.gate; for (const q of [0, 1]) { put(m[q], q ? 110 : 0, q ? 1480 : 110, 0, 0); this.m.elements[12] -= (centre(b) - x) / LEN * -at; this.m.elements[13] += (base(b) - y) / LEN * at; this.m.elements[14] -= at; m[q].setMatrixAt(m[q].count - 1, this.m); } }
+      if (d < 120) for (const [X, Y, Z, q] of this.lamps[k]) { const u = -Z / LEN; this.glow.add(ROUND, x + (centre(b) - x) * u + X - off.x, y + (base(b) - y) * u + Y - off.y, -a + Z - off.z, 1.5, 1.4, 120, q % 3 === 2 ? [1, .42, .50] : [1, .62, .28], .30 + .25 * U.uNight.value); } }
+    if (n.kind === 'yarn' && this.lain === `${seed} ${n.n}`) { const e = this.m.identity().elements; e[3] = 0; e[7] = 300; e[12] = centre(n.from) - off.x; e[13] = base(n.from) - off.y; e[14] = -n.from - off.z; for (const o of [this.laid, this.long]) o.setMatrixAt(o.count++, this.m); } this.glow.done();
     for (const m of this.all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
   }
-  warm(on) { this.group.visible = on; for (const m of this.all) { m.count = on ? 1 : 0; m.visible = on; if (on) { m.instanceMatrix.array[3] = 0; m.instanceMatrix.array[7] = 1e5; } } }
+  // what is loose in the street, and the threads on the snow there, which are laid while you are still a long way off
+  // What hangs on the houses, and what lies flat, has next to no shadow of its own under that roof, and would be drawn up to three times more
+  shade(on) { if (!this.dress) return; for (const o of [...this.dress.flat(), this.laid, this.long]) o.visible = !on; }
+  move(dt, S, off) {
+    const n = this.now?.kind === 'yarn' && this.now, key = n && `${seed} ${n.n}`; if (n && n.from - S.t < 1300 && this.lain !== key) { if (this.laying !== key) { this.laying = key; this.go = lay(n); } const end = performance.now() + (n.from - S.t < 200 ? 6 : .8); let r; while (!(r = this.go.next()).done && performance.now() < end); if (r.done) { [this.laid, this.long].forEach((o, i) => { o.geometry.dispose(); o.geometry = r.value[i]; }); this.lain = key; } }
+    const here = n && S.t > n.from - 320 && S.t < n.to + 90; this.loose.set(here ? this.site?.key === key ? this.site : this.site = { key, list: wares(n, seed, centre, height), floor: height, walls: (c, v, r) => { if (c[2] < n.from || c[2] > n.to) return; const d = c[0] - centre(c[2]), lim = FRONT - r; if (Math.abs(d) > lim) { c[0] -= d - Math.sign(d) * lim; if (v[0] * d > 0) v[0] *= -.5; } } } : null); this.loose.update(dt, S, off);
+  }
+  warm(on) { this.loose.warm(on); this.group.visible = on; for (const m of this.all) { m.count = on ? 1 : 0; m.visible = on; if (on) { m.instanceMatrix.array[3] = 0; m.instanceMatrix.array[7] = 1e5; } } }
 }

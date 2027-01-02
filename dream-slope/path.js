@@ -241,6 +241,7 @@ export const height = (x, t) => { const y = hill(x, t); return y + mound(x, t) +
 // The same for somebody who may be in a tunnel, with all that is heaped up on it over their head. Whoever moves them says so first (ride.js)
 let buried = false; export const below = v => { buried = !!v; }, isBelow = () => buried;
 // And there may be water standing on it (wave.js): what you ride on is whichever is higher
+export const floors = {}; // for a street with a floor of its own: how much more snow lies on it at x, q than elsewhere. See bareness in terrain.js
 let water = null; export const tide = f => { water = f; }, afloat = (x, t) => !!water && water(x, t) > height(x, t) + .03;
 export const ground = (x, t) => { const y = buried ? hill(x, t) : height(x, t); return water ? Math.max(y, water(x, t)) : y; };
 export function hill(x, t) { // without what is heaped up over the tunnels
