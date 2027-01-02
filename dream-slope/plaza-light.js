@@ -66,7 +66,7 @@ vec3 deep(vec2 p, vec3 r, float id) {
   vec2 b = vec2(fract(p.x / 1.7) - .5, fract(p.y / 2.1 - T * .22 - mh1(vec2(floor(p.x / 1.7), 3.))) - .5); c += vec3(.25, .8, .8) * smoothstep(.055, .03, length(b * vec2(1.7, 2.1))) * step(.55, mh1(vec2(floor(p.x / 1.7), id))) * .5; return c; }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= max(dist, 1e-4); int k = int(vI.x + .5); float id = vI.y; vec3 F = unit(cross(dFdx(vP), dFdy(vP)), vec3(0., 1., 0.)); F *= sign(dot(F, V) + 1e-6); vec3 N = unit(vN, F); if (dot(N, F) < 0.) N = -N; vec3 G = N;
-  if (dist < uClear * .6 && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist)) discard;
+  if (dist < uClear * .6 && bayer(gl_FragCoord.xy) > smoothstep(uClear * .25, uClear * .6, dist) && !(abs(vM.x + 3.) < .12 && vM.y < 1.1 && abs(vM.z - 384.) < 49.)) discard; // not the rail by the fountain: with a length of it gone it looks broken
   vec3 q = vM, alb = vC.rgb * vC.rgb, add = vec3(0.), c; float ao = vC.a, gloss = .05, snow = 0., hgt = 0., near = 1. - smoothstep(5., 40., dist), mid = 1. - smoothstep(40., 190., dist); vec3 A = abs(vN); vec2 p = A.y > max(A.x, A.z) ? q.xz : A.x > A.z ? q.zy : q.xy;
   vec4 big = nz(p / 11.), sm = nz(p / 2.3), fi = nz(p / .41); vec3 T = unit(vec3(-N.z, 0., N.x), vec3(1., 0., 0.)), r = vec3(dot(-V, T), -V.y, max(dot(V, N), 0.)); // r: which way you look in through a pane
   if (k == 5) { // tubes. tex.x: how bright. tex.y: nought for a steady one, one for one that can't hold it, two for one that has gone
