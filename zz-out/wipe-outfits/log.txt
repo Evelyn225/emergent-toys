@@ -1,9 +1,9 @@
-59s loaded
-60s spot [400,86]
-81s classic {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-105s bubblegum {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-130s silver {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-154s lilac {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-179s cherry {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-204s midnight {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
-204s done
+44s loaded
+45s spot [400,86]
+60s classic {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+78s bubblegum {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+98s silver {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+117s lilac {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+137s cherry {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+157s midnight {"t":481,"v":13.2,"air":0,"flip":0,"spin":0,"spill":1.45,"seen":"grab,land,leave,wipe,knock,knock"}
+157s done
