@@ -135,6 +135,16 @@ test('in a chute there is a half pipe under you, and the tricks that belong to o
 });
 const chutes = async () => { const { Ways } = await load('ways.js'), { Park } = await load('park.js'), { Crescents } = await load('crescent.js'), { Mills } = await load('mill.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), M = new THREE.Material(), G = () => new THREE.Group(), park = new Park(G(), new Lattice(M)); return { ways: new Ways(park, new Mills(G(), park, new Crescents(G(), park, M), M)) }; };
 
+test('from the moment you are in a slide it is known where in it you are, however you got there', async () => {
+  const { Ride } = await load('ride.js'), { flume, railTop, centre } = await load('path.js'), { along } = await load('ways.js'), { ways } = await chutes(); let w; for (let k = 1; !w; k++) w = ways.look(k);
+  // your body lies on the slide as steeply as S.q.g says. If that isn't a number when you are drawn, you are not there to be seen
+  const arrive = (how, set) => { const S = new Ride(w.c - 90); let in_ = false; S.v = 24; S.safe = 0; S.on = k => { in_ ||= k === 'chute'; }; set(S); S.air = .5; for (let i = 0; i < 90 && !in_; i++) S.step(1 / 90, { ...idle }); assert.ok(in_ && S.way, `${how}: never got there`);
+    const q = S.way.at(S.along, {}); for (const k in q) assert.ok(Math.abs(S.q[k] - q[k]) < 1e-9, `${how}: ${k} is ${S.q[k]} and not ${q[k]}`); return S; };
+  arrive('down into it from above', S => { const q = w.at(150, {}); S.x = q.x; S.y = q.y + 2; S.t = q.t; S.dir = S.th = q.a; S.vy = q.g * 24 - 3; });
+  const S = arrive('over the end of the pipe', S => { const f = flume(w.from + 20); S.t = f.to - 6; S.x = centre(S.t) + f.off; S.y = railTop(S.t, f) + 1.5; S.dir = S.th = Math.atan(centre(S.t + 1) - centre(S.t)); S.vy = 1; S.keep = S.help = 1; }); assert.ok(S.along < 10 && S.air, 'still in the air over the near end of it');
+  assert.ok(along(w.P, S.x, S.t));
+});
+
 test('grinding along the edge of a slide has a name, and hopping along the same edge is not a transfer', async () => {
   const { Log } = await load('tricks.js'), w = { kind: 'park', k: 4 }, off = { spin: Math.PI, flip: 0, half: 1, over: 0, face: 0, air: .8, held: 0, out: false }, on = (L, rim) => L.see({ way: w, rim, grind: .1, air: 0, face: 0 }, null), up = L => { L.leave(); L.see({ way: w, rim: 0, grind: 0, air: .2, face: 0 }, null); };
   let L = new Log(); on(L, 1); on(L, 1); up(L); assert.equal(L.land(off).words.join(' '), 'edge grind, 180 off');
