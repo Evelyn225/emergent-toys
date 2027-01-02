@@ -38,7 +38,10 @@ test('each of them goes round without a tick, is as loud as it should be, and is
     assert.ok(Math.abs(loudness(q, RATE) - .112 * MADE[k].loud) < .002, `${k} ${which}`); let jump = 0, usual = 0; for (let i = 1; i < q.length; i++) usual = Math.max(usual, Math.abs(q[i] - q[i - 1])); jump = Math.abs(q[0] - q.at(-1)); assert.ok(jump <= usual, `${k} ${which} ticks as it goes round`);
     if (which === 'fast') { // how much of it is in each of these
       const bands = [[80, 250], [250, 600], [600, 1400], [1400, 3000], [3000, 6500]].map(([lo, hi]) => { let e = 0; for (let f = lo; f < hi; f *= 1.06) { let a = 0, b = 0; const w = 2 * Math.PI * f / RATE, c = 2 * Math.cos(w); for (let i = 0; i < 24000; i++) { const s = q[i] + c * a - b; b = a; a = s; } e += a * a + b * b - c * a * b; } return Math.log10(e + 1e-9); }); voice[k] = bands.map(v => v - bands.reduce((a, b) => a + b) / 5); } }
-  for (const which of ['all', 'slow', 'fast', 'edge', 'down']) assert.ok(!MADE.water[which].own, 'a grain with a pitch, in water, is a bubble');
+  for (const k of ['water', 'wet']) for (const which of ['all', 'slow', 'fast', 'edge', 'down']) assert.ok(!MADE[k][which].own, 'a grain with a pitch, in water, is a bubble');
+  // the most that 5 ms of it stands out of the 150 ms round it, in dB
+  const hits = k => Math.max(...['slow', 'fast', 'edge'].map(which => { const q = whole(bake(k, which, RATE)), n = 80, e = Array.from({ length: q.length / n | 0 }, (_, i) => 10 * Math.log10(q.subarray(i * n, i * n + n).reduce((a, v) => a + v * v, 1e-9))); return Math.max(...e.map((v, i) => v - e.slice(Math.max(0, i - 15), i + 15).sort((a, b) => a - b)[7])); }));
+  assert.ok(hits('water') < 7, `nothing hits hard in open water: ${hits('water')}`);
   const names = Object.keys(voice); for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) { const d = Math.hypot(...voice[a].map((v, j) => v - voice[b][j])); assert.ok(d > .18, `${a} and ${b}: ${d.toFixed(2)}`); }
 });
 
